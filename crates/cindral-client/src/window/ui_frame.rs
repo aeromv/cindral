@@ -221,6 +221,7 @@ impl App {
             let view = CullView {
                 eye: self.camera.relative_eye(),
                 forward: self.camera.forward(),
+                half_angle: self.camera.view_cone_half_angle(),
             };
             self.frame
                 .entities
