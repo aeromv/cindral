@@ -45,9 +45,7 @@ use crate::resources::terrain::{InstalledTerrain, TerrainTextures};
 use crate::resources::texture_animator::TextureAnimator;
 use crate::resources::theme_font::FontChoice;
 use crate::resources::ui_font::{self, LoadedFont};
-use crate::scene::entity::EntityTextures;
 use crate::scene::item_world::{ItemLayers, WorldItems};
-use crate::scene::map::MapTextures;
 use crate::screens::anvil_field::AnvilField;
 use crate::screens::creative::input::CreativeInput;
 use crate::screens::inventory::input::InventoryInput;
@@ -368,6 +366,7 @@ impl App {
                 texture_animator: TextureAnimator::default(),
                 entity_textures: None,
                 map_textures: None,
+                entity_textures_pending: false,
                 custom_sky: CustomSky::default(),
                 world_colors: Default::default(),
             },
@@ -448,6 +447,9 @@ impl App {
             };
             return;
         }
+        // Before the receiver is read: the frame that applied the assets has
+        // drawn the title by now, so the load below no longer delays it.
+        self.load_deferred_textures();
         let Some(rx) = self.assets.receiver.as_ref() else {
             return;
         };
@@ -465,6 +467,19 @@ impl App {
                     self.screen = Screen::Title;
                     self.splash.fade_from = Some(Instant::now());
                 }
+            }
+        }
+    }
+
+    /// Loads the entity and map textures once the frame that applied the
+    /// assets is on screen. They cost about 340 ms of PNG decoding and the
+    /// title screen does not draw any, so holding it back for them kept the
+    /// loading screen up for nothing.
+    fn load_deferred_textures(&mut self) {
+        if self.assets.entity_textures_pending {
+            self.assets.entity_textures_pending = false;
+            if let Some(renderer) = self.renderer.as_ref() {
+                self.assets.install_entity_textures(renderer);
             }
         }
     }
@@ -558,12 +573,9 @@ impl App {
             }
         }
 
-        self.assets.entity_textures = Some(EntityTextures::load_with_font(
-            renderer,
-            self.assets.ui_atlas.as_ref(),
-            self.assets.files.clone(),
-        ));
-        self.assets.map_textures = Some(MapTextures::load(renderer, &self.assets.files));
+        // The title screen needs none of the entity pictures: they load once
+        // its first frame is on screen (see `load_deferred_textures`).
+        self.assets.entity_textures_pending = true;
 
         self.splash.progress.set(Step::Done);
         if self.screen == Screen::Loading {
