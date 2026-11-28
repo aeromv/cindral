@@ -3,8 +3,8 @@
 //! What a frame gathers from the world view before drawing it; the buffers
 //! are kept between frames so the hot path does not allocate.
 
-use std::time::Instant;
 use cindral_render::HudState;
+use std::time::Instant;
 
 use crate::options::{self};
 use crate::scene::nametag::PlacedTag;

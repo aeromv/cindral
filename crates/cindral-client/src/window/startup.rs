@@ -109,8 +109,7 @@ impl DecodedPictures {
                 let jar = crate::resources::official::find_verified_jar().ok();
                 load_panorama_faces(jar.as_ref())
             });
-            let colors =
-                scope.spawn(|| crate::resources::custom_colors::WorldColors::read(files));
+            let colors = scope.spawn(|| crate::resources::custom_colors::WorldColors::read(files));
             let (custom_sky, custom_sky_images) = CustomSky::load(files);
             let sky = load_sky_textures(files);
             let border = load_border_texture(files);
@@ -339,7 +338,6 @@ impl App {
         lang: Arc<Lang>,
         loader: AssetLoader,
     ) -> Result<Self, ClientError> {
-
         let font = LoadedFont {
             atlas: FontAtlas::fallback(),
             unicode: None,

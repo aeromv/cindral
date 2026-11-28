@@ -10,8 +10,8 @@
 //! method to scan its whole box, and a primed TNT calls it again after its
 //! move. A dropped item in lava is thrown up and sideways (`EntityItem`).
 
-use glam::DVec3;
 use cindral_world::fluid::Liquid;
+use glam::DVec3;
 
 use super::objects::bounds;
 use super::record::EntityRecord;

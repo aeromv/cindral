@@ -13,8 +13,8 @@
 
 use std::f64::consts::PI;
 
-use glam::DVec3;
 use cindral_core::java_random::JavaRandom;
+use glam::DVec3;
 
 use super::behaviours::{firework_spark, Behaviour, SparkStyle};
 use super::engine::ParticleEngine;

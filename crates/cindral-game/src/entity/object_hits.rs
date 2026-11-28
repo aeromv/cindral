@@ -261,8 +261,8 @@ mod tests {
 
     use super::super::objects::{arrow_targets, step, Fate};
     use crate::shapes::BlockSource;
-    use glam::Vec3;
     use cindral_world::BlockState;
+    use glam::Vec3;
 
     struct Air;
     impl BlockSource for Air {
