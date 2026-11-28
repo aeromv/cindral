@@ -21,6 +21,10 @@ use crate::resources::game_files::GameFiles;
 use crate::resources::ui_font::{self};
 use crate::screens::Screen;
 
+/// The window title: the product name and the crate version, so a
+/// screenshot or a bug report tells the build at a glance.
+const WINDOW_TITLE: &str = concat!("Cindral ", env!("CARGO_PKG_VERSION"));
+
 impl ApplicationHandler for App {
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
         if self.renderer.is_some() {
@@ -32,7 +36,7 @@ impl ApplicationHandler for App {
             .fullscreen
             .then_some(Fullscreen::Borderless(None));
         let attributes = Window::default_attributes()
-            .with_title("Cindral")
+            .with_title(WINDOW_TITLE)
             .with_window_icon(window_icon())
             // Shown by the first drawn frame (the splash), so the GPU start
             // never shows as a black window.
@@ -325,4 +329,17 @@ fn window_icon() -> Option<winit::window::Icon> {
     let frame = reader.next_frame(&mut rgba).ok()?;
     rgba.truncate(frame.buffer_size());
     winit::window::Icon::from_rgba(rgba, frame.width, frame.height).ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::WINDOW_TITLE;
+
+    #[test]
+    fn window_title_is_product_name_and_version() {
+        assert_eq!(
+            WINDOW_TITLE,
+            format!("Cindral {}", env!("CARGO_PKG_VERSION"))
+        );
+    }
 }
