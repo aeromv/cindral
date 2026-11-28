@@ -35,7 +35,7 @@ pub use cindral_ui::mod_widget::{
     measure as measure_mod_widget, measure_view as measure_mod_widget_view, ModCell, ModIcon,
     ModLabel, ModLine, ModTick, ModWidgetView, ShadowStyle, WidgetStyle,
 };
-pub use gui::{chat_input_hit, chat_run_at, draw_hud_gui, HudSheets, InputHit};
+pub use gui::{chat_input_hit, chat_run_at, chat_scroll_after, draw_hud_gui, HudSheets, InputHit};
 pub use overlay_views::{
     plain_text, ActionBarView, BossView, SidebarLineView, SidebarView, TabEntryView, TabListView,
     TabValueStyle, TitleView,
