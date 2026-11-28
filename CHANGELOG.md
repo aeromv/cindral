@@ -1,5 +1,40 @@
 # Changelog
 
+## 0.9.5 — 29 November 2026
+
+### Faster start
+- The asset thread starts first, before the language, the window and the
+  menus, so the title screen shows earlier.
+- The sky, colour, panorama and splash pictures are decoded on the asset
+  thread; the window only uploads them.
+- The entity and map pictures (about 340 ms of decoding) load in the
+  background once the title screen is on screen, on at most 4 threads so
+  the render thread keeps its cores. A resource pack reload in that moment
+  drops the older pictures.
+- The verified client jar is looked up once, and a block of a chunk
+  section is read without a hardware division.
+
+### Closer to 1.8.9
+- Snowballs, eggs, pearls, arrows and fireballs hit water, lava and
+  entities as in 1.8.9, and go on through the blocks they should.
+- The ender dragon is hit through its seven body parts.
+- New particles: footprints, the large explosion, the firework shell, and
+  the burst of a snowball, egg or pearl that lands on a block.
+- The texture animation timeline matches 1.8.9, and diagonal liquid
+  corners are drawn correctly.
+
+### Chat and HUD
+- The chat keeps its place while you scroll up and new lines arrive.
+- Italic text is slanted like `FontRenderer`.
+- Achievement and statistic tooltips on chat hover events.
+- Tab list heads turn upside down for Dinnerbone and Grumm; the hearts
+  flash when you take damage.
+- The hotbar pop-up bounces, the crosshair follows the spectator rule, and
+  the held item tooltip has its option (`heldItemTooltips`).
+- The mount's health shows its real maximum; F3 shows the block state
+  properties and counts the entities left out of view.
+- The window title shows the version.
+
 ## 0.9.4 — 27 November 2026
 
 ### GrimAC: no more flags after a W-tap
