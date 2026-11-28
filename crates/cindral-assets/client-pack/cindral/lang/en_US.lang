@@ -4,6 +4,7 @@ cindral.resourcePack.defaultDescription=The default look of Minecraft
 cindral.resourcePack.missingMetadata=Missing pack.mcmeta :(
 cindral.resourcePack.parentFolder=Back to the parent folder
 cindral.hover.invalidItem=Invalid Item!
+cindral.hover.invalidStat=Invalid statistic/achievement!
 cindral.hover.invalidEntity=Invalid Entity!
 cindral.server.pinging=Pinging...
 cindral.server.noConnection=(no connection)
