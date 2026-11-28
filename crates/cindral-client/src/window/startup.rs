@@ -392,6 +392,7 @@ impl App {
                 placed_tags: Vec::new(),
                 moving_blocks_mesh: cindral_mesh::Mesh::default(),
                 last_hand: None,
+                tab_hearts: (Default::default(), Instant::now()),
             },
             cpu: CpuSplit::default(),
             zoom: Zoom::default(),
