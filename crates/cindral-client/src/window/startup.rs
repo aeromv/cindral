@@ -45,6 +45,7 @@ use crate::resources::terrain::{InstalledTerrain, TerrainTextures};
 use crate::resources::texture_animator::TextureAnimator;
 use crate::resources::theme_font::FontChoice;
 use crate::resources::ui_font::{self, LoadedFont};
+use crate::scene::entity::EntityImages;
 use crate::scene::item_world::{ItemLayers, WorldItems};
 use crate::screens::anvil_field::AnvilField;
 use crate::screens::creative::input::CreativeInput;
@@ -92,22 +93,41 @@ pub(super) struct DecodedPictures {
     border: Option<SkyImage>,
     custom_sky: CustomSky,
     custom_sky_images: Vec<SkyImage>,
+    colors: crate::resources::custom_colors::WorldColors,
     panorama: Option<[SkyImage; 6]>,
 }
 
 impl DecodedPictures {
-    /// Decodes every picture from `files` and the verified jar.
+    /// Decodes every picture from `files` and the verified jar, the
+    /// independent groups side by side.
     pub(super) fn load(files: &GameFiles) -> Self {
-        let (custom_sky, custom_sky_images) = CustomSky::load(files);
-        let jar = crate::resources::official::find_verified_jar().ok();
-        Self {
-            sky: load_sky_textures(files),
-            border: load_border_texture(files),
-            custom_sky,
-            custom_sky_images,
-            panorama: load_panorama_faces(jar.as_ref()),
-        }
+        std::thread::scope(|scope| {
+            let panorama = scope.spawn(|| {
+                let jar = crate::resources::official::find_verified_jar().ok();
+                load_panorama_faces(jar.as_ref())
+            });
+            let colors =
+                scope.spawn(|| crate::resources::custom_colors::WorldColors::read(files));
+            let (custom_sky, custom_sky_images) = CustomSky::load(files);
+            let sky = load_sky_textures(files);
+            let border = load_border_texture(files);
+            Self {
+                sky,
+                border,
+                custom_sky,
+                custom_sky_images,
+                colors: finish(colors),
+                panorama: finish(panorama),
+            }
+        })
     }
+}
+
+/// The result of a decoding thread; a panic in it goes on in this one.
+fn finish<T>(worker: std::thread::ScopedJoinHandle<'_, T>) -> T {
+    worker
+        .join()
+        .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
 }
 
 /// Reads the packs at `paths` once and builds from them both the terrain
@@ -254,6 +274,8 @@ impl App {
         // The pack loader reads options that shape the loaded resources.
         crate::meshing::settings::store(&options.video);
         let (asset_tx, asset_rx) = std::sync::mpsc::channel();
+        let (entity_tx, entity_rx) = std::sync::mpsc::channel();
+        let (applied_tx, applied_rx) = std::sync::mpsc::channel::<()>();
         let progress = LoadProgress::default();
         let loader_progress = progress.clone();
         let loader_thread = std::thread::Builder::new()
@@ -264,6 +286,7 @@ impl App {
                 loader_progress.set(Step::Font);
                 let font = ui_font::load_with(&files);
                 let pictures = DecodedPictures::load(&files);
+                let entity_files = files.clone();
                 let _ = asset_tx.send(AsyncLoadedAssets {
                     font,
                     terrain,
@@ -271,6 +294,12 @@ impl App {
                     custom_animations,
                     pictures,
                 });
+                // The title screen draws no entity: they are decoded once the
+                // window has applied its assets, so the two do not compete
+                // for the cores. A closed signal means the window is gone.
+                if applied_rx.recv().is_ok() {
+                    let _ = entity_tx.send(EntityImages::decode(entity_files));
+                }
             });
         if let Err(error) = loader_thread {
             tracing::error!(%error, "Failed to spawn background asset loader thread");
@@ -354,6 +383,8 @@ impl App {
             assets: Assets {
                 font,
                 receiver: Some(asset_rx),
+                entity_receiver: Some(entity_rx),
+                assets_applied: Some(applied_tx),
                 pending: None,
                 files: GameFiles::default(),
                 leaf_layers: Vec::new(),
@@ -366,7 +397,6 @@ impl App {
                 texture_animator: TextureAnimator::default(),
                 entity_textures: None,
                 map_textures: None,
-                entity_textures_pending: false,
                 custom_sky: CustomSky::default(),
                 world_colors: Default::default(),
             },
@@ -447,9 +477,7 @@ impl App {
             };
             return;
         }
-        // Before the receiver is read: the frame that applied the assets has
-        // drawn the title by now, so the load below no longer delays it.
-        self.load_deferred_textures();
+        self.poll_entity_images();
         let Some(rx) = self.assets.receiver.as_ref() else {
             return;
         };
@@ -471,15 +499,30 @@ impl App {
         }
     }
 
-    /// Loads the entity and map textures once the frame that applied the
-    /// assets is on screen. They cost about 340 ms of PNG decoding and the
-    /// title screen does not draw any, so holding it back for them kept the
-    /// loading screen up for nothing.
-    fn load_deferred_textures(&mut self) {
-        if self.assets.entity_textures_pending {
-            self.assets.entity_textures_pending = false;
-            if let Some(renderer) = self.renderer.as_ref() {
-                self.assets.install_entity_textures(renderer);
+    /// Uploads the entity pictures once the asset thread has decoded them,
+    /// which is after the assets of the title screen were applied. They cost
+    /// about 340 ms of PNG decoding that the title screen does not need.
+    fn poll_entity_images(&mut self) {
+        if self.assets.receiver.is_some() {
+            return;
+        }
+        let Some(rx) = self.assets.entity_receiver.as_ref() else {
+            return;
+        };
+        match rx.try_recv() {
+            Ok(images) => {
+                self.assets.entity_receiver = None;
+                if let Some(renderer) = self.renderer.as_ref() {
+                    self.assets.install_entity_images(renderer, images);
+                }
+            }
+            Err(std::sync::mpsc::TryRecvError::Empty) => {}
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                tracing::warn!("Entity texture decoding stopped; loading them here");
+                self.assets.entity_receiver = None;
+                if let Some(renderer) = self.renderer.as_ref() {
+                    self.assets.install_entity_textures(renderer);
+                }
             }
         }
     }
@@ -549,8 +592,7 @@ impl App {
         }
         renderer.set_custom_sky_textures(&pictures.custom_sky_images);
         self.assets.custom_sky = pictures.custom_sky;
-        self.assets.world_colors =
-            crate::resources::custom_colors::WorldColors::upload(renderer, &self.assets.files);
+        self.assets.world_colors = pictures.colors.install(renderer);
         self.panorama = pictures
             .panorama
             .as_ref()
@@ -573,9 +615,11 @@ impl App {
             }
         }
 
-        // The title screen needs none of the entity pictures: they load once
-        // its first frame is on screen (see `load_deferred_textures`).
-        self.assets.entity_textures_pending = true;
+        // The title screen needs none of the entity pictures: this is the
+        // asset thread's cue to decode them (see `poll_entity_images`).
+        if let Some(applied) = self.assets.assets_applied.take() {
+            let _ = applied.send(());
+        }
 
         self.splash.progress.set(Step::Done);
         if self.screen == Screen::Loading {
