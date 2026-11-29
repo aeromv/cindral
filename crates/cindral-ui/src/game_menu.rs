@@ -11,7 +11,8 @@
 //! - Button 5 (`gui.achievements`): `(cx - 100, h4 + 32)`, 98x20
 //! - Button 6 (`gui.stats`): `(cx + 2, h4 + 32)`, 98x20
 //! - Button 0 (`menu.options`): `(cx - 100, h4 + 80)`, 98x20
-//! - Button 7 (`menu.shareToLan`): `(cx + 2, h4 + 80)`, 98x20 (disabled in multiplayer)
+//! - Server list (`cindral.menu.server_list`): `(cx + 2, h4 + 80)`, 98x20, in the
+//!   place of vanilla's button 7 (`menu.shareToLan`, Cindral has no singleplayer)
 //! - Button 1 (`menu.disconnect` / `menu.returnToMenu`): `(cx - 100, h4 + 104)`, 200x20
 
 use cindral_core::lang::Lang;
@@ -20,7 +21,7 @@ use crate::context::Ui;
 use crate::draw::TextStyle;
 use crate::geom::Rect;
 use crate::text::FontAtlas;
-use crate::widgets::{button, button_enabled, gui_scale};
+use crate::widgets::{button, gui_scale};
 
 /// The localized labels displayed by the game menu, borrowed from a [`Lang`].
 ///
@@ -38,8 +39,8 @@ pub struct GameMenuLabels<'a> {
     pub stats: &'a str,
     /// Options (`menu.options`).
     pub options: &'a str,
-    /// Open to LAN (`menu.shareToLan`).
-    pub share_to_lan: &'a str,
+    /// The server list, shown over the game (`cindral.menu.server_list`).
+    pub server_list: &'a str,
     /// Disconnect (`menu.disconnect`).
     pub disconnect: &'a str,
     /// Return to menu in singleplayer (`menu.returnToMenu`).
@@ -56,7 +57,7 @@ impl<'a> GameMenuLabels<'a> {
             achievements: lang.tr("gui.achievements"),
             stats: lang.tr("gui.stats"),
             options: lang.tr("menu.options"),
-            share_to_lan: lang.tr("menu.shareToLan"),
+            server_list: lang.tr("cindral.menu.server_list"),
             disconnect: lang.tr("menu.disconnect"),
             return_to_menu: lang.tr("menu.returnToMenu"),
         }
@@ -74,6 +75,8 @@ pub enum GameMenuAction {
     Stats,
     /// Open options screen (vanilla button 0).
     Options,
+    /// Open the server list over the game, still connected.
+    ServerList,
     /// Disconnect and leave the client (vanilla button 1).
     Quit,
 }
@@ -85,7 +88,7 @@ pub struct GameMenu {
     achievements_rect: Rect,
     stats_rect: Rect,
     options_rect: Rect,
-    lan_rect: Rect,
+    server_list_rect: Rect,
     quit_rect: Rect,
     is_singleplayer: bool,
 }
@@ -101,7 +104,7 @@ impl GameMenu {
     /// Sets whether the client is in singleplayer mode.
     ///
     /// In singleplayer, button 1 is labeled `menu.returnToMenu` instead of
-    /// `menu.disconnect`, and `menu.shareToLan` is enabled.
+    /// `menu.disconnect`.
     pub fn set_singleplayer(&mut self, singleplayer: bool) {
         self.is_singleplayer = singleplayer;
     }
@@ -171,7 +174,7 @@ impl GameMenu {
             98.0 * scale,
             20.0 * scale,
         );
-        let lan_rect = Rect::new(
+        let server_list_rect = Rect::new(
             (cx + 2.0) * scale,
             (h4 + 96.0 + i) * scale,
             98.0 * scale,
@@ -188,7 +191,7 @@ impl GameMenu {
         self.achievements_rect = achievements_rect;
         self.stats_rect = stats_rect;
         self.options_rect = options_rect;
-        self.lan_rect = lan_rect;
+        self.server_list_rect = server_list_rect;
         self.quit_rect = quit_rect;
 
         ui.push_id("game-menu");
@@ -196,7 +199,7 @@ impl GameMenu {
         let achievements_id = ui.id("achievements");
         let stats_id = ui.id("stats");
         let options_id = ui.id("options");
-        let lan_id = ui.id("lan");
+        let server_list_id = ui.id("server-list");
         let quit_id = ui.id("quit");
 
         let quit_label = if self.is_singleplayer {
@@ -216,14 +219,14 @@ impl GameMenu {
         .clicked;
         let stats = button(ui, stats_id, stats_rect, atlas, labels.stats).clicked;
         let options = button(ui, options_id, options_rect, atlas, labels.options).clicked;
-        let _lan = button_enabled(
+        let server_list = button(
             ui,
-            lan_id,
-            lan_rect,
+            server_list_id,
+            server_list_rect,
             atlas,
-            labels.share_to_lan,
-            self.is_singleplayer,
-        );
+            labels.server_list,
+        )
+        .clicked;
         let quit = button(ui, quit_id, quit_rect, atlas, quit_label).clicked;
         ui.pop_id();
 
@@ -235,6 +238,8 @@ impl GameMenu {
             Some(GameMenuAction::Stats)
         } else if options {
             Some(GameMenuAction::Options)
+        } else if server_list {
+            Some(GameMenuAction::ServerList)
         } else if quit {
             Some(GameMenuAction::Quit)
         } else {
@@ -268,8 +273,8 @@ impl GameMenu {
 
     /// The rectangle of the LAN button in the last frame.
     #[must_use]
-    pub fn lan_rect(&self) -> Rect {
-        self.lan_rect
+    pub fn server_list_rect(&self) -> Rect {
+        self.server_list_rect
     }
 
     /// The rectangle of the quit / disconnect button in the last frame.
@@ -339,7 +344,7 @@ mod tests {
         assert!(!menu.resume_rect().is_empty());
         assert_eq!(menu.achievements_rect().y, menu.stats_rect().y);
         assert!(menu.achievements_rect().y > menu.resume_rect().y);
-        assert_eq!(menu.options_rect().y, menu.lan_rect().y);
+        assert_eq!(menu.options_rect().y, menu.server_list_rect().y);
         assert!(menu.options_rect().y > menu.achievements_rect().y);
         assert!(menu.quit_rect().y > menu.options_rect().y);
 
@@ -350,7 +355,7 @@ mod tests {
         assert_eq!(menu.achievements_rect().width, 98.0 * s);
         assert_eq!(menu.stats_rect().width, 98.0 * s);
         assert_eq!(menu.options_rect().width, 98.0 * s);
-        assert_eq!(menu.lan_rect().width, 98.0 * s);
+        assert_eq!(menu.server_list_rect().width, 98.0 * s);
 
         // Heights: all 20 scaled px
         assert_eq!(menu.resume_rect().height, 20.0 * s);
@@ -391,14 +396,13 @@ mod tests {
     }
 
     #[test]
-    fn lan_button_is_disabled_in_multiplayer() {
+    fn the_server_list_button_works_in_multiplayer() {
         let mut menu = GameMenu::new();
         menu.set_singleplayer(false);
         frame(&mut menu, UiInput::default());
-        let lan_rect = menu.lan_rect();
-        let action = frame(&mut menu, click_at(lan_rect));
-        // Disabled button does not trigger action
-        assert_eq!(action, None);
+        let rect = menu.server_list_rect();
+        let action = frame(&mut menu, click_at(rect));
+        assert_eq!(action, Some(GameMenuAction::ServerList));
     }
 
     #[test]
@@ -424,9 +428,9 @@ mod tests {
         assert_eq!(menu.options_rect().x, 339.0);
         assert_eq!(menu.options_rect().y, 420.0);
 
-        // lan: 645; y = 420
-        assert_eq!(menu.lan_rect().x, 645.0);
-        assert_eq!(menu.lan_rect().y, 420.0);
+        // server list: 645; y = 420
+        assert_eq!(menu.server_list_rect().x, 645.0);
+        assert_eq!(menu.server_list_rect().y, 420.0);
 
         // quit: 339; (60 + 104) * 3 = 164 * 3 = 492
         assert_eq!(menu.quit_rect().x, 339.0);

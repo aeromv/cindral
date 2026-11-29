@@ -489,3 +489,4 @@ cindral.mods.clock.seconds=Afficher les secondes
 cindral.mods.memory.name=Mémoire
 cindral.mods.memory.desc=Affiche la mémoire utilisée par le jeu.
 cindral.mods.memory.color=Couleur
+cindral.menu.server_list=Liste des serveurs

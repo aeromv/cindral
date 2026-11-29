@@ -528,7 +528,7 @@ fn build(
                             labels.achievements,
                             labels.stats,
                             labels.options,
-                            labels.share_to_lan,
+                            labels.server_list,
                             labels.disconnect,
                         ]
                         .join(", "),

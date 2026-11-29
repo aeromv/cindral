@@ -212,6 +212,11 @@ impl MenuFlow {
         &self.last_server
     }
 
+    /// Whether the server list is shown over a game the player is still in.
+    pub fn set_over_world(&mut self, over_world: bool) {
+        self.list.set_over_world(over_world);
+    }
+
     /// Prepares a screen the window is about to show: the server list pings
     /// every entry anew and the statistics start at the top.
     pub fn enter(&mut self, screen: Screen) {

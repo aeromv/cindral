@@ -73,6 +73,9 @@ Source: "{#Bin}\cindral.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Bin}\dxcompiler.dll"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
 Source: "..\..\LICENSE-MIT"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\..\LICENSE-APACHE"; DestDir: "{app}"; Flags: ignoreversion
+; The menu font is Inter under the SIL Open Font License 1.1, whose text
+; must travel with it.
+Source: "..\..\crates\cindral-assets\client-pack\cindral\font\OFL.txt"; DestDir: "{app}"; DestName: "OFL-Inter.txt"; Flags: ignoreversion
 
 [Icons]
 Name: "{group}\{#AppName}"; Filename: "{app}\cindral.exe"; WorkingDir: "{app}"

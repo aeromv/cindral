@@ -102,11 +102,15 @@ impl App {
         }
         if self.world.is_some() && in_game {
             // The world keeps drawing behind an inventory screen, name tags included.
+            let show_own = self
+                .world
+                .as_ref()
+                .is_some_and(|world| world.third_person_body(Instant::now()).is_some());
             place_tags_into(
                 &self.frame.entities,
                 &self.camera,
-                width as f32,
-                height as f32,
+                (width as f32, height as f32),
+                show_own,
                 &mut self.frame.placed_tags,
             );
             draw_tags_into(atlas, &self.frame.placed_tags, &mut self.frame.nametags);
@@ -478,6 +482,7 @@ impl App {
                     loading,
                     update,
                 };
+                self.menu.set_over_world(self.world_visible());
                 let shown = self
                     .menu
                     .show(screen, &mut self.ui, atlas, &self.lang, &context);

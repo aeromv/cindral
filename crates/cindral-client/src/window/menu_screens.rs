@@ -100,6 +100,9 @@ impl App {
                 self.capture_mouse(true);
             }
             GameMenuAction::Options => self.open_options(Page::Main),
+            // The list opens over the game: the session goes on, Back and
+            // Escape return here, and joining a server leaves this one.
+            GameMenuAction::ServerList => self.set_screen(Screen::ServerList),
             GameMenuAction::Achievements => {
                 self.send_event(GameEvent::RequestStats);
                 if let Some(world) = self.world.as_mut() {

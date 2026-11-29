@@ -28,6 +28,13 @@ impl App {
     /// game also releases the cursor grab. The game and network threads keep
     /// running; the screens only read the render-side snapshot.
     pub(super) fn set_screen(&mut self, screen: Screen) {
+        // The server list opened from the pause menu goes back to it, not to
+        // the title screen: the player is still in the game.
+        let screen = if screen == Screen::Title && self.session.is_some() {
+            Screen::GameMenu
+        } else {
+            screen
+        };
         if screen == self.screen {
             return;
         }
@@ -54,9 +61,10 @@ impl App {
     }
 
     /// Whether a game is shown: a session runs and no full-screen menu
-    /// (connecting, disconnected) covers it.
+    /// (connecting, disconnected) covers it. The server list opened from the
+    /// pause menu is drawn over the game.
     pub(super) fn world_visible(&self) -> bool {
-        self.session.is_some() && !self.screen().is_menu()
+        self.session.is_some() && (!self.screen().is_menu() || self.screen() == Screen::ServerList)
     }
 
     /// Whether a server-opened container is currently displayed.

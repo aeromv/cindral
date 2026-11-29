@@ -72,17 +72,20 @@ pub fn place_tags(
     height: f32,
 ) -> Vec<PlacedTag> {
     let mut out = Vec::new();
-    place_tags_into(entities, camera, width, height, &mut out);
+    place_tags_into(entities, camera, (width, height), false, &mut out);
     out
 }
 
 /// Projects visible entity nametags into a reusable `out` buffer without
 /// allocating intermediate per-entity `Vec`s.
+///
+/// `show_own` draws the local player's own tag: the camera is behind or in
+/// front of the body (F5). In first person it would sit inside the view.
 pub fn place_tags_into(
     entities: &[EntityRenderSnapshot],
     camera: &Camera,
-    width: f32,
-    height: f32,
+    (width, height): (f32, f32),
+    show_own: bool,
     out: &mut Vec<PlacedTag>,
 ) {
     out.clear();
@@ -91,6 +94,9 @@ pub fn place_tags_into(
     let forward = camera.forward();
     let up = camera.horizontal_right().cross(forward);
     for entity in entities {
+        if entity.local && !show_own {
+            continue;
+        }
         let Some(text) = entity.name_tag.as_ref() else {
             continue;
         };
@@ -375,6 +381,18 @@ mod tests {
         assert!(tag.always.commands().is_empty());
         assert_eq!(texts(&tag.tested), [FAINT_ALPHA]);
         assert!(tag.tested.commands().len() > 1, "the box comes with it");
+    }
+
+    #[test]
+    fn the_own_tag_shows_only_in_the_second_and_third_person() {
+        let mut own = tagged(EntityKind::Player, Vec3::new(0.0, 0.0, 5.0), "Me");
+        own.local = true;
+        let mut out = Vec::new();
+        place_tags_into(&[own.clone()], &camera(), (1280.0, 720.0), false, &mut out);
+        assert!(out.is_empty(), "first person: no own tag");
+        place_tags_into(&[own], &camera(), (1280.0, 720.0), true, &mut out);
+        assert_eq!(out.len(), 1);
+        assert_eq!(&*out[0].text, "Me");
     }
 
     #[test]

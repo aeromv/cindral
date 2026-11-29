@@ -53,6 +53,18 @@ pub(super) fn follow_body(game: &mut Game) {
         | if game.item_use.is_using() { 0x10 } else { 0 };
     game.body.id = EntityId(game.entity_id);
     game.body.local = true;
+    // The player's own name tag, with the team colours and the below-name
+    // score other players see. Vanilla never draws it; Cindral shows it in
+    // the second and third person (`place_tags_into`).
+    let own_tag = cindral_game::hud::team_names::player_label(
+        &game.social.scoreboard,
+        &game.own_name,
+        &game.own_name,
+        game.body.flags.is_invisible(),
+    );
+    if game.body.name_tag.as_deref() != own_tag.as_deref() {
+        game.body.name_tag = own_tag.map(std::sync::Arc::from);
+    }
     // Seated in the second and third person (`ModelBiped.isRiding`), with
     // limbs that stop swinging while the vehicle carries the body.
     game.body.vehicle = game.vehicle.map(EntityId);

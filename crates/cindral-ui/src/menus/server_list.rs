@@ -74,6 +74,7 @@ pub struct ServerListScreen {
     last_click: Option<(usize, u32)>,
     bar: ScrollbarDrag,
     active_account: Option<String>,
+    over_world: bool,
 }
 
 impl ServerListScreen {
@@ -105,6 +106,13 @@ impl ServerListScreen {
         self.active_account = name;
     }
 
+    /// Whether the list is shown over a game the player is still in (opened
+    /// from the pause menu): the world stays visible behind a dark veil
+    /// instead of the dirt.
+    pub fn set_over_world(&mut self, over_world: bool) {
+        self.over_world = over_world;
+    }
+
     /// The scroll offset in GUI units.
     #[must_use]
     pub fn offset(&self) -> f32 {
@@ -121,7 +129,11 @@ impl ServerListScreen {
         lang: &Lang,
         rows: &[ServerRow],
     ) -> Option<ServerListOutcome> {
-        draw_menu_background(ui);
+        if self.over_world {
+            crate::game_menu::draw_default_background(ui);
+        } else {
+            draw_menu_background(ui);
+        }
         let viewport = ui.viewport();
         let gui = Gui::new(viewport);
         let layout = server_list_layout(viewport);
