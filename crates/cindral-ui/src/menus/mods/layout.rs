@@ -56,29 +56,30 @@ pub(super) const ITEM_GAP: f32 = 2.0;
 /// Height of the button that opens the HUD editor.
 const EDIT_HEIGHT: f32 = 22.0;
 /// Height of a mod card.
-pub(super) const CARD_HEIGHT: f32 = 39.0;
+pub(super) const CARD_HEIGHT: f32 = 46.0;
 /// List width, in GUI units, from which the cards go in three columns, and in
 /// two; below, in one.
-const THREE_COLUMNS_FROM: f32 = 280.0;
-/// List width from which the cards go in four columns.
-const FOUR_COLUMNS_FROM: f32 = 360.0;
-const TWO_COLUMNS_FROM: f32 = 180.0;
+const THREE_COLUMNS_FROM: f32 = 330.0;
+const TWO_COLUMNS_FROM: f32 = 215.0;
 
 /// The size the design was drawn for, in pixels, and how far the menu may
 /// scale from it.
 const REFERENCE: (f32, f32) = (1280.0, 720.0);
-const SCALE_RANGE: (f32, f32) = (0.75, 2.0);
+const MAX_SCALE_RATIO: f32 = 2.0;
+const COMPACT_SCALE_RATIO: f32 = 0.65;
 /// Pixels per GUI unit at the reference size: a unit is half a logical pixel
 /// of the design.
 const REFERENCE_UNIT: f32 = 2.0;
 
-/// The GUI space of the mods menu: the design's own scale, `min(w / 1280,
-/// h / 720)` within 0.75 to 2, instead of the GUI scale option, so the panel
-/// takes the same share of the window at any size.
+/// The GUI space of the mods menu, with a compact scale floor where there
+/// is room for the controls and a smaller scale for very small windows.
 #[must_use]
 pub(super) fn menu_gui(viewport: Rect) -> Gui {
     let ratio = (viewport.width / REFERENCE.0).min(viewport.height / REFERENCE.1);
-    let ratio = ratio.clamp(SCALE_RANGE.0, SCALE_RANGE.1);
+    let floor = COMPACT_SCALE_RATIO
+        .min(viewport.width / 660.0)
+        .min(viewport.height / 420.0);
+    let ratio = ratio.clamp(floor, MAX_SCALE_RATIO);
     Gui::with_scale(viewport, REFERENCE_UNIT * ratio)
 }
 
@@ -210,9 +211,7 @@ pub(super) fn item_rect(items: Rect, scale: f32, index: usize) -> Rect {
 /// How many columns of cards fit in an area `width_units` wide.
 #[must_use]
 pub(super) fn columns(width_units: f32) -> usize {
-    if width_units >= FOUR_COLUMNS_FROM {
-        4
-    } else if width_units >= THREE_COLUMNS_FROM {
+    if width_units >= THREE_COLUMNS_FROM {
         3
     } else if width_units >= TWO_COLUMNS_FROM {
         2

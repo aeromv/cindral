@@ -67,3 +67,27 @@ fn a_page_whose_mod_vanished_goes_back_to_the_list() {
     assert_eq!(show_view(&mut screen, &gone, escape()), None);
     assert_eq!(screen.page, Page::List);
 }
+
+#[test]
+fn reopening_restores_the_displayed_navigation_without_replaying_it() {
+    let mut screen = on_settings_page();
+    screen.tab = 1;
+    screen.query = "fps".into();
+    screen.only_enabled = true;
+    screen.scroll = 64.0;
+    screen.settings_scroll = 16.0;
+    screen.motion.glide("scroll", 48.0, true);
+    screen.motion.glide("settings_scroll", 12.0, true);
+
+    screen.suspend();
+    screen.resume();
+
+    assert_eq!(screen.page, Page::Settings("fps".into()));
+    assert_eq!(screen.entered, screen.page);
+    assert_eq!(screen.query, "fps");
+    assert_eq!(screen.tab, 1);
+    assert!(screen.only_enabled);
+    assert_eq!((screen.scroll, screen.settings_scroll), (48.0, 12.0));
+    assert_eq!(screen.motion.row(8), (1.0, 0.0));
+    assert_eq!(screen.motion.glide("scroll", screen.scroll, false), 48.0);
+}

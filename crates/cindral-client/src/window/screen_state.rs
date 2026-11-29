@@ -39,6 +39,9 @@ impl App {
             return;
         }
         let was_blocking = self.screen.blocks_game_input();
+        if self.screen == Screen::Mods {
+            self.menu.leave_mods();
+        }
         self.screen = screen;
         self.menu.enter(screen);
         self.ui_input.clear();

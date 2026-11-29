@@ -13,6 +13,11 @@ use crate::mods::hud_editor::snap;
 use crate::screens::Screen;
 
 impl MenuFlow {
+    /// Ends transient interaction while retaining Mods navigation.
+    pub(crate) fn leave_mods(&mut self) {
+        self.mods.suspend();
+    }
+
     /// How blurred the game behind the mods menu is, `0.0` to `1.0`: it fades
     /// in while the menu opens.
     #[must_use]

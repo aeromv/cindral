@@ -6,8 +6,7 @@
 use crate::context::Ui;
 use crate::draw::Color;
 use crate::geom::Rect;
-use crate::modern::theme::mix;
-use crate::modern::{draw_text, Align};
+use crate::modern::{draw_text, measure_text, Align};
 use crate::text::FontAtlas;
 
 /// A light dark sheet over the blurred game, so the menu reads well on bright
@@ -36,9 +35,8 @@ pub(super) const FIELD_BORDER: Color = [1.0, 1.0, 1.0, 0.10];
 pub(super) const ITEM_HOVER: Color = [1.0, 1.0, 1.0, 0.04];
 /// The active sidebar item: the accent at 22 %.
 pub(super) const ACCENT_SOFT: Color = [1.0, 0.45, 0.16, 0.12];
-/// An enabled card: the accent at 10 % and its border at 55 %.
+/// A restrained accent fill for an enabled card.
 pub(super) const ACCENT_TINT: Color = [1.0, 0.45, 0.16, 0.06];
-pub(super) const ACCENT_BORDER: Color = [1.0, 0.45, 0.16, 0.23];
 /// The accent of a button under the pointer (`#8B5CF6`).
 pub(super) const ACCENT_HOVER: Color = [1.0, 0.58, 0.30, 1.0];
 /// Width of the rim of the Mods button, in GUI units.
@@ -76,6 +74,42 @@ pub(super) struct Paint<'a> {
 }
 
 impl Paint<'_> {
+    /// Draws a single line with an ellipsis when it exceeds its reserved width.
+    pub(super) fn fitted(
+        self,
+        ui: &mut Ui,
+        text: &str,
+        (x, y, width): (f32, f32, f32),
+        (size, color): (f32, Color),
+    ) {
+        let text = text.lines().next().unwrap_or_default();
+        let pixels = size * self.scale;
+        if measure_text(self.brand, text, pixels) <= width {
+            self.text(ui, text, (x, y), (size, color, Align::Left));
+            return;
+        }
+
+        let ellipsis = "...";
+        let remaining = width - measure_text(self.brand, ellipsis, pixels);
+        if remaining <= 0.0 {
+            return;
+        }
+        let mut advance = 0.0;
+        let mut end = 0;
+        for (i, character) in text.char_indices() {
+            let mut encoded = [0; 4];
+            advance += measure_text(self.brand, character.encode_utf8(&mut encoded), pixels);
+            if advance > remaining {
+                break;
+            }
+            end = i + character.len_utf8();
+        }
+        let mut fitted = String::with_capacity(end + ellipsis.len());
+        fitted.push_str(text[..end].trim_end());
+        fitted.push_str(ellipsis);
+        self.text(ui, &fitted, (x, y), (size, color, Align::Left));
+    }
+
     /// Draws one line of text; `at` is the left (or aligned) edge and the
     /// vertical centre of the line, `size` is in GUI units.
     pub(super) fn text(
@@ -108,15 +142,4 @@ pub(super) fn bordered(ui: &mut Ui, rect: Rect, radius: f32, (fill, border): (Co
 /// Draws a one-pixel `border` along the edge of a rounded `rect`.
 pub(super) fn outline(ui: &mut Ui, rect: Rect, radius: f32, border: Color) {
     ui.draw().rounded_ring(rect, radius, 1.0, border);
-}
-
-/// The fill and the border of a mod card at the given hover and on levels
-/// (`0.0` to `1.0`): lifted under the pointer, tinted with the accent while
-/// the mod is on.
-pub(super) fn card_colors(hover: f32, on: f32) -> (Color, Color) {
-    let lifted = mix(SURFACE_1, [1.0, 1.0, 1.0, 0.06], hover);
-    (
-        mix(lifted, ACCENT_TINT, on),
-        mix(DIVIDER, ACCENT_BORDER, on),
-    )
 }

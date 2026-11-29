@@ -36,13 +36,32 @@ fn the_switch_of_a_card_asks_for_the_other_state() {
 }
 
 #[test]
-fn the_state_bar_of_a_card_says_whether_the_mod_is_on() {
+fn the_switch_and_gear_have_separate_space_at_compact_and_large_sizes() {
+    for (width, height) in [
+        (320.0, 180.0),
+        (640.0, 360.0),
+        (1280.0, 720.0),
+        (2560.0, 1440.0),
+    ] {
+        let layout = mods_layout(Rect::new(0.0, 0.0, width, height));
+        let cols = columns(layout.list.width / layout.scale);
+        let card = card_rect(layout.list, layout.scale, 0, (cols, 0.0));
+        let (track, gear) = controls(card, layout.scale);
+        assert!(card.x <= track.x && gear.right() <= card.right());
+        assert!(gear.bottom() < card.bottom());
+        assert!(track.right() + 30.0 * layout.scale < gear.x);
+        assert!(gear.y > card.y + 25.0 * layout.scale);
+    }
+}
+
+#[test]
+fn the_switch_label_says_whether_the_mod_is_on() {
     let names = texts(&mut on_list(), &view());
-    assert!(has_text(&names, "DISABLED"), "{names:?}");
+    assert!(has_text(&names, "Disabled"), "{names:?}");
     let mut on = view();
     on.cards[0].enabled = true;
     let names = texts(&mut on_list(), &on);
-    assert!(has_text(&names, "ENABLED"), "{names:?}");
+    assert!(has_text(&names, "Enabled"), "{names:?}");
 }
 
 #[test]

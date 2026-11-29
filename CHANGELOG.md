@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.9.8 — 30 November 2026
+
+Close the Mods menu halfway down a list or while editing a mod, and it'll open
+where you left off. It remembers your search, category, and Enabled filter too.
+
+Each mod card now has a short description and a separate spot for its switch
+and settings button. Enabled mods have an orange switch. The grid uses fewer
+columns on smaller windows.
+
 ## 0.9.7 — 29 November 2026
 
 - Added Color Enhancement under Visual mods, with saturation, contrast,

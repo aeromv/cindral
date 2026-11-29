@@ -112,14 +112,13 @@ fn show(screen: &mut ModsScreen, input: UiInput) -> Option<ModsOutcome> {
 
 fn texts(screen: &mut ModsScreen, view: &ModsView) -> Vec<String> {
     let atlas = FontAtlas::fallback();
+    let lang = Lang::from_texts(
+        "en_US",
+        Some("cindral.mods.state.enabled=Enabled\ncindral.mods.state.disabled=Disabled"),
+        None,
+    );
     frame(UiInput::default(), |ui| {
-        screen.show(
-            ui,
-            (&atlas, &atlas),
-            &Lang::builtin(),
-            view,
-            (&no_snap, 0.0),
-        );
+        screen.show(ui, (&atlas, &atlas), &lang, view, (&no_snap, 0.0));
         ui.draw()
             .commands()
             .iter()

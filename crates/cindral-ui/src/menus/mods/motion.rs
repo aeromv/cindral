@@ -166,6 +166,11 @@ impl Motion {
         spring.at(partial)
     }
 
+    /// The current displayed position of an animated value.
+    pub(super) fn position(&self, key: &str) -> Option<f32> {
+        self.springs.get(key).map(|spring| spring.at(self.partial))
+    }
+
     /// Forgets the glide of `key`, so the next one starts where it is asked to be.
     pub(super) fn settle(&mut self, key: &str) {
         self.springs.remove(key);

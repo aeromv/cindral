@@ -83,9 +83,7 @@ enum Page {
     HudEditor,
 }
 
-/// The mods menu state. The flow makes a new one each time the menu opens, so
-/// the opening animation plays again, the search starts empty and the landing
-/// page is shown.
+/// Persistent navigation plus transient input and animation for the mods menu.
 #[derive(Debug, Clone, Default)]
 pub struct ModsScreen {
     page: Page,
@@ -132,6 +130,36 @@ impl ModsScreen {
     pub fn open_list(&mut self) {
         self.page = Page::List;
         self.entered = Page::List;
+    }
+
+    /// Enters the gameplay menu and restores its last list or settings page.
+    pub fn resume(&mut self) {
+        match self.page {
+            Page::Landing => {
+                self.open_list();
+                return;
+            }
+            Page::HudEditor => self.close_editor(),
+            _ => {}
+        }
+        self.entered = self.page.clone();
+        self.ticks = OPEN_TICKS;
+        self.motion.skip_entrance();
+    }
+
+    /// Saves the displayed scroll offsets and clears gestures that cannot
+    /// continue across a screen transition.
+    pub fn suspend(&mut self) {
+        self.scroll = self.motion.position("scroll").unwrap_or(self.scroll);
+        self.settings_scroll = self
+            .motion
+            .position("settings_scroll")
+            .unwrap_or(self.settings_scroll);
+        self.motion = Motion::default();
+        self.bar = BarGrab::default();
+        self.drag = SliderDrag::default();
+        self.hud = HudLayer::default();
+        self.editor = editor::EditorState::default();
     }
 
     /// Ends the entrance of the page at once: the panel is fully there and the
@@ -202,6 +230,8 @@ impl ModsScreen {
         // A mod that vanished leaves its settings page for the list.
         if matches!(self.page, Page::Settings(_)) && self.open_card(view).is_none() {
             self.page = Page::List;
+            self.entered = Page::List;
+            self.reset_settings_view();
         }
         // Read before the pages run, so one press steps back one page only.
         let escape = self.can_go_back() && escape_pressed(ui);

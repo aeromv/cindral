@@ -230,11 +230,7 @@ impl MenuFlow {
                 self.achievements = AchievementsScreen::new();
                 self.achievements_data = None;
             }
-            // A new menu each time: its opening animation plays again.
-            Screen::Mods => {
-                self.mods = ModsScreen::new();
-                self.mods.open_list();
-            }
+            Screen::Mods => self.mods.resume(),
             _ => {}
         }
     }

@@ -109,6 +109,7 @@ impl ModsScreen {
             Some(SidebarAction::Select(tab)) => {
                 self.tab = tab;
                 self.scroll = 0.0;
+                self.motion.settle("scroll");
                 if matches!(self.page, Page::Settings(_)) {
                     self.page = Page::List;
                     self.reset_settings_view();
@@ -150,6 +151,7 @@ impl ModsScreen {
             (paint.scale, blink_on),
         ) {
             self.scroll = 0.0;
+            self.motion.settle("scroll");
         }
         outline(ui, layout.search, theme::RADIUS * paint.scale, FIELD_BORDER);
         let filters = [
@@ -160,6 +162,7 @@ impl ModsScreen {
         if let Some(chosen) = segmented(ui, paint, layout.filter, &filters, selected) {
             self.only_enabled = chosen == 1;
             self.scroll = 0.0;
+            self.motion.settle("scroll");
         }
 
         let shown = visible(view, (&self.query, self.tab), self.only_enabled);
@@ -169,7 +172,14 @@ impl ModsScreen {
             paint,
             layout.list,
             (view, &shown),
-            (&mut self.scroll, empty),
+            (
+                &mut self.scroll,
+                empty,
+                [
+                    lang.tr("cindral.mods.state.disabled"),
+                    lang.tr("cindral.mods.state.enabled"),
+                ],
+            ),
             (&mut self.motion, &mut self.bar),
         )?;
         match clicked.action {
@@ -244,11 +254,15 @@ impl ModsScreen {
             self.settings_scroll =
                 scroll_input(ui, area, height, self.settings_scroll, &mut self.bar);
             // The page glides to where the wheel sent it, and follows the thumb at once.
-            let shown = self.motion.glide(
-                "settings_scroll",
-                self.settings_scroll,
-                self.bar.is_active(),
-            );
+            let max_offset = (height - area.height / paint.scale).max(0.0);
+            let shown = self
+                .motion
+                .glide(
+                    "settings_scroll",
+                    self.settings_scroll,
+                    self.bar.is_active(),
+                )
+                .clamp(0.0, max_offset);
             let drag = (&mut self.drag, shown);
             let scope = (card.id.as_str(), &mut self.motion);
             let edit = settings_panel(ui, paint, area, &card.settings, drag, scope);

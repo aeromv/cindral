@@ -36,7 +36,7 @@ pub(super) fn list(
     paint: Paint<'_>,
     area: Rect,
     (view, shown): (&ModsView, &[usize]),
-    (offset, empty): (&mut f32, &str),
+    (offset, empty, states): (&mut f32, &str, [&str; 2]),
     (motion, bar): (&mut Motion, &mut BarGrab),
 ) -> Option<ListAction> {
     if shown.is_empty() {
@@ -59,7 +59,10 @@ pub(super) fn list(
     *offset = wheel_scrolled(ui, area, height, *offset);
     *offset = scroll_input(ui, area, height, *offset, bar);
     // The list glides to where the wheel sent it, and follows the thumb at once.
-    let glided = motion.glide("scroll", *offset, bar.is_active());
+    let max_offset = (height - area.height / paint.scale).max(0.0);
+    let glided = motion
+        .glide("scroll", *offset, bar.is_active())
+        .clamp(0.0, max_offset);
     let mut result = None;
     ui.push_clip(area);
     for (slot, &index) in shown.iter().enumerate() {
@@ -74,11 +77,7 @@ pub(super) fn list(
             continue;
         };
         ui.draw().set_opacity(opacity);
-        let tag = view
-            .categories
-            .get(item.category)
-            .map_or("", String::as_str);
-        if let Some(action) = card(ui, paint, rect, (item, &mut *motion), tag) {
+        if let Some(action) = card(ui, paint, rect, item, states) {
             result = Some(ListAction {
                 id: item.id.clone(),
                 action,
