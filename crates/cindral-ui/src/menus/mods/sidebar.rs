@@ -126,7 +126,7 @@ impl ModsScreen {
         }
         let fade = hover_level(ui, rect);
         let fill = mix(theme::ACCENT, ACCENT_HOVER, fade);
-        ui.draw().rounded_rect(rect, 6.0 * scale, fill);
+        ui.draw().rounded_rect(rect, 2.0 * scale, fill);
         let label = fit_text(
             paint.brand,
             lang.tr("cindral.mods.editor.open"),
@@ -178,9 +178,18 @@ fn item(
 ) {
     let scale = paint.scale;
     if active {
-        ui.draw().rounded_rect(rect, 5.0 * scale, ACCENT_SOFT);
+        ui.draw().rounded_rect(rect, 2.0 * scale, ACCENT_SOFT);
+        ui.draw().rect(
+            Rect::new(
+                rect.x,
+                rect.y + 3.0 * scale,
+                1.0 * scale,
+                rect.height - 6.0 * scale,
+            ),
+            theme::ACCENT,
+        );
     } else if hovered {
-        ui.draw().rounded_rect(rect, 5.0 * scale, ITEM_HOVER);
+        ui.draw().rounded_rect(rect, 2.0 * scale, ITEM_HOVER);
     }
     let colour = if active {
         theme::TEXT

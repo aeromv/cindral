@@ -44,6 +44,7 @@ impl App {
         self.ui_input.clear();
         self.chat.scroll = 0;
         self.input.keys.clear();
+        self.input.mods_close_pending = false;
         self.input.buttons.clear();
         self.presses.select_slot = None;
         self.presses.break_block = false;

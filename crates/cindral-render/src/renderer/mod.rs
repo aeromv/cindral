@@ -402,6 +402,7 @@ pub struct Renderer {
     /// The blur of the game behind a menu, and whether a menu asks for it.
     scene_blur: SceneBlur,
     /// The motion blur of the world (the Motion Blur mod).
+    color_enhancement: crate::color_enhancement::ColorEnhancement,
     motion_blur: MotionBlur,
     /// The world at a fraction of the window resolution (Render Scale).
     render_scale: crate::render_scale::RenderScale,

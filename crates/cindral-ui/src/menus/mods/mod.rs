@@ -6,16 +6,14 @@
 //!
 //! 1. the **landing** page: the logo, the "CINDRAL" wordmark and one **Mods**
 //!    button over the game, with a close cross in the top right corner of the
-//!    screen. It is what the menu opens on, so the HUD widgets can be moved
-//!    with nothing in the way;
+//!    screen. Used by the HUD demo; gameplay starts on the list.
 //! 2. the **list**: a panel with a sidebar of categories, a search box, an
 //!    All / Enabled filter and a grid of cards, each with an on/off switch and
 //!    a gear that opens
 //! 3. the **settings** page of that mod, generated from its [`SettingView`]s.
 //!
-//! Escape and the cross of the panel step back to the landing page (Escape
-//! from the settings goes to the list first); on the landing page the cross
-//! and Escape close the menu. The widgets of the enabled HUD mods are drawn
+//! Gameplay opens the list directly. The cross closes the menu, and Escape
+//! goes back from settings or the HUD editor before closing the list. The widgets of the enabled HUD mods are drawn
 //! over the dark sheet on every page and can be dragged with the mouse
 //! anywhere but on a button or on the open panel (see [`hud_layer`]).
 //!
@@ -124,16 +122,13 @@ impl ModsScreen {
         screen
     }
 
-    /// Whether Escape steps back inside the menu (from the settings to the
-    /// list, from the list to the landing page) instead of closing it, so the
-    /// window asks before it takes the key.
+    /// Whether Escape first returns from a subpage to the list.
     #[must_use]
     pub fn can_go_back(&self) -> bool {
-        self.page != Page::Landing
+        matches!(self.page, Page::Settings(_) | Page::HudEditor)
     }
 
-    /// Opens the list at once, with nothing to click: what a capture of a
-    /// single frame needs.
+    /// Opens directly on the list.
     pub fn open_list(&mut self) {
         self.page = Page::List;
         self.entered = Page::List;
@@ -174,12 +169,9 @@ impl ModsScreen {
         self.tick_editor();
     }
 
-    /// One page back: the settings to the list, the list to the landing page.
+    /// Returns from settings to the list.
     fn go_back(&mut self) {
-        self.page = match self.page {
-            Page::Settings(_) => Page::List,
-            Page::List | Page::Landing | Page::HudEditor => Page::Landing,
-        };
+        self.page = Page::List;
         self.reset_settings_view();
     }
 

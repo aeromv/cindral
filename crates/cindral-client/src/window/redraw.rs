@@ -486,6 +486,11 @@ impl App {
         renderer.set_background_blur(blur);
         // The Motion Blur mod: the settings cost nothing while they are the same.
         renderer.set_motion_blur(self.mods.motion_blur());
+        renderer.set_color_enhancement(if self.world_visible() {
+            self.mods.color_enhancement()
+        } else {
+            None
+        });
         renderer.set_fullbright(self.mods.fullbright());
         renderer.set_hurt_color(self.mods.hit_color());
         renderer.set_glint(!self.mods.no_enchants());

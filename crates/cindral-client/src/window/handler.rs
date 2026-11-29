@@ -258,6 +258,7 @@ impl ApplicationHandler for App {
                     window.set_minimized(true);
                 }
                 self.input.keys.clear();
+                self.input.mods_close_pending = false;
                 self.input.buttons.clear();
                 self.capture_mouse(false);
                 self.ui_input.clear();

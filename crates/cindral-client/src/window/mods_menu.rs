@@ -10,7 +10,7 @@
 use std::time::Instant;
 
 use winit::event::{ElementState, KeyEvent};
-use winit::keyboard::KeyCode;
+use winit::keyboard::{Key, KeyCode};
 
 use cindral_builtin_mods::{CombatInfo, KeyState, MAX_EFFECTS};
 use cindral_core::lang::Lang;
@@ -94,19 +94,32 @@ impl App {
 
     /// The key bound to [`Action::Mods`] (right Shift by default, the left one
     /// stays the sneak key) opens the mods menu over a game and closes it
-    /// again. It is taken before the other key bindings so it triggers no
-    /// action sharing it, and only where it means something: elsewhere it
-    /// stays a plain key. A mouse button bound to the action is not a shortcut
-    /// and is ignored here. Returns whether the key was taken.
+    /// again. Sneak takes priority in gameplay if both share a key. A
+    /// printable binding remains available to the menu's type-to-search.
     pub(super) fn take_mods_shortcut(&mut self, event: &KeyEvent, code: KeyCode) -> bool {
-        let applies = matches!(self.options.keys.get(Action::Mods), Binding::Key(key) if key == code)
+        let binding = Binding::Key(code);
+        let applies = self.options.keys.get(Action::Mods) == binding
             && self.session.is_some()
             && !self.death_screen_visible()
-            && matches!(self.screen(), Screen::None | Screen::Mods);
-        if applies && event.state == ElementState::Pressed && !event.repeat {
-            self.toggle_mods_menu();
+            && mods_shortcut_allowed(
+                self.screen(),
+                self.options.keys.get(Action::Sneak) == binding,
+                matches!(event.logical_key, Key::Character(_) | Key::Dead(_)),
+            );
+        if !applies {
+            return false;
         }
-        applies
+        match (self.screen(), event.state, event.repeat) {
+            (Screen::None, ElementState::Pressed, false) => self.toggle_mods_menu(),
+            (Screen::Mods, ElementState::Pressed, false) => self.input.mods_close_pending = true,
+            (Screen::Mods, ElementState::Released, _)
+                if std::mem::take(&mut self.input.mods_close_pending) =>
+            {
+                self.toggle_mods_menu();
+            }
+            _ => {}
+        }
+        true
     }
 
     /// Feeds the built-in mods once per frame with what the window knows.
@@ -220,6 +233,14 @@ impl App {
     }
 }
 
+fn mods_shortcut_allowed(screen: Screen, is_sneak: bool, types_text: bool) -> bool {
+    match screen {
+        Screen::None => !is_sneak,
+        Screen::Mods => !types_text,
+        _ => false,
+    }
+}
+
 /// The screen Escape leads to from the mods menu, or `None` when the key is
 /// the UI's: the list and the settings pages handle it themselves, to step back
 /// before the menu closes.
@@ -230,6 +251,16 @@ fn escape_target(can_go_back: bool) -> Option<Screen> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_mods_shortcut_preserves_sneaking_and_text_input() {
+        assert!(mods_shortcut_allowed(Screen::None, false, false));
+        assert!(!mods_shortcut_allowed(Screen::None, true, false));
+        assert!(!mods_shortcut_allowed(Screen::Chat, false, false));
+        assert!(!mods_shortcut_allowed(Screen::Inventory, false, false));
+        assert!(!mods_shortcut_allowed(Screen::Mods, false, true));
+        assert!(mods_shortcut_allowed(Screen::Mods, false, false));
+    }
 
     /// Regression: Escape on the settings page closed the whole menu because
     /// the window took it before the UI.

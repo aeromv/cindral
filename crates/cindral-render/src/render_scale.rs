@@ -12,6 +12,7 @@
 //!
 //! Not a vanilla option (OptiFine has the same idea as "Render Quality").
 
+use crate::color_enhancement::world_composite_shader;
 use crate::renderer::DEPTH_FORMAT;
 
 /// The smallest scale accepted.
@@ -48,10 +49,11 @@ impl RenderScale {
         device: &wgpu::Device,
         format: wgpu::TextureFormat,
         size: (u32, u32),
+        grade_layout: &wgpu::BindGroupLayout,
     ) -> Self {
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("render scale shader"),
-            source: wgpu::ShaderSource::Wgsl(include_str!("render_scale.wgsl").into()),
+            source: wgpu::ShaderSource::Wgsl(world_composite_shader!("render_scale.wgsl").into()),
         });
         let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("render scale layout"),
@@ -76,7 +78,7 @@ impl RenderScale {
         });
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("render scale pipeline layout"),
-            bind_group_layouts: &[Some(&layout)],
+            bind_group_layouts: &[Some(&layout), Some(grade_layout)],
             immediate_size: 0,
         });
         let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
@@ -227,10 +229,15 @@ impl RenderScale {
     }
 
     /// Stretches the scaled world over the target of `pass`.
-    pub(crate) fn upscale<'a>(&'a self, pass: &mut wgpu::RenderPass<'a>) {
+    pub(crate) fn upscale<'a>(
+        &'a self,
+        pass: &mut wgpu::RenderPass<'a>,
+        grade: &'a wgpu::BindGroup,
+    ) {
         if let Some(targets) = &self.targets {
             pass.set_pipeline(&self.pipeline);
             pass.set_bind_group(0, &targets.group, &[]);
+            pass.set_bind_group(1, grade, &[]);
             pass.draw(0..3, 0..1);
         }
     }
@@ -242,7 +249,7 @@ mod tests {
 
     #[test]
     fn the_render_scale_shader_is_valid_wgsl() {
-        let module = naga::front::wgsl::parse_str(include_str!("render_scale.wgsl"))
+        let module = naga::front::wgsl::parse_str(world_composite_shader!("render_scale.wgsl"))
             .expect("render_scale.wgsl parses");
         naga::valid::Validator::new(
             naga::valid::ValidationFlags::all(),

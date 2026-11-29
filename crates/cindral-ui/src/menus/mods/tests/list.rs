@@ -137,7 +137,7 @@ fn the_pointer_is_not_needed_to_type() {
 /// A view with enough mods for the list to scroll.
 fn many_view() -> ModsView {
     let mut many = view();
-    many.cards = (0..15)
+    many.cards = (0..30)
         .map(|n| card(&format!("mod{n}"), &format!("Mod {n}"), 0, Vec::new()))
         .collect();
     many

@@ -76,7 +76,7 @@ impl MenuFlow {
 #[cfg(test)]
 mod tests {
     use cindral_ui::menus::{
-        landing_layout, HudEditorOutcome, HudEditorView, HudWidgetView, ModsView, TitleStyle,
+        mods_layout, HudEditorOutcome, HudEditorView, HudWidgetView, ModsView, TitleStyle,
     };
     use cindral_ui::mod_widget::{ModLine, ModWidgetView};
     use cindral_ui::{InputEvent, PointerButton, Rect};
@@ -139,17 +139,12 @@ mod tests {
     }
 
     #[test]
-    fn the_cross_of_the_landing_closes_the_menu() {
+    fn entering_mods_opens_the_list_and_its_cross_closes_the_menu() {
         let (mut flow, _) = flow_with("mods-close", &[]);
-        let cross = middle(landing_layout(VIEWPORT).close);
+        flow.enter(Screen::Mods);
+        let cross = middle(mods_layout(VIEWPORT).close);
         let command = frame(&mut flow, click(cross), &ModsView::default());
         assert_eq!(command, Some(MenuCommand::GoTo(Screen::None)));
-    }
-
-    #[test]
-    fn the_menu_opens_on_the_landing_where_escape_closes_it() {
-        let (flow, _) = flow_with("mods-landing", &[]);
-        assert!(!flow.mods_can_go_back());
     }
 
     #[test]

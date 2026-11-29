@@ -87,7 +87,7 @@ know.
 
 ## Mods
 
-Press **Right Shift** to open the mods menu. Every mod has its own
+Press **Right Shift** to open the Mods list directly. Every mod has its own
 settings, and you can move and resize everything on the HUD.
 
 **On screen:** FPS, CPS, Keystrokes, Ping, Coordinates, Direction HUD,
@@ -95,7 +95,7 @@ Reach Display, Combo Counter, Item Counter (pots, gapples, pearls,
 arrows), Armor Status, Potion Effects, Clock, Memory.
 
 **Gameplay and look:** Toggle Sprint, Zoom (C), 1.7 Animations,
-Fullbright, No Hurt Cam, Hit Color, No Enchants, Motion Blur, Capes.
+Fullbright, No Hurt Cam, Hit Color, No Enchants, Motion Blur, Color Enhancement, Capes.
 
 None of them play for you: nothing clicks, aims, reaches or moves on its
 own.

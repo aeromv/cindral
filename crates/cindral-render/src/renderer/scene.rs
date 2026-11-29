@@ -225,7 +225,13 @@ impl Renderer {
     /// still, while the blur is off and while a menu blurs the game, a frame costs
     /// nothing extra.
     pub fn set_motion_blur(&mut self, settings: Option<MotionBlurSettings>) {
-        self.motion_blur.set_settings(&self.device, settings);
+        self.motion_blur
+            .set_settings(&self.device, settings, &self.color_enhancement.layout);
+    }
+
+    /// Sets the color grade of the rendered world. Updates the GPU only on changes.
+    pub fn set_color_enhancement(&mut self, settings: Option<crate::ColorEnhancementSettings>) {
+        self.color_enhancement.set(&self.queue, settings);
     }
 
     /// Draws the world at `scale` of the window resolution (clamped to

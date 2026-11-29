@@ -104,6 +104,7 @@ pub fn apply(registry: &mut ModRegistry, outcome: &ModsOutcome) -> Result<bool, 
         ModsOutcome::Set { id, key, value } => {
             registry.set_setting(id, key, &setting_value(value))?;
         }
+        ModsOutcome::ResetSettings { id } => return registry.reset_settings(id),
         ModsOutcome::Hud(change) => return hud_editor::apply(registry, change),
         ModsOutcome::Close => return Ok(false),
     }

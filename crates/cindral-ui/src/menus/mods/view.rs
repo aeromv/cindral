@@ -89,7 +89,7 @@ pub struct ModsView {
 /// own business and never leaves it.
 #[derive(Debug, Clone, PartialEq)]
 pub enum ModsOutcome {
-    /// The landing page was closed with its cross.
+    /// The Mods menu was closed.
     Close,
     /// A mod was switched on or off.
     Toggle {
@@ -106,6 +106,11 @@ pub enum ModsOutcome {
         key: String,
         /// The value asked for; the registry makes it valid.
         value: ModValue,
+    },
+    /// Restore one mod's setting defaults.
+    ResetSettings {
+        /// The mod.
+        id: String,
     },
     /// A HUD widget was placed or reset.
     Hud(HudEditorOutcome),

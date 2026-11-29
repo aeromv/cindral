@@ -337,8 +337,20 @@ impl Renderer {
             None
         };
         let depth_view = create_depth(&device, width, height);
-        let scene_blur = SceneBlur::new(&device, &queue, (width, height), format);
-        let render_scale = crate::render_scale::RenderScale::new(&device, format, (width, height));
+        let color_enhancement = crate::color_enhancement::ColorEnhancement::new(&device);
+        let scene_blur = SceneBlur::new(
+            &device,
+            &queue,
+            (width, height),
+            format,
+            &color_enhancement.layout,
+        );
+        let render_scale = crate::render_scale::RenderScale::new(
+            &device,
+            format,
+            (width, height),
+            &color_enhancement.layout,
+        );
 
         let icon_atlas = IconAtlas::new(&device, &queue, format);
         let icon_pipeline = create_terrain_pipeline(
@@ -490,6 +502,7 @@ impl Renderer {
             outline,
             debug_lines,
             scene_blur,
+            color_enhancement,
             motion_blur: MotionBlur::new(format),
             render_scale,
             background_blur: false,

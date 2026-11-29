@@ -42,6 +42,12 @@ impl App {
         let PhysicalKey::Code(code) = event.physical_key else {
             return;
         };
+        if self.input.mods_close_pending
+            && event.state == ElementState::Pressed
+            && self.options.keys.get(Action::Mods) != Binding::Key(code)
+        {
+            self.input.mods_close_pending = false;
+        }
         // A key that goes up is released for the game whatever screen is open
         // (`Minecraft.runTick` sets the key binding state before the screen).
         if event.state == ElementState::Released {

@@ -2,7 +2,7 @@
 
 //! The panel pages of the mods menu: the list of cards and the settings of one
 //! mod, in a panel with the sidebar of categories on its left and a header with
-//! the cross that goes back to the landing page.
+//! the cross that closes the menu.
 
 use cindral_core::lang::Lang;
 
@@ -11,7 +11,7 @@ use crate::geom::Rect;
 use crate::icons::Icon;
 use crate::modern::theme::{self, with_opacity};
 use crate::modern::{
-    fit_text, measure_text, search_field, toggle, Align, SliderDrag, TOGGLE_HEIGHT, TOGGLE_WIDTH,
+    fit_text, search_field, toggle, Align, ModernButton, SliderDrag, TOGGLE_HEIGHT, TOGGLE_WIDTH,
 };
 use crate::text::FontAtlas;
 
@@ -60,7 +60,7 @@ impl ModsScreen {
     }
 
     /// The panel with its sidebar, header and cross, and the page inside it.
-    /// The cross goes back to the landing page.
+    /// The cross closes the menu.
     pub(super) fn panel_page(
         &mut self,
         ui: &mut Ui,
@@ -73,7 +73,7 @@ impl ModsScreen {
             brand,
             scale: layout.scale,
         };
-        bordered(ui, layout.panel, 10.0 * paint.scale, (PANEL, PANEL_RIM));
+        bordered(ui, layout.panel, 3.0 * paint.scale, (PANEL, PANEL_RIM));
         let open = self.open_card(view);
         let active = open.map_or(self.tab, |card| card.category + 1);
         let action = self.sidebar(ui, paint, (lang, view, &layout), active);
@@ -83,7 +83,12 @@ impl ModsScreen {
             Align::Center,
         );
         let hint_at = (layout.hint[0], layout.hint[1]);
-        paint.text(ui, lang.tr("cindral.mods.hint"), hint_at, hint);
+        let hint_key = if open.is_some() {
+            "cindral.mods.settings.hint"
+        } else {
+            "cindral.mods.hint"
+        };
+        paint.text(ui, lang.tr(hint_key), hint_at, hint);
 
         let close_id = ui.id("close");
         let close_fade = hover_level(ui, layout.close);
@@ -98,8 +103,7 @@ impl ModsScreen {
             None => self.list_page(ui, paint, lang, view, &layout),
         };
         if close.clicked {
-            self.page = Page::Landing;
-            return None;
+            return Some(ModsOutcome::Close);
         }
         match action {
             Some(SidebarAction::Select(tab)) => {
@@ -191,12 +195,17 @@ impl ModsScreen {
     ) {
         let middle = layout.header.y + layout.header.height * 0.5;
         let at = (layout.header.x, middle);
-        paint.text(ui, title, at, (TITLE_SIZE, theme::TEXT, Align::Left));
-        let width = measure_text(paint.brand, title, TITLE_SIZE * paint.scale);
+        let count_at = (layout.close.x - 8.0 * paint.scale, middle);
+        let title = fit_text(
+            paint.brand,
+            title,
+            TITLE_SIZE * paint.scale,
+            (count_at.0 - at.0) * 0.65,
+        );
+        paint.text(ui, &title, at, (TITLE_SIZE, theme::TEXT, Align::Left));
         let on = view.cards.iter().filter(|card| card.enabled).count();
         let count = format!("{on} {}", lang.tr("cindral.mods.enabled"));
-        let count_at = (at.0 + width + 8.0 * paint.scale, middle);
-        let muted = (DESC_SIZE, theme::TEXT_MUTED, Align::Left);
+        let muted = (DESC_SIZE, theme::TEXT_MUTED, Align::Right);
         paint.text(ui, &count, count_at, muted);
     }
 
@@ -213,6 +222,16 @@ impl ModsScreen {
         let flipped = self.mod_band(ui, paint, layout, card);
 
         let area = layout.detail;
+        let reset = if card.settings.is_empty() {
+            false
+        } else {
+            let id = ui.id("reset_settings");
+            let rect = layout.reset;
+            let label = lang.tr("cindral.mods.settings.reset");
+            ModernButton::new(id, rect, label)
+                .show(ui, paint.brand, paint.scale, hover_level(ui, rect))
+                .clicked
+        };
         let edit = if card.settings.is_empty() {
             let empty = lang.tr("cindral.mods.no_settings");
             let at = (area.x + area.width * 0.5, area.y + 12.0 * paint.scale);
@@ -245,6 +264,12 @@ impl ModsScreen {
             return Some(ModsOutcome::Toggle {
                 id: card.id.clone(),
                 enabled,
+            });
+        }
+        if reset {
+            self.drag = SliderDrag::default();
+            return Some(ModsOutcome::ResetSettings {
+                id: card.id.clone(),
             });
         }
         edit.map(|(key, value)| ModsOutcome::Set {
@@ -295,10 +320,16 @@ impl ModsScreen {
             (theme::TEXT_SIZE_BODY, faint, Align::Center),
         );
         let name_at = (slash_at.0 + 6.0 * scale, middle);
+        let name = fit_text(
+            paint.brand,
+            name,
+            theme::TEXT_SIZE_BODY * scale,
+            layout.reset.x - name_at.0 - 6.0 * scale,
+        );
         let soft = with_opacity(theme::TEXT, 0.8);
         paint.text(
             ui,
-            name,
+            &name,
             name_at,
             (theme::TEXT_SIZE_BODY, soft, Align::Left),
         );

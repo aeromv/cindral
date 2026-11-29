@@ -49,9 +49,11 @@ impl Renderer {
         } else {
             self.render_scale.world_targets()
         };
+        let grade = &self.color_enhancement.group;
+        let grade_only = self.color_enhancement.is_active() && !blur && !motion && scaled.is_none();
         let (world_view, world_depth) = if let Some((color, depth)) = scaled {
             (color, depth)
-        } else if blur || motion {
+        } else if blur || motion || grade_only {
             (self.scene_blur.scene_view(), &self.depth_view)
         } else {
             (view, &self.depth_view)
@@ -175,7 +177,7 @@ impl Renderer {
                 "render scale pass",
                 wgpu::LoadOp::Clear(1.0),
             );
-            self.render_scale.upscale(&mut pass);
+            self.render_scale.upscale(&mut pass, grade);
         }
 
         if motion {
@@ -193,7 +195,7 @@ impl Renderer {
                 "motion blur composite pass",
                 wgpu::LoadOp::Load,
             );
-            self.motion_blur.blit(&mut pass);
+            self.motion_blur.blit(&mut pass, grade);
             // Sharp, and still tested against the depth buffer of the world.
             self.nametags.draw(&mut pass, &self.ui_bind_group);
         }
@@ -218,7 +220,17 @@ impl Renderer {
                 "blurred pass",
                 wgpu::LoadOp::Clear(1.0),
             );
-            self.scene_blur.blit(&mut pass);
+            self.scene_blur.blit(&mut pass, grade);
+        } else if grade_only {
+            drop(pass);
+            pass = composite_pass(
+                encoder,
+                view,
+                &self.depth_view,
+                "color enhancement composite pass",
+                wgpu::LoadOp::Load,
+            );
+            self.scene_blur.blit_sharp(&mut pass, grade);
         }
 
         draw_stats.ui += self.draw_ui(&mut pass, overlay);

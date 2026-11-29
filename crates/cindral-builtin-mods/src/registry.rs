@@ -158,6 +158,23 @@ impl ModRegistry {
         Ok(self.entry_mut(id)?.settings.set(key, value)?)
     }
 
+    /// Restores a mod's setting defaults and reports whether any value changed.
+    ///
+    /// # Errors
+    ///
+    /// [`RegistryError::UnknownMod`] if no mod has this id.
+    pub fn reset_settings(&mut self, id: &str) -> Result<bool, RegistryError> {
+        let entry = self.entry_mut(id)?;
+        let defs = entry.module.settings();
+        let changed = defs
+            .iter()
+            .any(|def| entry.settings.get(def.key) != Some(&def.default_value()));
+        if changed {
+            entry.settings = ModSettings::defaults(defs);
+        }
+        Ok(changed)
+    }
+
     /// Moves or resizes a HUD widget. The placement is sanitized first.
     ///
     /// # Errors

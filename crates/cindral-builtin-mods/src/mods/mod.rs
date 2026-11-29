@@ -11,6 +11,7 @@ pub(crate) mod hud_style;
 mod armor_status;
 mod capes;
 mod clock;
+mod color_enhancement;
 mod combo_counter;
 mod coordinates;
 mod cps;
@@ -53,6 +54,7 @@ pub fn all() -> Vec<Box<dyn BuiltinMod>> {
         Box::new(armor_status::ArmorStatus),
         Box::new(potion_effects::PotionEffects),
         Box::new(direction_hud::DirectionHud),
+        Box::new(color_enhancement::ColorEnhancement),
         Box::new(motion_blur::MotionBlur),
         Box::new(fullbright::Fullbright),
         Box::new(hit_color::HitColor),

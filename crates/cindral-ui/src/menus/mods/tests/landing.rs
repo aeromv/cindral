@@ -53,7 +53,7 @@ fn the_two_buttons_open_the_list_and_close_the_menu() {
     let layout = landing_layout(VIEWPORT);
     let mut screen = ModsScreen::new();
     assert_eq!(show(&mut screen, click_at(layout.mods)), None);
-    assert!(screen.can_go_back(), "the Mods button opened the list");
+    assert_eq!(screen.page, Page::List, "the Mods button opened the list");
     assert_eq!(
         show(&mut ModsScreen::new(), click_at(layout.close)),
         Some(ModsOutcome::Close)

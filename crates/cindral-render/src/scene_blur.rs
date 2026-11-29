@@ -9,6 +9,7 @@
 //! over it, as opaque as the strength asks: a menu fades the blur in with it.
 //! The HUD and the menu are drawn sharp on top.
 
+use crate::color_enhancement::world_composite_shader;
 use crate::renderer::DEPTH_FORMAT;
 
 /// How far apart the taps are, in texels of the half-resolution targets.
@@ -52,10 +53,11 @@ impl SceneBlur {
         queue: &wgpu::Queue,
         (width, height): (u32, u32),
         format: wgpu::TextureFormat,
+        grade_layout: &wgpu::BindGroupLayout,
     ) -> Self {
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("scene blur shader"),
-            source: wgpu::ShaderSource::Wgsl(include_str!("scene_blur.wgsl").into()),
+            source: wgpu::ShaderSource::Wgsl(world_composite_shader!("scene_blur.wgsl").into()),
         });
         let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("scene blur layout"),
@@ -93,6 +95,11 @@ impl SceneBlur {
             bind_group_layouts: &[Some(&layout)],
             immediate_size: 0,
         });
+        let composite_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("scene composite pipeline layout"),
+            bind_group_layouts: &[Some(&layout), Some(grade_layout)],
+            immediate_size: 0,
+        });
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             label: Some("scene blur sampler"),
             address_mode_u: wgpu::AddressMode::ClampToEdge,
@@ -115,7 +122,11 @@ impl SceneBlur {
             |entry: &'static str, inside_main_pass: bool, blend: Option<wgpu::BlendState>| {
                 device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
                     label: Some(entry),
-                    layout: Some(&pipeline_layout),
+                    layout: Some(if inside_main_pass {
+                        &composite_layout
+                    } else {
+                        &pipeline_layout
+                    }),
                     vertex: wgpu::VertexState {
                         module: &shader,
                         entry_point: Some("vs_full"),
@@ -296,12 +307,21 @@ impl SceneBlur {
         }
     }
 
-    /// Draws the sharp scene over the target of `pass`, then the blurred one
-    /// over it as opaque as the strength says.
-    pub(crate) fn blit<'a>(&'a self, pass: &mut wgpu::RenderPass<'a>) {
+    /// Composites the sharp scene, applying the world color grade.
+    pub(crate) fn blit_sharp<'a>(
+        &'a self,
+        pass: &mut wgpu::RenderPass<'a>,
+        grade: &'a wgpu::BindGroup,
+    ) {
         pass.set_pipeline(&self.blit_pipeline);
         pass.set_bind_group(0, &self.targets.scene_group, &[]);
+        pass.set_bind_group(1, grade, &[]);
         pass.draw(0..3, 0..1);
+    }
+
+    /// Composites the sharp and blurred world with the current blur strength.
+    pub(crate) fn blit<'a>(&'a self, pass: &mut wgpu::RenderPass<'a>, grade: &'a wgpu::BindGroup) {
+        self.blit_sharp(pass, grade);
         pass.set_pipeline(&self.mix_pipeline);
         pass.set_bind_group(0, &self.targets.blurred_group, &[]);
         pass.draw(0..3, 0..1);
@@ -316,7 +336,7 @@ mod tests {
     /// it without one.
     #[test]
     fn the_scene_blur_shader_is_valid_wgsl() {
-        let module = naga::front::wgsl::parse_str(include_str!("scene_blur.wgsl"))
+        let module = naga::front::wgsl::parse_str(world_composite_shader!("scene_blur.wgsl"))
             .expect("the shader parses");
         naga::valid::Validator::new(
             naga::valid::ValidationFlags::all(),

@@ -23,5 +23,5 @@ fn vs_full(@builtin(vertex_index) index: u32) -> VertexOut {
 
 @fragment
 fn fs_upscale(in: VertexOut) -> @location(0) vec4<f32> {
-    return vec4<f32>(textureSample(src, samp, in.uv).rgb, 1.0);
+    return vec4<f32>(enhance_color(textureSample(src, samp, in.uv).rgb), 1.0);
 }

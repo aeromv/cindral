@@ -11,7 +11,9 @@
 //! `cargo test -p cindral-render --test offscreen_blur -- --ignored`
 //! on a machine with a wgpu adapter.
 
-use cindral_render::{Camera, Image, Overlay, RenderEnvironment, Renderer};
+use cindral_render::{
+    Camera, ColorEnhancementSettings, Image, Overlay, RenderEnvironment, Renderer,
+};
 
 const WIDTH: u32 = 128;
 const HEIGHT: u32 = 96;
@@ -72,4 +74,48 @@ fn the_background_blur_runs_keeps_the_colours_and_turns_off() {
         0,
         "the blur is off again"
     );
+}
+
+#[test]
+#[ignore = "requires a GPU adapter"]
+fn color_enhancement_can_desaturate_the_scene_without_touching_the_hud() {
+    let mut renderer = Renderer::new_offscreen(WIDTH, HEIGHT).expect("offscreen renderer");
+    renderer.set_environment(RenderEnvironment::default());
+    let mut camera = Camera::new(glam::Vec3::new(0.0, 80.0, 0.0), 0.0, 0.0);
+    camera.set_aspect(WIDTH, HEIGHT);
+    let mut overlay = Overlay::new(WIDTH, HEIGHT);
+    overlay.rect(0.0, 0.0, 8.0, 8.0, [1.0, 0.0, 0.0, 1.0]);
+
+    let draw = |renderer: &mut Renderer| {
+        renderer
+            .render(&camera, &overlay)
+            .expect("render the frame");
+        renderer.read_pixels().expect("read back the frame")
+    };
+    for (scale, blur) in [(1.0, 0.0), (0.5, 0.0), (1.0, 0.6)] {
+        renderer.set_render_scale(scale, false);
+        renderer.set_background_blur(blur);
+        renderer.set_color_enhancement(None);
+        let plain = draw(&mut renderer);
+
+        renderer.set_color_enhancement(Some(ColorEnhancementSettings {
+            saturation: 0.0,
+            contrast: 1.0,
+            brightness: 1.0,
+            vibrance: 0.5,
+        }));
+        let graded = draw(&mut renderer);
+        let hud = ((WIDTH + 1) * 4) as usize;
+        let world = ((HEIGHT / 2 * WIDTH + WIDTH / 2) * 4) as usize;
+        assert_ne!(
+            &plain.rgba[world..world + 3],
+            &graded.rgba[world..world + 3]
+        );
+        assert_eq!(graded.rgba[world], graded.rgba[world + 1]);
+        assert_eq!(graded.rgba[world], graded.rgba[world + 2]);
+        assert_eq!(&graded.rgba[hud..hud + 4], &[255, 0, 0, 255]);
+
+        renderer.set_color_enhancement(None);
+        assert_eq!(largest_difference(&plain, &draw(&mut renderer)), 0);
+    }
 }

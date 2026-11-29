@@ -21,13 +21,13 @@ const SUBSTEPS: u32 = 4;
 /// Ticks since a page came in after which its entrance is over.
 const SETTLED: u32 = 100;
 /// Ticks the panel takes to fade in.
-const PANEL_TICKS: f32 = 5.0;
+const PANEL_TICKS: f32 = 3.0;
 /// Ticks between one row starting to come in and the next.
-const STAGGER: f32 = 1.5;
+const STAGGER: f32 = 0.25;
 /// Ticks a row takes to come in.
-const ROW_TICKS: f32 = 7.0;
+const ROW_TICKS: f32 = 4.0;
 /// How far below its place a row starts, in GUI units.
-const RISE: f32 = 7.0;
+const RISE: f32 = 2.0;
 
 /// The stiffness and damping of a glide: critically damped, so it never overshoots,
 /// and settled in about a quarter of a second.

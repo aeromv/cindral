@@ -1,10 +1,6 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! One mod as a tile: its icon large in the middle, its name under it, a
-//! small gear in the corner for its settings, and a state bar across the
-//! bottom that turns it on and off. The description lives on the settings
-//! page; the grid only has to be scanned. A mod that is on lights its icon
-//! and its bar with the accent; the pointer lifts the tile.
+//! A compact mod card with an icon, label, state control and settings gear.
 
 use crate::context::Ui;
 use crate::geom::Rect;
@@ -19,12 +15,12 @@ use super::view::ModCardView;
 
 /// Space between the card edge and its content, in GUI units.
 const PAD: f32 = 6.0;
-/// Size of the icon in the middle of a card.
-const ICON: f32 = 18.0;
+/// Edge of a card icon tile.
+const ICON: f32 = 16.0;
 /// Edge of the gear button.
 const GEAR: f32 = 12.0;
 /// Height of the state bar along the bottom.
-const BAR: f32 = 14.0;
+const BAR: f32 = 12.0;
 /// Size of the text of the state bar.
 const BAR_TEXT: f32 = 5.5;
 
@@ -46,6 +42,7 @@ pub(super) fn mod_icon(id: &str) -> Icon {
         "ping" => Icon::Signal,
         "toggle_sprint" => Icon::Run,
         "motion_blur" => Icon::Blur,
+        "color_enhancement" => Icon::Sliders,
         "fullbright" => Icon::Lightbulb,
         "hit_color" => Icon::Sword,
         "no_enchants" => Icon::Blur,
@@ -66,18 +63,17 @@ pub(super) fn mod_icon(id: &str) -> Icon {
     }
 }
 
-/// The state bar and the settings button of a card at `rect`, in physical
-/// pixels: the bar across the bottom, the gear in the top right corner.
+/// The state control and the settings gear in the bottom row of a card.
 pub(super) fn controls(rect: Rect, scale: f32) -> (Rect, Rect) {
     let bar = Rect::new(
         rect.x + PAD * scale,
         rect.bottom() - (PAD + BAR) * scale,
-        rect.width - 2.0 * PAD * scale,
+        43.0 * scale,
         BAR * scale,
     );
     let gear = Rect::new(
         rect.right() - (PAD + GEAR) * scale,
-        rect.y + PAD * scale,
+        bar.y,
         GEAR * scale,
         GEAR * scale,
     );
@@ -88,10 +84,10 @@ pub(super) fn controls(rect: Rect, scale: f32) -> (Rect, Rect) {
 /// icon white while the mod is on (`on` is the level, `0.0` to `1.0`), a faint
 /// square and a muted icon while it is off.
 pub(super) fn icon_tile(ui: &mut Ui, paint: Paint<'_>, rect: Rect, (id, on): (&str, f32)) {
-    let radius = rect.width * 0.27;
-    let fill = mix(SURFACE_2, theme::ACCENT, on);
+    let radius = 2.0 * paint.scale;
+    let fill = mix(SURFACE_2, with_opacity(theme::ACCENT, 0.18), on);
     ui.draw().rounded_rect(rect, radius, fill);
-    let icon_colour = mix(with_opacity(theme::TEXT, 0.85), [1.0, 1.0, 1.0, 1.0], on);
+    let icon_colour = mix(with_opacity(theme::TEXT, 0.75), theme::ACCENT, on);
     let centre = (rect.x + rect.width * 0.5, rect.y + rect.height * 0.5);
     draw_icon(
         ui,
@@ -115,36 +111,27 @@ pub(super) fn card(
     let hover = motion.hover(&format!("hover/{}", card.id), ui.is_hovered(rect));
     let (on, _speed) = motion.level(&format!("on/{}", card.id), card.enabled);
     let (bar, gear) = controls(rect, scale);
-    let centre_x = rect.x + rect.width * 0.5;
+    bordered(ui, rect, 2.0 * scale, card_colors(hover, on));
 
-    bordered(ui, rect, 4.0 * scale, card_colors(hover, on));
-
-    // The icon and the name, centred in the space above the bar.
-    let room_top = rect.y + PAD * scale;
-    let room = bar.y - room_top;
-    let name_size = MOD_NAME_SIZE * scale;
-    let block = ICON * scale + 5.0 * scale + name_size;
-    let icon_y = room_top + (room - block) * 0.5 + ICON * scale * 0.5;
-    let icon_colour = mix(with_opacity(theme::TEXT, 0.55), theme::ACCENT, on);
-    draw_icon(
-        ui,
-        paint.brand,
-        mod_icon(&card.id),
-        (centre_x, icon_y),
-        (ICON * scale, icon_colour),
+    let tile = Rect::new(
+        rect.x + PAD * scale,
+        rect.y + 4.0 * scale,
+        ICON * scale,
+        ICON * scale,
     );
-    let name_y = icon_y + ICON * scale * 0.5 + 5.0 * scale + name_size * 0.5;
+    icon_tile(ui, paint, tile, (&card.id, on));
+    let left = tile.right() + 4.0 * scale;
     let name = fit_text(
         paint.brand,
         &card.name,
-        name_size,
-        rect.width - 2.0 * PAD * scale,
+        MOD_NAME_SIZE * scale,
+        rect.right() - left - PAD * scale,
     );
     paint.text(
         ui,
         &name,
-        (centre_x, name_y),
-        (MOD_NAME_SIZE, theme::TEXT, Align::Center),
+        (left, tile.y + tile.height * 0.5),
+        (MOD_NAME_SIZE, theme::TEXT, Align::Left),
     );
 
     ui.push_id(&card.id);
@@ -176,11 +163,11 @@ fn state_bar(
     let response = ui.response(id, rect);
     let hover = if response.hovered { 1.0 } else { 0.0 };
     let off = mix(SURFACE_2, [1.0, 1.0, 1.0, 0.10], hover);
-    let lit = mix(theme::ACCENT, theme::ACCENT_BRIGHT, hover);
+    let lit = with_opacity(theme::ACCENT, 0.15 + 0.08 * hover);
     ui.draw()
-        .rounded_rect(rect, 3.0 * paint.scale, mix(off, lit, on));
+        .rounded_rect(rect, 2.0 * paint.scale, mix(off, lit, on));
     let label = if enabled { "ENABLED" } else { "DISABLED" };
-    let colour = mix(with_opacity(theme::TEXT, 0.6), [1.0, 1.0, 1.0, 1.0], on);
+    let colour = mix(with_opacity(theme::TEXT, 0.7), theme::ACCENT_BRIGHT, on);
     let size = BAR_TEXT * paint.scale;
     let centre = (rect.x + rect.width * 0.5, rect.y + rect.height * 0.5);
     draw_text(

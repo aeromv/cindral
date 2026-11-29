@@ -15,7 +15,7 @@ use cindral_builtin_mods::{
 };
 use cindral_game::legacy::LegacyAnimations;
 use cindral_model::entity::BipedStyle;
-use cindral_render::{MotionBlurSettings, MotionBlurVersion};
+use cindral_render::{ColorEnhancementSettings, MotionBlurSettings, MotionBlurVersion};
 use cindral_ui::menus::{HudEditorOutcome, ModsOutcome};
 
 use crate::input::InputState;
@@ -166,6 +166,21 @@ impl ModsRuntime {
     /// off) since the last call: the options are worth saving now.
     pub fn take_state_changed(&mut self) -> bool {
         self.registry.take_state_changed()
+    }
+
+    /// The color grade of the world while Color Enhancement is enabled.
+    #[must_use]
+    pub fn color_enhancement(&self) -> Option<ColorEnhancementSettings> {
+        let grade = self
+            .registry
+            .mods()
+            .find(|view| view.meta.id.as_str() == "color_enhancement" && view.enabled)?;
+        Some(ColorEnhancementSettings {
+            saturation: grade.settings.number("saturation"),
+            contrast: grade.settings.number("contrast"),
+            brightness: grade.settings.number("brightness"),
+            vibrance: grade.settings.number("vibrance"),
+        })
     }
 
     /// The motion blur the renderer is to draw: `None` while the Motion Blur mod
@@ -381,6 +396,7 @@ impl ModsRuntime {
 fn history_tag(change: &ModsOutcome) -> String {
     match change {
         ModsOutcome::Set { id, key, .. } => format!("{id}/{key}"),
+        ModsOutcome::ResetSettings { id } => format!("{id}/reset-settings"),
         ModsOutcome::Hud(HudEditorOutcome::Scaled { id, .. }) => format!("{id}/scale"),
         _ => String::new(),
     }
@@ -465,6 +481,34 @@ mod tests {
         let before = state;
         runtime.apply_to_state(&mut state);
         assert_eq!(state, before);
+    }
+
+    #[test]
+    fn color_enhancement_is_opt_in_can_be_reset_and_survives_reload() {
+        use cindral_ui::menus::ModValue;
+        let mut mods = ModsRuntime::new(&ModsOptions::default());
+        let id = "color_enhancement".to_owned();
+        assert_eq!(mods.color_enhancement(), None);
+        assert_eq!(
+            mods.apply_change(&ModsOutcome::Toggle {
+                id: id.clone(),
+                enabled: true
+            }),
+            Ok(true)
+        );
+        let defaults = mods.color_enhancement().unwrap();
+        let outcome = ModsOutcome::Set {
+            id: id.clone(),
+            key: "saturation".into(),
+            value: ModValue::Number(0.0),
+        };
+        assert_eq!(mods.apply_change(&outcome), Ok(true));
+        let mut reloaded = ModsRuntime::new(&mods.config());
+        assert_eq!(reloaded.color_enhancement().unwrap().saturation, 0.0);
+        let reset = ModsOutcome::ResetSettings { id };
+        assert_eq!(reloaded.apply_change(&reset), Ok(true));
+        assert_eq!(reloaded.color_enhancement(), Some(defaults));
+        assert_eq!(reloaded.apply_change(&reset), Ok(false));
     }
 
     #[test]

@@ -10,9 +10,9 @@ use crate::geom::Rect;
 use crate::menus::common::Gui;
 
 /// Width of the panel, in GUI units, when the screen is wide enough.
-const PANEL_WIDTH: f32 = 500.0;
+const PANEL_WIDTH: f32 = 470.0;
 /// Height of the panel when the screen is tall enough.
-const PANEL_HEIGHT: f32 = 295.0;
+const PANEL_HEIGHT: f32 = 278.0;
 /// Where the panel's top edge sits when the screen is tall enough (56 px in
 /// the design).
 const PANEL_TOP: f32 = 28.0;
@@ -22,7 +22,7 @@ const HOTBAR_ROOM: f32 = 31.0;
 /// Space kept free between the panel and the other screen edges.
 const SCREEN_MARGIN: f32 = 8.0;
 /// Width of the sidebar.
-pub(super) const SIDEBAR_WIDTH: f32 = 108.0;
+pub(super) const SIDEBAR_WIDTH: f32 = 96.0;
 /// Space between the sidebar edge and its content.
 pub(super) const SIDEBAR_PAD: f32 = 7.0;
 /// Space between the sidebar and the page, and between the page and the right
@@ -56,7 +56,7 @@ pub(super) const ITEM_GAP: f32 = 2.0;
 /// Height of the button that opens the HUD editor.
 const EDIT_HEIGHT: f32 = 22.0;
 /// Height of a mod card.
-pub(super) const CARD_HEIGHT: f32 = 74.0;
+pub(super) const CARD_HEIGHT: f32 = 39.0;
 /// List width, in GUI units, from which the cards go in three columns, and in
 /// two; below, in one.
 const THREE_COLUMNS_FROM: f32 = 280.0;
@@ -99,7 +99,7 @@ pub struct ModsLayout {
     pub edit: Rect,
     /// The header band of the page: the title, or the back button.
     pub header: Rect,
-    /// The cross at the right end of the header: back to the landing page.
+    /// The cross at the right end of the header.
     pub close: Rect,
     /// The search box of the list page.
     pub search: Rect,
@@ -107,6 +107,8 @@ pub struct ModsLayout {
     pub filter: Rect,
     /// The back button of the settings page, at the left of the header.
     pub back: Rect,
+    /// The button that restores the settings defaults.
+    pub reset: Rect,
     /// The band of the settings page with the icon, the name and the switch.
     pub mod_header: Rect,
     /// The area of the card grid.
@@ -179,6 +181,12 @@ pub fn mods_layout(viewport: Rect) -> ModsLayout {
             header_y + (HEADER_HEIGHT - BACK_HEIGHT) * 0.5,
             BACK_WIDTH,
             BACK_HEIGHT,
+        ),
+        reset: gui.rect(
+            x + inner - HEADER_HEIGHT - 78.0,
+            header_y,
+            74.0,
+            HEADER_HEIGHT,
         ),
         mod_header: gui.rect(x, mod_y, inner, MOD_HEADER_HEIGHT),
         list: gui.rect(x, list_y, inner, bottom - list_y),

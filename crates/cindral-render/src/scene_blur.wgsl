@@ -45,12 +45,12 @@ fn fs_blur(in: VertexOut) -> @location(0) vec4<f32> {
 
 @fragment
 fn fs_blit(in: VertexOut) -> @location(0) vec4<f32> {
-    return vec4<f32>(textureSample(src, samp, in.uv).rgb, 1.0);
+    return vec4<f32>(enhance_color(textureSample(src, samp, in.uv).rgb), 1.0);
 }
 
 // The blurred picture over the sharp one, as opaque as `values.z`: the blur
 // fades in and out with it.
 @fragment
 fn fs_blit_mix(in: VertexOut) -> @location(0) vec4<f32> {
-    return vec4<f32>(textureSample(src, samp, in.uv).rgb, params.values.z);
+    return vec4<f32>(enhance_color(textureSample(src, samp, in.uv).rgb), params.values.z);
 }

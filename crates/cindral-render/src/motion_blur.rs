@@ -39,6 +39,7 @@ use bytemuck::{Pod, Zeroable};
 use glam::{DVec3, Mat4, Vec3};
 
 use crate::camera::{Camera, FAR, HAND_DEPTH_RANGE, NEAR};
+use crate::color_enhancement::world_composite_shader;
 use crate::renderer::DEPTH_FORMAT;
 
 /// Which blur is drawn.
@@ -416,11 +417,12 @@ impl MotionBlur {
         &mut self,
         device: &wgpu::Device,
         settings: Option<MotionBlurSettings>,
+        grade_layout: &wgpu::BindGroupLayout,
     ) {
         self.planner.set_settings(settings);
         if self.planner.enabled() {
             if self.gpu.is_none() {
-                self.gpu = Some(Gpu::new(device, self.format));
+                self.gpu = Some(Gpu::new(device, self.format, grade_layout));
             }
         } else {
             self.targets = None;
@@ -542,18 +544,23 @@ impl MotionBlur {
 
     /// Draws the blurred picture over the target of `pass`; the hand and the HUD
     /// are drawn after it.
-    pub(crate) fn blit<'a>(&'a self, pass: &mut wgpu::RenderPass<'a>) {
+    pub(crate) fn blit<'a>(&'a self, pass: &mut wgpu::RenderPass<'a>, grade: &'a wgpu::BindGroup) {
         let (Some(gpu), Some(targets)) = (self.gpu.as_ref(), self.targets.as_ref()) else {
             return;
         };
         pass.set_pipeline(&gpu.copy);
         pass.set_bind_group(0, &targets.copy_groups[self.write], &[]);
+        pass.set_bind_group(1, grade, &[]);
         pass.draw(0..3, 0..1);
     }
 }
 
 impl Gpu {
-    fn new(device: &wgpu::Device, format: wgpu::TextureFormat) -> Self {
+    fn new(
+        device: &wgpu::Device,
+        format: wgpu::TextureFormat,
+        grade_layout: &wgpu::BindGroupLayout,
+    ) -> Self {
         let texture_entry =
             |binding: u32, sample_type: wgpu::TextureSampleType| wgpu::BindGroupLayoutEntry {
                 binding,
@@ -617,7 +624,9 @@ impl Gpu {
         });
         let copy_shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("motion blur copy shader"),
-            source: wgpu::ShaderSource::Wgsl(include_str!("motion_blur_copy.wgsl").into()),
+            source: wgpu::ShaderSource::Wgsl(
+                world_composite_shader!("motion_blur_copy.wgsl").into(),
+            ),
         });
         let blur_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("motion blur pipeline layout"),
@@ -626,7 +635,7 @@ impl Gpu {
         });
         let copy_pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("motion blur copy pipeline layout"),
-            bind_group_layouts: &[Some(&copy_layout)],
+            bind_group_layouts: &[Some(&copy_layout), Some(grade_layout)],
             immediate_size: 0,
         });
         // `inside_main_pass`: the copy runs in the pass that has the depth buffer
@@ -1022,7 +1031,7 @@ mod tests {
                 &["vs_full", "fs_accum", "fs_v2", "fs_v3"][..],
             ),
             (
-                include_str!("motion_blur_copy.wgsl"),
+                world_composite_shader!("motion_blur_copy.wgsl"),
                 &["vs_full", "fs_copy"][..],
             ),
         ] {

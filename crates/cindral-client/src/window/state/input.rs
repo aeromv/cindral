@@ -19,6 +19,8 @@ pub(in crate::window) struct InputTracking {
     pub(in crate::window) ctrl_held: bool,
     /// Whether Shift is held: a chat click then inserts instead of acting.
     pub(in crate::window) shift_held: bool,
+    /// A press in the Mods menu closes on release unless another key is used.
+    pub(in crate::window) mods_close_pending: bool,
     /// The pointer in physical pixels, for the chat hover and click.
     pub(in crate::window) pointer: (f32, f32),
     /// The mouse motion not yet handed to the game, kept in whole pixels

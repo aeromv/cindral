@@ -24,5 +24,5 @@ fn vs_full(@builtin(vertex_index) index: u32) -> VertexOut {
 
 @fragment
 fn fs_copy(in: VertexOut) -> @location(0) vec4<f32> {
-    return vec4<f32>(textureSampleLevel(picture, samp, in.uv, 0.0).rgb, 1.0);
+    return vec4<f32>(enhance_color(textureSampleLevel(picture, samp, in.uv, 0.0).rgb), 1.0);
 }

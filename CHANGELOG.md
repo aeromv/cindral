@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.9.7 — 29 November 2026
+
+- Added Color Enhancement under Visual mods, with saturation, contrast,
+  brightness, vibrance, and a reset button. HUD and menu colors retain
+  their original appearance.
+- Right Shift opens the Mods list directly in game.
+- Redesigned the Mods menu with compact cards, clearer controls, and
+  faster transitions.
+
 ## 0.9.6 — 29 November 2026
 
 ### Server list in the pause menu

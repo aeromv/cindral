@@ -3,6 +3,16 @@
 //! Tests of the settings page of the mods menu.
 
 use super::*;
+
+#[test]
+fn reset_restores_the_settings_of_the_open_mod() {
+    let mut screen = on_settings_page();
+    let reset = mods_layout(VIEWPORT).reset;
+    assert_eq!(
+        show(&mut screen, click_at(reset)),
+        Some(ModsOutcome::ResetSettings { id: "fps".into() }),
+    );
+}
 use crate::menus::common::testing::click_at;
 
 #[test]
