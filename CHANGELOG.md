@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.9.6 — 29 November 2026
+
+### Server list in the pause menu
+- The pause menu's Open to LAN button, which never worked (Cindral has no
+  singleplayer), is now Server List. The list opens over the game, with
+  the world behind a dark veil and the pings refreshed, while you stay on
+  the server. Back and Escape return to the pause menu; joining another
+  server (or Direct Connect) moves you there.
+
+### Your own name tag
+- Your name tag, with your team colours and the below-name score, now
+  shows above your head in the second and third person (F5). First person
+  stays clear.
+
+### Licence
+- The installer now ships `OFL-Inter.txt`, the licence of the Inter menu
+  font.
+
 ## 0.9.5 — 29 November 2026
 
 ### Faster start
