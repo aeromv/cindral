@@ -16,6 +16,8 @@ const MAX_BRAND_CHARS: usize = 32;
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct MultiplayerOptions {
+    /// Exact external chat links explicitly trusted by the player.
+    pub trusted_links: Vec<String>,
     /// What the player typed on the direct-connect screen last time, so the
     /// field starts filled (MCP `GuiMultiplayer` keeps `lastServer`).
     pub last_server: String,
@@ -33,6 +35,7 @@ impl Default for MultiplayerOptions {
     fn default() -> Self {
         Self {
             last_server: String::new(),
+            trusted_links: Vec::new(),
             snooper: false,
             brand: cindral_net::play::DEFAULT_BRAND.to_owned(),
         }

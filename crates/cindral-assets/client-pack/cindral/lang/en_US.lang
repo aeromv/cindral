@@ -500,3 +500,8 @@ cindral.mods.memory.name=Memory
 cindral.mods.memory.desc=Shows how much memory the game uses.
 cindral.mods.memory.color=Color
 cindral.menu.server_list=Server List
+
+cindral.link.question=Do you trust this link?
+cindral.link.open=Open
+cindral.link.copy=Copy link
+cindral.link.always=Always allow this link

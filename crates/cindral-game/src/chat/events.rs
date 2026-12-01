@@ -7,9 +7,8 @@
 //! `GuiScreen.handleComponentClick` (what a click does) and
 //! `GuiScreen.handleComponentHover` (what a hover shows).
 //!
-//! Policy (ADR-0017): a click acts only when the player makes it. `open_url`,
-//! `open_file` and `twitch_user_info` are never followed, `change_page` has no
-//! book to turn, so only `run_command` and `suggest_command` have an effect.
+//! Policy (ADR-0017): a click acts only when the player makes it. `open_file` and `twitch_user_info` are never followed, `change_page` has no
+//! book to turn, and web links are reviewed by the client.
 
 use super::commands;
 use super::component::Run;
@@ -17,7 +16,7 @@ use super::component::Run;
 /// What a click on a component asks for (`ClickEvent.Action`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ClickAction {
-    /// `open_url`: never followed.
+    /// `open_url`: request a link review.
     OpenUrl,
     /// `open_file`: never followed.
     OpenFile,
@@ -80,6 +79,8 @@ pub enum ClickOutcome {
     Suggest(String),
     /// Append this text to the input line (`setText(insertion, false)`).
     Insert(String),
+    /// Review this server-supplied URL.
+    ReviewLink(String),
     /// The click is handled and has no effect.
     Nothing,
 }
@@ -104,10 +105,10 @@ pub fn on_click(click: Option<&ClickEvent>, insertion: Option<&str>, shift: bool
             commands::outgoing(&click.value).map_or(ClickOutcome::Nothing, ClickOutcome::Send)
         }
         ClickAction::SuggestCommand => ClickOutcome::Suggest(click.value.clone()),
-        ClickAction::OpenUrl
-        | ClickAction::OpenFile
-        | ClickAction::TwitchUserInfo
-        | ClickAction::ChangePage => ClickOutcome::Nothing,
+        ClickAction::OpenUrl => ClickOutcome::ReviewLink(click.value.clone()),
+        ClickAction::OpenFile | ClickAction::TwitchUserInfo | ClickAction::ChangePage => {
+            ClickOutcome::Nothing
+        }
     }
 }
 
@@ -225,9 +226,14 @@ mod tests {
     }
 
     #[test]
-    fn links_files_twitch_and_pages_are_never_followed() {
+    fn a_web_link_requests_review_and_other_external_actions_are_ignored() {
+        let link = click(ClickAction::OpenUrl, "https://example.org");
+        assert_eq!(
+            on_click(Some(&link), None, false),
+            ClickOutcome::ReviewLink(link.value.clone())
+        );
+        assert_eq!(on_click(Some(&link), None, true), ClickOutcome::Nothing);
         for action in [
-            ClickAction::OpenUrl,
             ClickAction::OpenFile,
             ClickAction::TwitchUserInfo,
             ClickAction::ChangePage,

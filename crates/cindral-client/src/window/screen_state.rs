@@ -42,6 +42,7 @@ impl App {
         if self.screen == Screen::Mods {
             self.menu.leave_mods();
         }
+        self.chat.link = None;
         self.screen = screen;
         self.menu.enter(screen);
         self.ui_input.clear();

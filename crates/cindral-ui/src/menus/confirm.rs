@@ -116,6 +116,82 @@ impl ConfirmScreen {
     }
 }
 
+/// Choices offered for a web link in chat.
+pub enum LinkAnswer {
+    /// Open once.
+    Open,
+    /// Remember this exact link and open it.
+    Always,
+    /// Copy the full address.
+    Copy,
+    /// Return to chat.
+    Cancel,
+}
+
+/// Draw the review dialog with the destination and all four actions.
+pub fn link_prompt(
+    ui: &mut Ui,
+    atlas: &FontAtlas,
+    lang: &Lang,
+    host: &str,
+    url: &str,
+) -> Option<LinkAnswer> {
+    let gui = Gui::new(ui.viewport());
+    let cx = gui.cx();
+    let width = (gui.width - 12.0).min(310.0);
+    let top = (gui.height - 114.0) * 0.5;
+    ui.draw().rounded_rect(
+        gui.rect(cx - width * 0.5, top, width, 114.0),
+        3.0 * gui.scale,
+        [0.07, 0.08, 0.10, 1.0],
+    );
+    gui.title(ui, atlas, lang.tr("cindral.link.question"), cx, top + 8.0);
+    // Limit layout work for server-controlled paths. Copy always uses the full URL.
+    let end = url.char_indices().nth(180).map_or(url.len(), |(i, _)| i);
+    let lines = wrap_lines(atlas, &url[..end], (width - 12.0) * gui.scale, gui.scale);
+    ui.push_clip(gui.rect(cx - width * 0.5 + 4.0, top + 20.0, width - 8.0, 43.0));
+    for (i, line) in lines.iter().take(3).enumerate() {
+        gui.text(
+            ui,
+            atlas,
+            if i == 2 && (lines.len() > 3 || end < url.len()) {
+                "..."
+            } else {
+                line
+            },
+            TextPlacement::centered([cx, top + 34.0 + i as f32 * 9.0], WHITE),
+        );
+    }
+    gui.text(
+        ui,
+        atlas,
+        host,
+        TextPlacement::centered([cx, top + 22.0], WHITE),
+    );
+    ui.pop_clip();
+    for (i, (key, answer)) in [
+        ("cindral.link.open", LinkAnswer::Open),
+        ("cindral.link.copy", LinkAnswer::Copy),
+        ("cindral.link.always", LinkAnswer::Always),
+        ("gui.cancel", LinkAnswer::Cancel),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let w = (width - 18.0) * 0.5;
+        let rect = gui.rect(
+            cx - width * 0.5 + 6.0 + (i % 2) as f32 * (w + 6.0),
+            top + 64.0 + (i / 2) as f32 * 23.0,
+            w,
+            20.0,
+        );
+        if gui.button(ui, ui.id(key), rect, atlas, lang.tr(key), true) {
+            return Some(answer);
+        }
+    }
+    None
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -127,6 +203,28 @@ mod tests {
         frame(input, |ui| {
             screen.show(ui, &FontAtlas::fallback(), &Lang::builtin())
         })
+    }
+
+    #[test]
+    fn link_buttons_have_distinct_actions() {
+        let gui = Gui::new(VIEWPORT);
+        let top = (gui.height - 114.0) * 0.5;
+        let click = |x, y| {
+            let point = gui.rect(gui.cx() + x, top + y, 2.0, 2.0);
+            frame(click_at(point), |ui| {
+                link_prompt(
+                    ui,
+                    &FontAtlas::fallback(),
+                    &Lang::builtin(),
+                    "example.org",
+                    "https://example.org",
+                )
+            })
+        };
+        assert!(matches!(click(-65.0, 73.0), Some(LinkAnswer::Open)));
+        assert!(matches!(click(65.0, 73.0), Some(LinkAnswer::Copy)));
+        assert!(matches!(click(-65.0, 97.0), Some(LinkAnswer::Always)));
+        assert!(matches!(click(65.0, 97.0), Some(LinkAnswer::Cancel)));
     }
 
     #[test]

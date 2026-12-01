@@ -76,6 +76,24 @@ impl App {
             self.presses.screenshot = true;
             return;
         }
+        if self.chat.link.is_some() {
+            if code == KeyCode::Escape && event.state == ElementState::Pressed {
+                self.chat.link = None;
+                self.ui_input.clear();
+            }
+            return;
+        }
+        if self.session.is_none()
+            && self.options_menu.screen.capturing().is_none()
+            && self.options.keys.get(Action::Fullscreen) == Binding::Key(code)
+            && (code == KeyCode::F11 || matches!(self.screen(), Screen::Title | Screen::ServerList))
+        {
+            if event.state == ElementState::Pressed && !event.repeat {
+                self.options.video.fullscreen = !self.options.video.fullscreen;
+                self.save_options();
+            }
+            return;
+        }
         if self.take_mods_shortcut(&event, code) {
             return;
         }

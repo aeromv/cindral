@@ -51,7 +51,7 @@ pub(super) const TOGGLE_SCALE: f32 = 1.5;
 pub(super) const NAME_SIZE: f32 = 6.0;
 /// Size of a mod name on a card and of a page title (15 and 20 px at the
 /// reference size of the design).
-pub(super) const MOD_NAME_SIZE: f32 = 7.5;
+pub(super) const MOD_NAME_SIZE: f32 = 8.5;
 pub(super) const TITLE_SIZE: f32 = 10.0;
 /// Edge of the gear icon of the Mods button, in GUI units.
 pub(super) const ICON_SIZE: f32 = 7.0;
@@ -60,7 +60,7 @@ pub(super) const ICON_GAP: f32 = 5.0;
 /// Space between the capitals of the label, as a share of their size.
 pub(super) const LABEL_TRACKING: f32 = 0.25;
 /// Size of a description (12.5 px).
-pub(super) const DESC_SIZE: f32 = 6.25;
+pub(super) const DESC_SIZE: f32 = 7.0;
 /// Size of a section label, a tag and a count (11 px).
 pub(super) const LABEL_SIZE: f32 = 5.5;
 

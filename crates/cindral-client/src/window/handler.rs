@@ -167,7 +167,10 @@ impl ApplicationHandler for App {
                 self.ui_input.pointer_moved(position);
                 self.inventory_pointer(position);
                 self.creative_pointer(position);
-                if !self.screen().uses_ui() && !self.death_screen_visible() {
+                if !self.screen().uses_ui()
+                    && self.chat.link.is_none()
+                    && !self.death_screen_visible()
+                {
                     self.ui_input.clear();
                 }
             }
@@ -178,6 +181,8 @@ impl ApplicationHandler for App {
                 let screen = self.screen();
                 if self.capture_mouse_binding(screen, state, button) {
                     // The button became the binding that was waiting for one.
+                } else if self.chat.link.is_some() {
+                    self.ui_input.pointer_button(state, button);
                 } else if screen.uses_ui() || self.death_screen_visible() {
                     self.ui_input.pointer_button(state, button);
                     self.inventory_button(state, button);
@@ -194,10 +199,13 @@ impl ApplicationHandler for App {
                 }
             }
             WindowEvent::MouseWheel { delta, .. } => {
+                if self.chat.link.is_some() {
+                    return;
+                }
                 if self.screen().uses_ui() || self.death_screen_visible() {
                     self.ui_input.wheel(delta);
                     self.creative_wheel(delta);
-                } else if self.screen == Screen::Chat {
+                } else if self.screen == Screen::Chat && self.chat.link.is_none() {
                     // A notch scrolls seven rows, one with Shift held
                     // (GuiScreen.handleMouseInput in the reference).
                     let notches = match delta {
@@ -223,7 +231,7 @@ impl ApplicationHandler for App {
             WindowEvent::Ime(Ime::Commit(text)) => {
                 if self.screen().uses_ui() {
                     self.ui_input.text(&text);
-                } else if self.screen == Screen::Chat {
+                } else if self.screen == Screen::Chat && self.chat.link.is_none() {
                     self.chat.input.insert(&text);
                 }
             }

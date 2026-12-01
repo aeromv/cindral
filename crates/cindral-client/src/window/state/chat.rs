@@ -12,6 +12,8 @@ use cindral_render::InputHit;
 pub(in crate::window) struct ChatUi {
     /// The line the player is typing while [`Screen::Chat`] is current.
     pub(in crate::window) input: ChatInput,
+    /// Web address awaiting confirmation.
+    pub(in crate::window) link: Option<reqwest::Url>,
     /// The messages the player sent, for the up and down keys.
     pub(in crate::window) sent: SentHistory,
     /// How many rows the open chat is scrolled up.

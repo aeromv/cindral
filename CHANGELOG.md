@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.10 — 1 December 2026
+
+- Click a web link in chat to see where it goes. Open it once, copy it, cancel, or remember that exact link for next time.
+- Press F11 from the main menu to enter or leave fullscreen.
+- Mod cards have wider text areas and clearer spacing around the switch and settings button. Small windows show one column.
+
 ## 0.9.9 — 1 December 2026
 
 `play.mcdistrict.net` now works as entered. Cindral uses DNS SRV to find the

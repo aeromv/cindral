@@ -495,6 +495,38 @@ impl App {
             Screen::PackPrompt => self
                 .server_pack
                 .show_prompt(&mut self.ui, atlas, &self.lang),
+            Screen::Chat if self.chat.link.is_some() => {
+                use cindral_ui::menus::{link_prompt, LinkAnswer};
+                let url = self.chat.link.as_ref().unwrap();
+                if let Some(answer) = link_prompt(
+                    &mut self.ui,
+                    atlas,
+                    &self.lang,
+                    url.host_str().unwrap_or_default(),
+                    url.as_str(),
+                ) {
+                    let url = self.chat.link.take().unwrap();
+                    match answer {
+                        LinkAnswer::Always => {
+                            if !self
+                                .options
+                                .multiplayer
+                                .trusted_links
+                                .iter()
+                                .any(|link| link == url.as_str())
+                            {
+                                self.options.multiplayer.trusted_links.push(url.to_string());
+                            }
+                            self.options.chat.links_prompt = false;
+                            self.save_options();
+                            Self::visit_chat_link(&url);
+                        }
+                        LinkAnswer::Open => Self::visit_chat_link(&url),
+                        LinkAnswer::Copy => crate::input::clipboard::write(url.as_str()),
+                        LinkAnswer::Cancel => {}
+                    }
+                }
+            }
             Screen::None | Screen::Chat => {}
         }
         None

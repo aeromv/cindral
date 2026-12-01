@@ -134,7 +134,7 @@ impl App {
     }
     /// Acts on a left click in the open chat: `run_command` sends,
     /// `suggest_command` fills the input line, Shift inserts the run's
-    /// insertion text (`GuiChat.mouseClicked`). Links are never followed.
+    /// insertion text (`GuiChat.mouseClicked`). Web links are reviewed before opening.
     pub(super) fn chat_click(&mut self) {
         let Some(run) = self.chat.hover.as_ref() else {
             return;
@@ -149,9 +149,38 @@ impl App {
             }
             ClickOutcome::Suggest(text) => self.chat.input.set_text(&text),
             ClickOutcome::Insert(text) => self.chat.input.insert(&text),
-            ClickOutcome::Nothing => {}
+            ClickOutcome::ReviewLink(raw) if self.options.chat.links => {
+                if let Ok(url) = reqwest::Url::parse(&raw) {
+                    if matches!(url.scheme(), "http" | "https")
+                        && url.has_host()
+                        && url.username().is_empty()
+                        && url.password().is_none()
+                    {
+                        if !self.options.chat.links_prompt
+                            && self
+                                .options
+                                .multiplayer
+                                .trusted_links
+                                .iter()
+                                .any(|link| link == url.as_str())
+                        {
+                            Self::visit_chat_link(&url);
+                        } else {
+                            self.chat.link = Some(url);
+                            self.ui_input.clear();
+                        }
+                    }
+                }
+            }
+            ClickOutcome::Nothing | ClickOutcome::ReviewLink(_) => {}
         }
     }
+    pub(super) fn visit_chat_link(url: &reqwest::Url) {
+        if let Err(error) = webbrowser::open(url.as_str()) {
+            tracing::warn!(%error, "could not open chat link");
+        }
+    }
+
     /// Scrolls the open chat by `rows` (positive is towards older messages).
     pub(super) fn scroll_chat(&mut self, rows: isize) {
         self.chat.scroll = (self.chat.scroll as isize + rows).clamp(0, CHAT_SCROLL_MAX) as usize;

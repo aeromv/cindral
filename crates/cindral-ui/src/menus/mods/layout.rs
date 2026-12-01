@@ -10,7 +10,7 @@ use crate::geom::Rect;
 use crate::menus::common::Gui;
 
 /// Width of the panel, in GUI units, when the screen is wide enough.
-const PANEL_WIDTH: f32 = 470.0;
+const PANEL_WIDTH: f32 = 500.0;
 /// Height of the panel when the screen is tall enough.
 const PANEL_HEIGHT: f32 = 278.0;
 /// Where the panel's top edge sits when the screen is tall enough (56 px in
@@ -56,11 +56,9 @@ pub(super) const ITEM_GAP: f32 = 2.0;
 /// Height of the button that opens the HUD editor.
 const EDIT_HEIGHT: f32 = 22.0;
 /// Height of a mod card.
-pub(super) const CARD_HEIGHT: f32 = 46.0;
-/// List width, in GUI units, from which the cards go in three columns, and in
-/// two; below, in one.
-const THREE_COLUMNS_FROM: f32 = 330.0;
-const TWO_COLUMNS_FROM: f32 = 215.0;
+pub(super) const CARD_HEIGHT: f32 = 54.0;
+/// Minimum list width for two legible columns; compact lists use one.
+const TWO_COLUMNS_FROM: f32 = 255.0;
 
 /// The size the design was drawn for, in pixels, and how far the menu may
 /// scale from it.
@@ -211,9 +209,7 @@ pub(super) fn item_rect(items: Rect, scale: f32, index: usize) -> Rect {
 /// How many columns of cards fit in an area `width_units` wide.
 #[must_use]
 pub(super) fn columns(width_units: f32) -> usize {
-    if width_units >= THREE_COLUMNS_FROM {
-        3
-    } else if width_units >= TWO_COLUMNS_FROM {
+    if width_units >= TWO_COLUMNS_FROM {
         2
     } else {
         1

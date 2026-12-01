@@ -435,6 +435,7 @@ impl App {
                 world_colors: Default::default(),
             },
             chat: ChatUi {
+                link: None,
                 input: ChatInput::new(""),
                 sent: SentHistory::new(),
                 scroll: 0,
