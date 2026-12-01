@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.9 — 1 December 2026
+
+`play.mcdistrict.net` now works as entered. Cindral uses DNS SRV to find the
+right port when it pings or joins a server. You can still use
+`play.mcdistrict.net:5886` to connect directly.
+
 ## 0.9.8 — 30 November 2026
 
 Close the Mods menu halfway down a list or while editing a mod, and it'll open

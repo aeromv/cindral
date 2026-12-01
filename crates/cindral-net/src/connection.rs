@@ -18,6 +18,7 @@ use tokio::net::tcp::{OwnedReadHalf, OwnedWriteHalf};
 use tokio::net::TcpStream;
 
 use crate::error::NetError;
+use crate::srv::minecraft_target;
 
 /// A connected (or connecting) 1.8 client socket, half-duplicated for
 /// concurrent-safe sequential use.
@@ -43,7 +44,8 @@ pub struct Connection {
 }
 
 impl Connection {
-    /// Opens a TCP connection after resolving `host` (DNS-resolvable or IP).
+    /// Opens a TCP connection after resolving `host`, including Minecraft SRV
+    /// on the default port for DNS names.
     ///
     /// The lookup is a separate step so that a name that does not resolve is
     /// told apart from a refused or timed out connection, as vanilla's
@@ -53,6 +55,10 @@ impl Connection {
     /// [`NetError::UnknownHost`] when the name gives no address,
     /// [`NetError::Io`] on connect failure.
     pub async fn connect(host: &str, port: u16) -> Result<Self, NetError> {
+        let target = minecraft_target(host, port).await?;
+        let (host, port) = target
+            .as_ref()
+            .map_or((host, port), |(host, port)| (host.as_str(), *port));
         let unknown = || NetError::UnknownHost {
             host: host.to_string(),
         };
