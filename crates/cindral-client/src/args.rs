@@ -167,11 +167,12 @@ options:
   --help, -h          print this help";
 
 /// The scenes of `--hud-demo`.
-pub const HUD_VIEWS: [&str; 33] = [
+pub const HUD_VIEWS: [&str; 34] = [
     "overview",
     "loading",
     "tab",
     "chat",
+    "chat-link",
     "menu",
     "options",
     "options-ember",

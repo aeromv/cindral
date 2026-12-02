@@ -47,6 +47,20 @@ pub enum EndCause {
     Other(String),
 }
 
+/// What the server's address lookup reported.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ConnectionRoute {
+    /// The service advertised a different address or port.
+    Redirected {
+        /// Address chosen for the connection.
+        host: String,
+        /// Port chosen for the connection.
+        port: u16,
+    },
+    /// The service has no active server.
+    ServiceUnavailable,
+}
+
 /// A finished session: the phase it ended in and the cause.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ConnectionEnd {
@@ -54,6 +68,8 @@ pub struct ConnectionEnd {
     pub phase: EndPhase,
     /// What went wrong.
     pub cause: EndCause,
+    /// Safe DNS routing summary, independent of the server's disconnect text.
+    pub route: Option<ConnectionRoute>,
 }
 
 impl ConnectionEnd {
@@ -63,6 +79,7 @@ impl ConnectionEnd {
         Self {
             phase,
             cause: EndCause::Other(text.into()),
+            route: None,
         }
     }
 
@@ -72,6 +89,7 @@ impl ConnectionEnd {
         Self {
             phase: EndPhase::Playing,
             cause: EndCause::Kicked(reason.into()),
+            route: None,
         }
     }
 
@@ -92,13 +110,55 @@ impl ConnectionEnd {
             NetError::ConnectionClosed => EndCause::EndOfStream,
             NetError::TimedOut { .. } => EndCause::TimedOut,
             NetError::OnlineModeRequired { .. } => EndCause::OnlineMode,
-            NetError::Auth(_) => EndCause::InvalidSession,
+            NetError::Auth(cindral_auth::AuthError::JoinRejected { status: 401 | 403 }) => {
+                EndCause::InvalidSession
+            }
+            NetError::Auth(_) => EndCause::Other(
+                "Could not authorize with the Minecraft session service. Try again.".to_owned(),
+            ),
             NetError::KickedAtLogin { reason } | NetError::KickedAtPlay { reason } => {
                 EndCause::Kicked(reason.clone())
             }
             other => EndCause::Other(other.to_string()),
         };
-        Self { phase, cause }
+        Self {
+            phase,
+            cause,
+            route: None,
+        }
+    }
+
+    /// A clipboard-safe report. Server-supplied messages and credentials are excluded.
+    #[must_use]
+    pub fn diagnostic(&self, address: &crate::servers::ServerAddress, lang: &Lang) -> String {
+        let reason = match (&self.cause, &self.route) {
+            (_, Some(ConnectionRoute::ServiceUnavailable)) => "cindral.report.unavailable",
+            (EndCause::UnknownHost, _) => "cindral.report.addressMissing",
+            (EndCause::Refused, _) => "cindral.report.refused",
+            (EndCause::TimedOut, _) => "cindral.report.timeout",
+            (EndCause::EndOfStream, _) => "cindral.report.closed",
+            (EndCause::OnlineMode, _) => "cindral.report.account",
+            (EndCause::InvalidSession, _) => "cindral.report.signin",
+            (EndCause::Kicked(_), _) => "cindral.report.removed",
+            (EndCause::Other(_), _) => "cindral.report.failed",
+        };
+        let mut report = format!(
+            "Cindral {}\n{}\n{}\n{}",
+            env!("CARGO_PKG_VERSION"),
+            lang.tr_args("cindral.report.server", &[&address.to_string()]),
+            lang.tr(self.title_key()),
+            lang.tr(reason),
+        );
+        if let Some(ConnectionRoute::Redirected { host, port }) = &self.route {
+            let endpoint = if host.contains(':') {
+                format!("[{host}]:{port}")
+            } else {
+                format!("{host}:{port}")
+            };
+            report.push('\n');
+            report.push_str(&lang.tr_args("cindral.report.routed", &[&endpoint]));
+        }
+        report
     }
 
     /// The title key of the disconnect screen: `connect.failed` for an
@@ -153,6 +213,23 @@ impl fmt::Display for ConnectionEnd {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_report_shares_connection_details_without_copying_server_text() {
+        let lang = crate::language::load("en_US");
+        let address = crate::servers::parse_address("play.example.org").unwrap();
+        let mut ended = ConnectionEnd::kicked("server supplied text");
+        ended.route = Some(ConnectionRoute::Redirected {
+            host: "node.example.org".into(),
+            port: 5886,
+        });
+        let report = ended.diagnostic(&address, &lang);
+        assert!(report.contains("Server: play.example.org"));
+        assert!(report.contains("Server directed Cindral to: node.example.org:5886"));
+        assert!(report.contains("The server removed you from the game."));
+        assert!(!report.contains("server supplied text"));
+        assert!(!report.contains("protocol"));
+    }
 
     fn io(kind: ErrorKind) -> NetError {
         NetError::Io(std::io::Error::from(kind))

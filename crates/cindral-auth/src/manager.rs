@@ -218,6 +218,8 @@ impl<V: SecretVault> AccountManager<V> {
 pub struct RenewedSession {
     /// The session to join a server with.
     pub session: Session,
+    /// Minecraft access-token lifetime reported by the login endpoint.
+    pub expires_in_secs: u64,
     /// The new refresh token, for [`AccountManager::store_refresh_token`].
     pub refresh_token: Secret,
     /// The player's active skin now, for [`AccountManager::set_skin_url`].
@@ -241,6 +243,7 @@ pub async fn renew_session<T: HttpTransport>(
     )?;
     Ok(RenewedSession {
         session,
+        expires_in_secs: login.minecraft_expires_in_secs,
         refresh_token: login.refresh_token,
         skin_url: login.skin_url,
     })

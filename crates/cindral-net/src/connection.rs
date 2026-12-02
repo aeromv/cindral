@@ -55,10 +55,26 @@ impl Connection {
     /// [`NetError::UnknownHost`] when the name gives no address,
     /// [`NetError::Io`] on connect failure.
     pub async fn connect(host: &str, port: u16) -> Result<Self, NetError> {
-        let target = minecraft_target(host, port).await?;
-        let (host, port) = target
+        let target = Self::resolve_srv(host, port).await?;
+        let (target_host, target_port) = target
             .as_ref()
             .map_or((host, port), |(host, port)| (host.as_str(), *port));
+        Self::connect_direct(target_host, target_port).await
+    }
+
+    /// Looks up a Minecraft SRV override, if present.
+    ///
+    /// # Errors
+    /// An SRV record that marks the service unavailable.
+    pub async fn resolve_srv(host: &str, port: u16) -> Result<Option<(String, u16)>, NetError> {
+        Ok(minecraft_target(host, port).await?)
+    }
+
+    /// Opens TCP to an endpoint whose SRV routing has already been resolved.
+    ///
+    /// # Errors
+    /// DNS or TCP failure.
+    pub async fn connect_direct(host: &str, port: u16) -> Result<Self, NetError> {
         let unknown = || NetError::UnknownHost {
             host: host.to_string(),
         };

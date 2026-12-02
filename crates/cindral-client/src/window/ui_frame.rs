@@ -501,6 +501,7 @@ impl App {
                 if let Some(answer) = link_prompt(
                     &mut self.ui,
                     atlas,
+                    self.assets.brand_atlas.as_ref().unwrap_or(atlas),
                     &self.lang,
                     url.host_str().unwrap_or_default(),
                     url.as_str(),

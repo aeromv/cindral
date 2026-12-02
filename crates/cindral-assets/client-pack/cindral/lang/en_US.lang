@@ -505,3 +505,20 @@ cindral.link.question=Do you trust this link?
 cindral.link.open=Open
 cindral.link.copy=Copy link
 cindral.link.always=Always allow this link
+
+cindral.recovery.active=Safe graphics for this session. Restart to restore your settings.
+
+cindral.connect.retry=Retry
+cindral.connect.copy=Copy diagnostics
+
+cindral.report.server=Server: %s
+cindral.report.routed=Server directed Cindral to: %s
+cindral.report.unavailable=This server is currently unavailable.
+cindral.report.addressMissing=Cindral could not find this server. Check the address.
+cindral.report.refused=The server refused the connection.
+cindral.report.timeout=The server took too long to respond.
+cindral.report.closed=The connection closed before Cindral could continue.
+cindral.report.account=This server requires a Microsoft account that owns Minecraft.
+cindral.report.signin=Cindral could not verify your Minecraft session.
+cindral.report.removed=The server removed you from the game.
+cindral.report.failed=Cindral could not connect or stay connected. Try again.

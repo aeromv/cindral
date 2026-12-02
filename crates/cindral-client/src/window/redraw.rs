@@ -261,6 +261,7 @@ impl App {
         self.camera
             .set_fov_degrees(self.options.video.fov * zoom_scale);
         self.advance_menus(Duration::from_secs_f32(elapsed));
+        self.finish_account_join();
         self.publish_input();
         self.sync_world(now);
         let mut environment = self

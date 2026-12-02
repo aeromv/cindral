@@ -11,6 +11,12 @@ use cindral_ui::menus::AccountsOutcome;
 use super::{worker, AccountsFlow, SessionState};
 use crate::screens::Screen;
 
+fn expiry(seconds: u64) -> std::time::Instant {
+    let now = std::time::Instant::now();
+    now.checked_add(std::time::Duration::from_secs(seconds))
+        .unwrap_or(now)
+}
+
 impl AccountsFlow {
     /// Carries out `outcome`; returns the screen to leave for, if any.
     pub(super) fn apply_outcome(&mut self, outcome: AccountsOutcome) -> Option<Screen> {
@@ -71,6 +77,11 @@ impl AccountsFlow {
             self.session_uuid = None;
             return;
         };
+        if self.session_uuid.as_deref() == Some(uuid.as_str())
+            && matches!(self.session, SessionState::Renewing)
+        {
+            return;
+        }
         self.session_uuid = Some(uuid.clone());
         match self.manager.refresh_token(&uuid) {
             Ok(None) => self.session = SessionState::Idle,
@@ -79,7 +90,9 @@ impl AccountsFlow {
                 worker::spawn_renewal(self.sender.clone(), uuid, refresh);
             }
             Err(error) => {
-                self.session = SessionState::Failed;
+                self.session = SessionState::Failed {
+                    expired: matches!(error, AuthError::LoginExpired),
+                };
                 self.fail(&error);
             }
         }
@@ -111,7 +124,7 @@ impl AccountsFlow {
             self.manager.add_microsoft(&login)?;
             self.manager.select(&login.uuid)?;
             let session = Session::new(&login.username, &login.uuid, login.minecraft_token)?;
-            self.session = SessionState::Ready(session);
+            self.session = SessionState::Ready(session, expiry(login.minecraft_expires_in_secs));
             self.session_uuid = Some(login.uuid.clone());
             Ok(())
         });
@@ -131,14 +144,16 @@ impl AccountsFlow {
             self.manager
                 .store_refresh_token(uuid, &renewed.refresh_token)?;
             self.manager.set_skin_url(uuid, renewed.skin_url)?;
-            Ok(renewed.session)
+            Ok((renewed.session, renewed.expires_in_secs))
         }) {
-            Ok(session) => {
-                self.session = SessionState::Ready(session);
+            Ok((session, expires_in_secs)) => {
+                self.session = SessionState::Ready(session, expiry(expires_in_secs));
                 self.sync_screen();
             }
             Err(error) => {
-                self.session = SessionState::Failed;
+                self.session = SessionState::Failed {
+                    expired: matches!(error, AuthError::LoginExpired),
+                };
                 self.fail(&error);
             }
         }

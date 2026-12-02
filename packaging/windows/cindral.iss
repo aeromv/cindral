@@ -15,10 +15,16 @@
 #define AppName "Cindral"
 #define AppPublisher "AeroMV"
 #define AppUrl "https://github.com/aeromv/cindral"
-#define Bin "..\..\target\release"
+#ifndef Bin
+  #define Bin "..\..\target\release"
+#endif
 
 [Setup]
+#ifdef SmokeTest
+AppId={{DB9EB538-9BCD-4620-BA5C-D9BB7915F47A}
+#else
 AppId={{B31C4798-7FBD-4020-A3F5-A0E8A822AD96}
+#endif
 AppName={#AppName}
 AppVersion={#AppVersion}
 AppVerName={#AppName} {#AppVersion}
@@ -83,5 +89,7 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\cindral.exe"; WorkingDir: "{a
 
 [Run]
 ; Skipped quietly when the files are already there, so updates are quick.
+#ifndef SmokeTest
 Filename: "{app}\cindral.exe"; Parameters: "--setup-assets"; StatusMsg: "{cm:Downloading}"; Flags: runhidden waituntilterminated
+#endif
 Filename: "{app}\cindral.exe"; Description: "{cm:Launch}"; Flags: nowait postinstall skipifsilent

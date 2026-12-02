@@ -12,7 +12,7 @@ glam = "0.34"
 png.workspace = true
 rsa.workspace = true
 thiserror.workspace = true
-tokio.workspace = true
+tokio = { workspace = true, features = ["process"] }
 tracing.workspace = true
 tracing-subscriber.workspace = true
 cindral-auth.workspace = true

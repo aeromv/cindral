@@ -24,6 +24,10 @@ use super::common::{
 pub enum DisconnectedOutcome {
     /// Return to the server list (the button or Escape).
     BackToList,
+    /// Use the same address again.
+    Retry,
+    /// Copy the connection report.
+    CopyDiagnostic,
 }
 
 /// Why the connection ended.
@@ -31,6 +35,7 @@ pub enum DisconnectedOutcome {
 pub struct DisconnectedScreen {
     title_key: String,
     reason: String,
+    diagnostics: bool,
 }
 
 impl DisconnectedScreen {
@@ -42,7 +47,15 @@ impl DisconnectedScreen {
         Self {
             title_key: title_key.into(),
             reason: strip_formatting(reason),
+            diagnostics: false,
         }
+    }
+
+    /// Adds the retry and diagnostic actions for a real connection.
+    #[must_use]
+    pub fn with_diagnostics(mut self, enabled: bool) -> Self {
+        self.diagnostics = enabled;
+        self
     }
 
     /// The reason as drawn, without formatting codes.
@@ -90,6 +103,28 @@ impl DisconnectedScreen {
         ui.push_id("disconnected");
         let id = ui.id("back");
         let rect = Self::button_rect(viewport, lines.len());
+        if self.diagnostics {
+            let width = (rect.width - 4.0 * gui.scale) * 0.5;
+            let y = rect.y + rect.height + 4.0 * gui.scale;
+            for (i, (key, outcome)) in [
+                ("cindral.connect.retry", DisconnectedOutcome::Retry),
+                ("cindral.connect.copy", DisconnectedOutcome::CopyDiagnostic),
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                let button = Rect::new(
+                    rect.x + i as f32 * (width + 4.0 * gui.scale),
+                    y,
+                    width,
+                    rect.height,
+                );
+                if gui.button(ui, ui.id(key), button, atlas, lang.tr(key), true) {
+                    ui.pop_id();
+                    return Some(outcome);
+                }
+            }
+        }
         let back = gui.button(ui, id, rect, atlas, lang.tr("gui.toMenu"), true);
         ui.pop_id();
         (back || escape_pressed(ui)).then_some(DisconnectedOutcome::BackToList)

@@ -12,6 +12,7 @@ use cindral_core::lang::Lang;
 use super::background::draw_menu_background;
 use crate::context::Ui;
 use crate::geom::Rect;
+use crate::modern::{draw_text, theme, Align, ModernButton};
 use crate::text::FontAtlas;
 
 use super::common::{escape_pressed, wrap_lines, Gui, TextPlacement, LINE_HEIGHT, WHITE};
@@ -132,20 +133,30 @@ pub enum LinkAnswer {
 pub fn link_prompt(
     ui: &mut Ui,
     atlas: &FontAtlas,
+    brand: &FontAtlas,
     lang: &Lang,
     host: &str,
     url: &str,
 ) -> Option<LinkAnswer> {
     let gui = Gui::new(ui.viewport());
     let cx = gui.cx();
-    let width = (gui.width - 12.0).min(310.0);
+    let width = (gui.width - 12.0).min(270.0);
     let top = (gui.height - 114.0) * 0.5;
+    let viewport = ui.viewport();
+    ui.draw().rect(viewport, theme::VIGNETTE);
     ui.draw().rounded_rect(
         gui.rect(cx - width * 0.5, top, width, 114.0),
         3.0 * gui.scale,
-        [0.07, 0.08, 0.10, 1.0],
+        theme::BACKDROP_TOP,
     );
-    gui.title(ui, atlas, lang.tr("cindral.link.question"), cx, top + 8.0);
+    let title = gui.rect(cx, top + 13.0, 0.0, 0.0);
+    draw_text(
+        ui,
+        brand,
+        lang.tr("cindral.link.question"),
+        (title.x, title.y),
+        (12.0 * gui.scale, theme::TEXT, Align::Center),
+    );
     // Limit layout work for server-controlled paths. Copy always uses the full URL.
     let end = url.char_indices().nth(180).map_or(url.len(), |(i, _)| i);
     let lines = wrap_lines(atlas, &url[..end], (width - 12.0) * gui.scale, gui.scale);
@@ -185,7 +196,14 @@ pub fn link_prompt(
             w,
             20.0,
         );
-        if gui.button(ui, ui.id(key), rect, atlas, lang.tr(key), true) {
+        let mut button = ModernButton::new(ui.id(key), rect, lang.tr(key));
+        if matches!(answer, LinkAnswer::Open) {
+            button = button.primary();
+        }
+        let hover = f32::from(u8::from(
+            ui.pointer().is_some_and(|point| rect.contains(point)),
+        ));
+        if button.show(ui, brand, gui.scale, hover).clicked {
             return Some(answer);
         }
     }
@@ -214,6 +232,7 @@ mod tests {
             frame(click_at(point), |ui| {
                 link_prompt(
                     ui,
+                    &FontAtlas::fallback(),
                     &FontAtlas::fallback(),
                     &Lang::builtin(),
                     "example.org",

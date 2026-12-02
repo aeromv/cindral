@@ -486,6 +486,9 @@ impl App {
             server_pack: server_pack_control::ServerPackRuntime::default(),
             clock: FrameClock::new(Instant::now()),
             exit_error: None,
+            recovery_marker: None,
+            recovery_active: false,
+            pending_account_join: None,
         })
     }
 

@@ -36,7 +36,14 @@ impl ApplicationHandler for App {
             .fullscreen
             .then_some(Fullscreen::Borderless(None));
         let attributes = Window::default_attributes()
-            .with_title(WINDOW_TITLE)
+            .with_title(if self.recovery_active {
+                format!(
+                    "{WINDOW_TITLE} — {}",
+                    self.lang.tr("cindral.recovery.active")
+                )
+            } else {
+                WINDOW_TITLE.to_owned()
+            })
             .with_window_icon(window_icon())
             // Shown by the first drawn frame (the splash), so the GPU start
             // never shows as a black window.
@@ -83,7 +90,7 @@ impl ApplicationHandler for App {
             // Direct3D 12 on Windows: the Vulkan driver of Intel's integrated
             // GPUs crashed the client (igvk64.dll) and lost the device on
             // some machines, and GL is slower. Elsewhere every backend.
-            None if cfg!(windows) => {
+            None if cfg!(windows) && !self.recovery_active => {
                 tracing::info!("Graphics backend selection: DirectX 12 (Windows default)");
                 wgpu::Backends::DX12
             }
@@ -101,6 +108,11 @@ impl ApplicationHandler for App {
         let mut renderer = match Renderer::new_windowed(instance, window.clone()) {
             Ok(renderer) => renderer,
             Err(error) => {
+                if let Some(path) = &self.recovery_marker {
+                    if let Err(marker_error) = std::fs::write(path, []) {
+                        tracing::warn!(%marker_error, "could not schedule graphics recovery");
+                    }
+                }
                 self.exit_error = Some(error.to_string());
                 event_loop.exit();
                 return;

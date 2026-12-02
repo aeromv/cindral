@@ -21,6 +21,51 @@ jobs:
       - uses: taiki-e/install-action@cargo-deny
       - run: cargo deny check licenses bans
 
+  windows-client:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --locked -p cindral-client
+      - shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = (Resolve-Path target/debug/cindral.exe).Path
+          $version = (Get-Item $exe).VersionInfo.ProductVersion.Trim()
+          $profile = New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP 'cindral-smoke-profile')
+          $env:CINDRAL_SMOKE_PROFILE = $profile.FullName
+          $env:CINDRAL_SMOKE_EXE = $exe
+          cargo test --locked -p cindral-client --lib portable_upgrade_fixture -- --ignored
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $env:CINDRAL_SMOKE_EXE = Join-Path $profile.FullName 'portable/cindral.exe'
+          cargo test --locked -p cindral-testkit --test windows_client_smoke -- --ignored
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+          $iscc = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6/ISCC.exe'
+          if (!(Test-Path $iscc)) { throw 'Inno Setup is missing on the Windows runner' }
+          $installed = Join-Path $env:RUNNER_TEMP 'cindral-installed'
+          & $iscc '/DSmokeTest=1' '/DBin=../../target/debug' "/DAppVersion=$version" "/O$env:RUNNER_TEMP" 'packaging/windows/cindral.iss'
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $setup = Join-Path $env:RUNNER_TEMP "cindral-setup-$version.exe"
+          function Install-Client($logName) {
+            $log = Join-Path $env:RUNNER_TEMP $logName
+            $result = Start-Process $setup -ArgumentList ($installArgs + "/LOG=`"$log`"") -WindowStyle Hidden -Wait -PassThru
+            if ($result.ExitCode) {
+              if (Test-Path $log) { Get-Content $log -Tail 25 }
+              throw "Inno Setup exited with $($result.ExitCode)"
+            }
+          }
+          $installArgs = @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', "/DIR=`"$installed`"")
+          Install-Client 'cindral-install.log'
+          $installedExe = Join-Path $installed 'cindral.exe'
+          Set-Content -LiteralPath $installedExe -Value 'old executable fixture'
+          Install-Client 'cindral-install.log'
+          if ((Get-FileHash $exe).Hash -ne (Get-FileHash $installedExe).Hash) { throw 'Installed executable did not match the packaged build' }
+          $env:CINDRAL_SMOKE_EXE = $installedExe
+          cargo test --locked -p cindral-testkit --test windows_client_smoke -- --ignored
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
   # Spec §3 rule 3: no Mojang assets in the repository or in the releases.
   # The assets are downloaded by the user at first run or read
   # from an existing official installation; they must never be

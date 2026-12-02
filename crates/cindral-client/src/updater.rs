@@ -331,18 +331,24 @@ fn apply(kind: Kind, downloaded: &Path) -> Result<(), String> {
                 .map_err(|error| error.to_string())?;
         }
         Kind::Portable => {
-            let old = old_binary(&exe);
-            let _ = std::fs::remove_file(&old);
-            std::fs::rename(&exe, &old).map_err(|error| error.to_string())?;
-            if let Err(error) = std::fs::copy(downloaded, &exe) {
-                // Put the running one back so the game still starts.
-                let _ = std::fs::rename(&old, &exe);
-                return Err(error.to_string());
-            }
+            replace_portable(&exe, downloaded).map_err(|error| error.to_string())?;
             std::process::Command::new(&exe)
                 .spawn()
                 .map_err(|error| error.to_string())?;
         }
+    }
+    Ok(())
+}
+
+#[cfg(windows)]
+fn replace_portable(exe: &Path, downloaded: &Path) -> std::io::Result<()> {
+    let old = old_binary(exe);
+    let _ = std::fs::remove_file(&old);
+    std::fs::rename(exe, &old)?;
+    if let Err(error) = std::fs::copy(downloaded, exe) {
+        // Put the running one back so the game still starts.
+        let _ = std::fs::rename(&old, exe);
+        return Err(error);
     }
     Ok(())
 }
@@ -372,6 +378,27 @@ fn remove_old_binary() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(windows)]
+    #[test]
+    #[ignore = "run explicitly with the isolated CINDRAL_SMOKE_PROFILE and CINDRAL_SMOKE_EXE"]
+    fn portable_upgrade_fixture() {
+        let dir = std::path::PathBuf::from(std::env::var_os("CINDRAL_SMOKE_PROFILE").unwrap())
+            .join("portable");
+        std::fs::create_dir(&dir).unwrap();
+        let exe = dir.join("cindral.exe");
+        let download = std::path::PathBuf::from(std::env::var_os("CINDRAL_SMOKE_EXE").unwrap());
+        std::fs::write(&exe, b"old executable fixture").unwrap();
+        replace_portable(&exe, &download).unwrap();
+        assert_eq!(
+            std::fs::read(old_binary(&exe)).unwrap(),
+            b"old executable fixture"
+        );
+        assert_eq!(
+            std::fs::read(exe).unwrap(),
+            std::fs::read(download).unwrap()
+        );
+    }
 
     fn release(tag: &str) -> Release {
         let asset = |name: &str| Asset {

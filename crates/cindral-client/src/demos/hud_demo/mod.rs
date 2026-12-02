@@ -693,7 +693,7 @@ fn build(
             if view == "tab" {
                 hud.show_tab_list = true;
             }
-            if view == "chat" {
+            if matches!(view, "chat" | "chat-link") {
                 let input = ChatInput::new("/gamemode cr");
                 hud.chat_open = true;
                 hud.chat_input = Some(ChatInputView {
@@ -766,7 +766,7 @@ pub fn run(args: &Args) -> Result<(), ClientError> {
     let items = stats::needs_items(view)
         .then(|| stats::load_items(&mut renderer))
         .flatten();
-    let (demo, panorama) = if is_menu_view(view) {
+    let (mut demo, panorama) = if is_menu_view(view) {
         let textures = if matches!(view, "title" | "title-modern" | "title-update") {
             panorama::upload(args, &mut renderer)
         } else {
@@ -790,6 +790,20 @@ pub fn run(args: &Args) -> Result<(), ClientError> {
             None,
         )
     };
+    if view == "chat-link" {
+        let viewport = Rect::new(0.0, 0.0, viewport.0 as f32, viewport.1 as f32);
+        let mut ui = cindral_ui::Ui::new(viewport);
+        ui.begin_frame(viewport, UiInput::default());
+        cindral_ui::menus::link_prompt(
+            &mut ui,
+            &installed.atlas,
+            brand.as_ref().unwrap_or(&installed.atlas),
+            &crate::language::load("en_US"),
+            "example.org",
+            "https://example.org/server-rules",
+        );
+        demo.scene.extend_from(&ui.end_frame().draw_list);
+    }
     print!("{}", demo.render(view, viewport, source));
     renderer.set_panorama(panorama);
     render_scene(&mut renderer, &demo, viewport, items.as_deref())?;

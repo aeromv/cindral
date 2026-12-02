@@ -505,3 +505,20 @@ cindral.link.question=Faire confiance à ce lien ?
 cindral.link.open=Ouvrir
 cindral.link.copy=Copier le lien
 cindral.link.always=Toujours autoriser ce lien
+
+cindral.recovery.active=Graphismes de secours. Redemarrez pour retrouver vos reglages.
+
+cindral.connect.retry=Reessayer
+cindral.connect.copy=Copier le diagnostic
+
+cindral.report.server=Serveur : %s
+cindral.report.routed=Le serveur a redirigé Cindral vers : %s
+cindral.report.unavailable=Ce serveur est indisponible.
+cindral.report.addressMissing=Cindral n’a pas trouvé ce serveur. Vérifie l’adresse.
+cindral.report.refused=Le serveur a refusé la connexion.
+cindral.report.timeout=Le serveur a mis trop de temps à répondre.
+cindral.report.closed=La connexion a été interrompue.
+cindral.report.account=Ce serveur exige un compte Microsoft qui possède Minecraft.
+cindral.report.signin=Cindral n’a pas pu vérifier ta session Minecraft.
+cindral.report.removed=Le serveur t’a retiré de la partie.
+cindral.report.failed=La connexion a échoué. Réessaie.

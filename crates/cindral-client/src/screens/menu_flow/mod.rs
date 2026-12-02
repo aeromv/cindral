@@ -136,6 +136,8 @@ pub struct MenuFlow {
     edit: Option<ServerEditScreen>,
     confirm: Option<ConfirmScreen>,
     disconnected: Option<DisconnectedScreen>,
+    last_attempt: Option<ServerAddress>,
+    connection_diagnostic: Option<String>,
     stats: StatsScreen,
     stats_data: Option<(u64, StatsData)>,
     achievements: AchievementsScreen,
@@ -165,6 +167,8 @@ impl MenuFlow {
             edit: None,
             confirm: None,
             disconnected: None,
+            last_attempt: None,
+            connection_diagnostic: None,
             stats: StatsScreen::new(),
             stats_data: None,
             achievements: AchievementsScreen::new(),
@@ -189,10 +193,36 @@ impl MenuFlow {
         self.accounts = accounts;
     }
 
+    /// Remembers the server address for a user-requested retry.
+    pub fn remember_attempt(&mut self, address: &ServerAddress) {
+        self.last_attempt = Some(address.clone());
+    }
+
     /// Who the next connection is made as (ROADMAP F1).
     #[must_use]
     pub fn identity(&self) -> Identity {
         self.accounts.identity()
+    }
+
+    /// Checks the progress of an account renewal while a join waits.
+    #[must_use]
+    pub fn account_renewing(&self) -> bool {
+        self.accounts.is_renewing()
+    }
+
+    /// Polls account jobs when the server list is hidden.
+    pub fn poll_account(&mut self) {
+        self.accounts.poll();
+    }
+
+    /// Refreshes after a login rejection for the selected account.
+    pub fn renew_after_rejection(&mut self) {
+        self.accounts.renew_after_rejection();
+    }
+
+    /// Refreshes a Microsoft session before trying to use it.
+    pub fn renew_account_if_due(&mut self) {
+        self.accounts.renew_if_due();
     }
 
     /// Opens the account chooser to tell why the chosen Microsoft account
@@ -245,7 +275,14 @@ impl MenuFlow {
 
     /// Remembers why a session ended, for the disconnected screen.
     pub fn set_disconnected(&mut self, end: &ConnectionEnd, lang: &Lang) {
-        self.disconnected = Some(DisconnectedScreen::new(end.title_key(), &end.reason(lang)));
+        self.connection_diagnostic = self
+            .last_attempt
+            .as_ref()
+            .map(|address| end.diagnostic(address, lang));
+        self.disconnected = Some(
+            DisconnectedScreen::new(end.title_key(), &end.reason(lang))
+                .with_diagnostics(self.connection_diagnostic.is_some()),
+        );
     }
 
     /// Tells the title screen whether the window has the focus, so its opening
@@ -448,6 +485,13 @@ impl MenuFlow {
             .disconnected
             .get_or_insert_with(|| DisconnectedScreen::new("disconnect.lost", ""));
         match screen.show(ui, atlas, lang)? {
+            DisconnectedOutcome::Retry => self.last_attempt.clone().map(MenuCommand::Connect),
+            DisconnectedOutcome::CopyDiagnostic => {
+                if let Some(report) = &self.connection_diagnostic {
+                    ui.set_clipboard(report.clone());
+                }
+                None
+            }
             DisconnectedOutcome::BackToList => {
                 self.disconnected = None;
                 Some(MenuCommand::GoTo(Screen::ServerList))

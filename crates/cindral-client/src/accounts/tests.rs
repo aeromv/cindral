@@ -117,6 +117,7 @@ fn a_microsoft_account_is_not_ready_until_its_session_is_renewed() {
         UUID,
         Ok(RenewedSession {
             session,
+            expires_in_secs: 86_400,
             refresh_token: Secret::new("r2"),
             skin_url: None,
         }),
@@ -131,6 +132,29 @@ fn a_renewal_of_another_account_is_ignored() {
     flow.session = SessionState::Renewing;
     flow.finish_renewal("someone-else", Err(AuthError::LoginExpired));
     assert!(matches!(flow.session, SessionState::Renewing));
+}
+
+#[test]
+fn an_expired_minecraft_token_is_never_offered_to_a_server() {
+    let mut flow = AccountsFlow::in_memory();
+    let mut expired = login();
+    expired.minecraft_expires_in_secs = 0;
+    flow.finish_login(Ok(expired));
+    assert!(matches!(flow.identity(), Identity::NotReady));
+}
+
+#[test]
+fn a_network_error_is_retryable_without_reentering_credentials() {
+    let mut flow = AccountsFlow::in_memory();
+    flow.finish_login(Ok(login()));
+    flow.finish_renewal(
+        UUID,
+        Err(AuthError::Transport("temporarily unavailable".into())),
+    );
+    assert!(matches!(
+        flow.session,
+        SessionState::Failed { expired: false }
+    ));
 }
 
 #[test]

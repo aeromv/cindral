@@ -16,7 +16,7 @@ use tokio::sync::mpsc::Receiver as CommandReceiver;
 use super::NetworkConfig;
 use crate::error::ClientError;
 use crate::game::GameEvent;
-use crate::screens::connection_end::{ConnectionEnd, EndPhase};
+use crate::screens::connection_end::{ConnectionEnd, ConnectionRoute, EndPhase};
 
 /// Starts the network thread and returns its join handle.
 ///
@@ -78,9 +78,36 @@ async fn run_session(
     mut commands: CommandReceiver<PlayServerbound>,
     counters: &SessionCounters,
 ) -> Option<ConnectionEnd> {
-    let mut connection = match Connection::connect(&config.host, config.port).await {
+    let target = match Connection::resolve_srv(&config.host, config.port).await {
+        Ok(target) => target,
+        Err(error) => {
+            let mut end = ConnectionEnd::from_error(EndPhase::Connecting, &error);
+            end.route = Some(ConnectionRoute::ServiceUnavailable);
+            return Some(end);
+        }
+    };
+    let (host, port) = target
+        .as_ref()
+        .map_or((config.host.as_str(), config.port), |(host, port)| {
+            (host.as_str(), *port)
+        });
+    let with_route = |mut end: ConnectionEnd| {
+        end.route = target
+            .as_ref()
+            .map(|(host, port)| ConnectionRoute::Redirected {
+                host: host.clone(),
+                port: *port,
+            });
+        end
+    };
+    let mut connection = match Connection::connect_direct(host, port).await {
         Ok(connection) => connection,
-        Err(error) => return Some(ConnectionEnd::from_error(EndPhase::Connecting, &error)),
+        Err(error) => {
+            return Some(with_route(ConnectionEnd::from_error(
+                EndPhase::Connecting,
+                &error,
+            )))
+        }
     };
     // `GuiConnecting` switches from `connect.connecting` to
     // `connect.authorizing` as soon as the socket is open.
@@ -106,7 +133,12 @@ async fn run_session(
     };
     let profile = match logged_in {
         Ok(profile) => profile,
-        Err(error) => return Some(ConnectionEnd::from_error(EndPhase::Connecting, &error)),
+        Err(error) => {
+            return Some(with_route(ConnectionEnd::from_error(
+                EndPhase::Connecting,
+                &error,
+            )))
+        }
     };
     tracing::info!(
         host = %config.host,
@@ -140,7 +172,10 @@ async fn run_session(
     .await
     {
         Ok(SessionEnd::CommandsClosed) => None,
-        Ok(SessionEnd::Kicked(reason)) => Some(ConnectionEnd::kicked(reason)),
-        Err(error) => Some(ConnectionEnd::from_error(EndPhase::Playing, &error)),
+        Ok(SessionEnd::Kicked(reason)) => Some(with_route(ConnectionEnd::kicked(reason))),
+        Err(error) => Some(with_route(ConnectionEnd::from_error(
+            EndPhase::Playing,
+            &error,
+        ))),
     }
 }

@@ -56,8 +56,10 @@ enum SessionState {
     /// Nothing to renew (no account, or an offline one).
     Idle,
     Renewing,
-    Ready(Session),
-    Failed,
+    Ready(Session, std::time::Instant),
+    Failed {
+        expired: bool,
+    },
 }
 
 /// The account manager with its screen and jobs.
@@ -122,7 +124,9 @@ impl AccountsFlow {
         };
         match (&account.kind, &self.session) {
             (AccountKind::Offline, _) => Identity::Offline(account.username.clone()),
-            (AccountKind::Microsoft, SessionState::Ready(session)) => {
+            (AccountKind::Microsoft, SessionState::Ready(session, expires))
+                if std::time::Instant::now() < *expires =>
+            {
                 Identity::Online(session.clone())
             }
             (AccountKind::Microsoft, _) => Identity::NotReady,
@@ -139,10 +143,34 @@ impl AccountsFlow {
     /// account.
     pub fn explain_not_ready(&mut self) {
         let reason = match self.session {
-            SessionState::Failed => "Microsoft session expired: sign in again",
+            SessionState::Failed { expired: true } => "Microsoft sign-in is required again",
+            SessionState::Failed { expired: false } => {
+                "Could not renew the Microsoft session. Use Refresh to retry."
+            }
             _ => "Microsoft session is still loading, try again in a moment",
         };
         self.screen.set_error(Some(reason.to_owned()));
+    }
+
+    /// Whether the selected account's saved sign-in is being renewed.
+    #[must_use]
+    pub fn is_renewing(&self) -> bool {
+        matches!(self.session, SessionState::Renewing)
+    }
+
+    /// Requests a fresh token after the session service rejected the current one.
+    pub fn renew_after_rejection(&mut self) {
+        if matches!(self.session, SessionState::Ready(..)) {
+            self.renew_selected();
+        }
+    }
+
+    /// Start renewal while the current token is about to expire.
+    pub fn renew_if_due(&mut self) {
+        if matches!(self.session, SessionState::Ready(_, expires) if expires <= std::time::Instant::now() + std::time::Duration::from_secs(60))
+        {
+            self.renew_selected();
+        }
     }
 
     /// Applies what the background jobs reported since the last frame.
@@ -150,6 +178,7 @@ impl AccountsFlow {
         while let Ok(event) = self.events.try_recv() {
             self.apply_event(event);
         }
+        self.renew_if_due();
         if self.heads.poll() {
             self.sync_screen();
         }

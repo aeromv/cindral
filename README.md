@@ -57,6 +57,11 @@ more FPS.
 The first time you start it, Cindral picks video settings that fit your PC.
 You can change them later in **Options → Video Settings**.
 
+## Troubleshooting
+
+- After a failed connection, use **Retry** or **Copy diagnostics** on the disconnect screen.
+- If the renderer fails to start, the next launch uses temporary safe graphics. Restart to return to your saved settings.
+
 ## PvP
 
 Hits are decided by the server: it checks your reach and your aim, and it

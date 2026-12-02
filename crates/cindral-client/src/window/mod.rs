@@ -85,8 +85,14 @@ const CARET_BLINK_MS: u128 = 300;
 /// Window/event-loop creation, network thread startup, or renderer
 /// initialization failure. Runtime draw failures are surfaced the same way
 /// after the event loop returns.
-pub fn run(args: Args) -> Result<(), ClientError> {
+pub fn run(mut args: Args) -> Result<(), ClientError> {
     let options_path = options::default_path();
+    let recovery_marker = options_path
+        .as_deref()
+        .map(|path| path.with_file_name("renderer-recovery"));
+    let recovery = recovery_marker
+        .as_ref()
+        .is_some_and(|path| std::fs::remove_file(path).is_ok());
     let mut options = options_path
         .as_deref()
         .map(Options::load)
@@ -117,12 +123,30 @@ pub fn run(args: Args) -> Result<(), ClientError> {
     // Before anything else is built: the asset thread is the longest chain of
     // the start-up, so every millisecond it starts earlier is one the title
     // screen appears earlier.
+    if recovery {
+        options::VideoPreset::Low.apply(&mut options.video);
+        options.video.fullscreen = false;
+        args.width = args.width.min(960);
+        args.height = args.height.min(540);
+        args.backend = None;
+    }
     let loader = startup::AssetLoader::spawn(&args, &options);
     let lang = Arc::new(language::load(&options.language.code));
     language::install(Arc::clone(&lang));
     let event_loop = EventLoop::new().map_err(|error| ClientError::Window(error.to_string()))?;
     event_loop.set_control_flow(ControlFlow::Poll);
-    let mut app = App::new(args, options, options_path, lang, loader)?;
+    let mut app = App::new(
+        args,
+        options,
+        if recovery { None } else { options_path },
+        lang,
+        loader,
+    )?;
+    app.recovery_marker = if recovery { None } else { recovery_marker };
+    app.recovery_active = recovery;
+    if recovery {
+        app.menu.set_splash(app.lang.tr("cindral.recovery.active"));
+    }
     event_loop
         .run_app(&mut app)
         .map_err(|error| ClientError::Window(error.to_string()))?;
@@ -254,4 +278,7 @@ struct App {
     /// the start, `0` for never) and what it was, in megabytes.
     mods_memory: (u128, Option<u32>),
     exit_error: Option<String>,
+    recovery_marker: Option<std::path::PathBuf>,
+    recovery_active: bool,
+    pending_account_join: Option<crate::servers::ServerAddress>,
 }

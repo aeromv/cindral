@@ -43,6 +43,9 @@ impl App {
             self.menu.leave_mods();
         }
         self.chat.link = None;
+        if screen != Screen::Connecting {
+            self.pending_account_join = None;
+        }
         self.screen = screen;
         self.menu.enter(screen);
         self.ui_input.clear();

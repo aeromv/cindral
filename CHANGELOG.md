@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.11 — 2 December 2026
+
+- If a server connection fails, retry from the same screen or copy a short report with the server address and what went wrong.
+- Cindral renews saved Microsoft sessions when needed before joining a server.
+- If graphics fail to start, the next launch tries safe settings for one session.
+- Chat links now open a confirmation dialog styled like the rest of Cindral.
+
 ## 0.9.10 — 1 December 2026
 
 - Click a web link in chat to see where it goes. Open it once, copy it, cancel, or remember that exact link for next time.

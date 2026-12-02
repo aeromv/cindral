@@ -128,13 +128,22 @@ impl App {
     /// shows. A thread that cannot start ends in the disconnected screen
     /// with the error as its reason.
     pub(super) fn connect(&mut self, address: &ServerAddress) {
+        if self.args.session.is_none() {
+            self.menu.renew_account_if_due();
+        }
         let identity = self.menu.identity();
         if matches!(identity, Identity::NotReady) && self.args.session.is_none() {
-            self.menu.explain_accounts_not_ready();
-            self.set_screen(Screen::Accounts);
+            if self.menu.account_renewing() && self.session.is_none() {
+                self.set_screen(Screen::Connecting);
+                self.pending_account_join = Some(address.clone());
+            } else {
+                self.menu.explain_accounts_not_ready();
+                self.set_screen(Screen::Accounts);
+            }
             return;
         }
         self.stop_session();
+        self.menu.remember_attempt(address);
         let pack_mode = self.menu.pack_mode_for(address);
         let config = network_config(&self.args, &self.options, address, pack_mode, identity);
         match Session::start(config) {
@@ -151,6 +160,19 @@ impl App {
                 EndPhase::Connecting,
                 error.to_string(),
             )),
+        }
+    }
+
+    /// Resumes a user-requested join once the saved account is ready.
+    pub(super) fn finish_account_join(&mut self) {
+        if self.pending_account_join.is_none() {
+            return;
+        }
+        self.menu.poll_account();
+        if !self.menu.account_renewing() {
+            if let Some(address) = self.pending_account_join.take() {
+                self.connect(&address);
+            }
         }
     }
 
@@ -177,6 +199,14 @@ impl App {
     /// player's language.
     pub(super) fn show_disconnected(&mut self, end: &ConnectionEnd) {
         self.stop_session();
+        if self.args.session.is_none()
+            && matches!(
+                end.cause,
+                crate::screens::connection_end::EndCause::InvalidSession
+            )
+        {
+            self.menu.renew_after_rejection();
+        }
         self.menu.set_disconnected(end, &self.lang);
         self.set_screen(Screen::Disconnected);
     }
