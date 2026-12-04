@@ -101,7 +101,7 @@ impl App {
             return;
         };
         let performance = &self.options.video.performance;
-        world.set_upload_budget(performance.upload_budget_bytes());
+        world.set_upload_budget(performance.upload_budget());
         world.set_dynamic_updates(performance.dynamic_updates);
         world.sync(session.frames(), session.chunks(), renderer);
         let video = &self.options.video;
@@ -227,6 +227,9 @@ impl App {
         let last_split = self.cpu.last_frame();
         self.cpu.start(now);
         let elapsed = self.clock.tick(now, self.show_overlay);
+        if let Some(spikes) = self.spikes.as_mut() {
+            spikes.frame_started(elapsed * 1000.0);
+        }
         if let Some(world) = self.world.as_mut() {
             world.note_frame(Duration::from_secs_f32(elapsed));
         }
@@ -367,6 +370,10 @@ impl App {
         };
         self.cpu.lap(Stage::Render);
         self.cpu.finish();
+        if let Some(spikes) = self.spikes.as_mut() {
+            let uploads = self.world.as_ref().map_or(0, WorldView::meshes_uploaded);
+            spikes.frame_ended(self.cpu.last_frame(), uploads);
+        }
         if !self.window_shown {
             self.window_shown = true;
             if let Some(window) = &self.window {

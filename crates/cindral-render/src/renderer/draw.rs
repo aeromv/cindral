@@ -3,8 +3,11 @@
 //! The render passes of a frame, in their order: sky, terrain, entities,
 //! transparent terrain, effects, hand and overlays.
 
+use super::indirect::List;
 use super::pipelines::draw_gpu_pass;
+use super::terrain::ChunkRuns;
 use super::Renderer;
+use crate::arena::{ArenaRange, VertexArena};
 use crate::gpu_timer::DrawCallStats;
 use crate::overlay::Overlay;
 use crate::sky::SkyState;
@@ -341,6 +344,12 @@ impl Renderer {
         pass.set_pipeline(&self.terrain_transparent_pipeline);
         pass.set_bind_group(0, &self.chunk_bind_group, &[]);
         self.quad_indices.bind(pass);
+        let mut bound_page = None;
+        if self.draws_indirect() {
+            draws += self.draw_batches(pass, List::Translucent);
+            self.moving_blocks.draw_transparent(pass);
+            return draws;
+        }
         for draw in &self.visible_transparent {
             let Some(slot) = self
                 .mesh_slots
@@ -352,15 +361,8 @@ impl Renderer {
             let Some(transparent) = &slot.mesh.transparent else {
                 continue;
             };
-            let mut bound = false;
-            for range in draw.runs.as_slice() {
-                if !bound {
-                    pass.set_vertex_buffer(0, transparent.vertex_buffer.slice(..));
-                    bound = true;
-                }
-                pass.draw_indexed(range.clone(), 0, 0..1);
-                draws += 1;
-            }
+            let arena = &self.translucent_arena;
+            draws += Self::draw_runs(pass, arena, transparent.range, &draw.runs, &mut bound_page);
         }
         // Drawn after the chunks' blended faces: a handful of quads, so no
         // sorting against them.
@@ -437,12 +439,17 @@ impl Renderer {
     /// by the caller. Pre-resolved ChunkRuns avoid per-frame section bit loops
     /// and eliminate hash map lookups.
     fn draw_visible_opaque(&self, pass: &mut wgpu::RenderPass<'_>, solid: bool) -> u32 {
+        if self.draws_indirect() {
+            let list = if solid { List::Solid } else { List::Cutout };
+            return self.draw_batches(pass, list);
+        }
         let mut draws = 0_u32;
         let list = if solid {
             &self.visible_solid
         } else {
             &self.visible_cutout
         };
+        let mut bound_page = None;
         for draw in list {
             let Some(slot) = self
                 .mesh_slots
@@ -454,17 +461,54 @@ impl Renderer {
             let Some(opaque) = &slot.mesh.opaque else {
                 continue;
             };
-            let mut bound = false;
-            for range in draw.runs.as_slice() {
-                if !bound {
-                    pass.set_vertex_buffer(0, opaque.vertex_buffer.slice(..));
-                    bound = true;
-                }
-                pass.draw_indexed(range.clone(), 0, 0..1);
-                draws += 1;
-            }
+            draws += Self::draw_runs(pass, &self.arena, opaque.range, &draw.runs, &mut bound_page);
         }
         draws
+    }
+
+    /// Draws `list` with one multi-draw per batch (ADR-0104). Returns the
+    /// calls.
+    fn draw_batches(&self, pass: &mut wgpu::RenderPass<'_>, list: List) -> u32 {
+        let arena = match list {
+            List::Translucent => &self.translucent_arena,
+            List::Solid | List::Cutout => &self.arena,
+        };
+        let mut bound_page = None;
+        let mut calls = 0;
+        for &batch in self.indirect.batches(list) {
+            if bound_page != Some(batch.page) {
+                let Some(buffer) = arena.buffer(batch.page) else {
+                    continue;
+                };
+                pass.set_vertex_buffer(0, buffer.slice(..));
+                bound_page = Some(batch.page);
+            }
+            self.indirect.draw(pass, batch);
+            calls += 1;
+        }
+        calls
+    }
+
+    /// Draws `runs` of a pass at `range` of `arena`, binding its page
+    /// unless `bound_page` already is it. Returns the draws.
+    fn draw_runs(
+        pass: &mut wgpu::RenderPass<'_>,
+        arena: &VertexArena,
+        range: ArenaRange,
+        runs: &ChunkRuns,
+        bound_page: &mut Option<u32>,
+    ) -> u32 {
+        if *bound_page != Some(range.page) {
+            let Some(buffer) = arena.buffer(range.page) else {
+                return 0;
+            };
+            pass.set_vertex_buffer(0, buffer.slice(..));
+            *bound_page = Some(range.page);
+        }
+        for indices in runs.as_slice() {
+            pass.draw_indexed(indices.clone(), range.first as i32, 0..1);
+        }
+        runs.as_slice().len() as u32
     }
 }
 

@@ -60,17 +60,20 @@ mod draw;
 mod entities;
 mod frame;
 mod icons;
+mod indirect;
 mod init;
 mod pipelines;
 mod readback;
 mod resources;
 mod scene;
 mod stats;
+mod submit;
 mod surface;
 mod terrain;
 #[cfg(test)]
 mod tests;
 mod textures;
+mod uploads;
 
 pub(crate) use pipelines::{
     create_gpu_mesh_pass, create_overlay_pipeline, draw_gpu_pass, draw_gpu_pass_buffers,
@@ -213,7 +216,8 @@ pub struct Renderer {
     /// The last captured frame, waiting for [`Renderer::take_capture`].
     captured: Option<Result<Image, RenderError>>,
     device: wgpu::Device,
-    queue: wgpu::Queue,
+    /// The queue; frames are submitted and presented on its thread (P3-1b).
+    queue: submit::SubmitQueue,
     width: u32,
     height: u32,
     depth_view: wgpu::TextureView,
@@ -251,6 +255,23 @@ pub struct Renderer {
     /// connectivity of the others.
     cave_graph: CaveGraph,
     cave_culling: bool,
+    /// Facing culling of the opaque terrain (perf 3, P3-2f).
+    face_culling: bool,
+    /// Chunks meshed, re-meshed or removed since the cave graph last saw them,
+    /// patched into it instead of a new fill (perf 3, P3-1d).
+    cave_changed: Vec<cindral_world::ChunkPos>,
+    /// The vertex pages the opaque chunk passes live in (perf 3, P3-2b).
+    arena: crate::arena::VertexArena,
+    /// The same for the translucent passes: apart, so the far-to-near list
+    /// changes page, and multi-draw, as seldom as possible.
+    translucent_arena: crate::arena::VertexArena,
+    /// The visible terrain runs as indirect draws (perf 3, P3-2c).
+    indirect: indirect::IndirectDraws,
+    /// Whether the terrain is drawn with multi-draws, when the adapter can.
+    multi_draw: bool,
+    /// Texture writes staged for the next frame encoder (perf 3, P3-1c).
+    /// Behind a lock so a write needs only `&self`, like `Queue::write_texture`.
+    uploads: std::sync::Mutex<uploads::Uploads>,
     /// Bumped whenever a chunk mesh is added, replaced or removed.
     chunks_version: u64,
     /// What the visible lists were last built from: the view, the loaded meshes and
@@ -436,4 +457,18 @@ pub struct Renderer {
     last_present_us: std::cell::Cell<u32>,
     /// Frame pacing and swapchain diagnostics tracker.
     frame_pacing: FramePacingTracker,
+    /// The frame in flight resolved GPU timestamps: map them once it lands.
+    timer_awaits_submit: bool,
+    /// The render thread's part of the frame in flight's pacing record.
+    pending_present: Option<PendingPresent>,
+    /// The GPU submission of the last frame that landed.
+    previous_submission: Option<wgpu::SubmissionIndex>,
+}
+
+/// What the render thread measured of a frame handed to the submit thread;
+/// the rest comes back in its [`submit::Landing`].
+#[derive(Debug, Clone, Copy)]
+struct PendingPresent {
+    acquire_us: u32,
+    encode_us: u32,
 }

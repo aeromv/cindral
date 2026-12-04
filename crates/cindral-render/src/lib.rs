@@ -13,12 +13,13 @@
 //! vertices and font atlas.
 
 mod adapter;
+mod arena;
 mod batch_buffer;
 mod block_atlas;
 mod border;
 mod camera;
 mod capture;
-mod cave_graph;
+pub mod cave_graph;
 mod chunk_pass;
 mod clouds;
 mod color_enhancement;

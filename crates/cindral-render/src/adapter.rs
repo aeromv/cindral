@@ -43,12 +43,20 @@ pub struct AdapterSummary {
     pub kind: AdapterKind,
     /// The raw WGPU backend enum variant, when known.
     pub backend_type: Option<wgpu::Backend>,
+    /// Whether the adapter supports indirect terrain draws.
+    pub indirect: bool,
 }
 
 impl AdapterSummary {
     /// Summarises the adapter the device was created from.
     pub(crate) fn of(adapter: &wgpu::Adapter) -> Self {
-        Self::from_info(&adapter.get_info())
+        Self {
+            indirect: adapter
+                .get_downlevel_capabilities()
+                .flags
+                .contains(wgpu::DownlevelFlags::INDIRECT_EXECUTION),
+            ..Self::from_info(&adapter.get_info())
+        }
     }
 
     /// Summarises the adapter description `info`.
@@ -69,6 +77,7 @@ impl AdapterSummary {
             backend,
             kind: AdapterKind::of(info.device_type),
             backend_type: Some(info.backend),
+            indirect: false,
         }
     }
 }

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.12 — 4 December 2026
+
+- Chunk loading now budgets GPU uploads by time per frame. Use **Chunk Updates** in Video Settings to balance loading speed and frame pacing.
+- Terrain rendering reuses more work as you move around, skips hidden block faces, and groups draw calls on supported graphics drivers.
+- If a graphics driver shows terrain problems, set `CINDRAL_MULTI_DRAW=0` to use direct draws.
+
 ## 0.9.11 — 2 December 2026
 
 - If a server connection fails, retry from the same screen or copy a short report with the server address and what went wrong.

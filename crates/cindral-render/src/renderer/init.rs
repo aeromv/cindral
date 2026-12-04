@@ -19,6 +19,7 @@ use super::surface::{
 };
 use super::textures::{create_font_bind_group, create_terrain_bind_group};
 use super::Renderer;
+use super::{indirect, submit, uploads};
 use super::{DEFAULT_MIPMAP_LEVELS, OVERLAY_MIN_BYTES};
 use crate::adapter::AdapterSummary;
 use crate::batch_buffer::BatchBuffer;
@@ -48,6 +49,10 @@ use crate::sky::SkyRenderer;
 use crate::texture::{fallback_texture_data, TEXTURE_SIZE};
 use crate::ui_pass::{self, UiPass};
 use crate::weather::WeatherRenderer;
+
+/// Bytes of one page of the chunk vertex arena: about 1.5 M vertices, the
+/// opaque geometry of a few hundred columns (perf 3, P3-2b).
+const ARENA_PAGE_BYTES: u64 = 64 << 20;
 
 impl Renderer {
     /// Creates a renderer that presents to `window`.
@@ -395,6 +400,9 @@ impl Renderer {
         let world_glint = WorldGlint::new(&device, &terrain_layout, format);
 
         let gpu_timer = GpuTimer::new(&device, &queue);
+        let uploads = std::sync::Mutex::new(uploads::Uploads::new(&device));
+        let arena = crate::arena::VertexArena::new(&device, ARENA_PAGE_BYTES);
+        let translucent_arena = crate::arena::VertexArena::new(&device, ARENA_PAGE_BYTES);
         Ok(Self {
             adapter,
             gpu_timer,
@@ -405,7 +413,7 @@ impl Renderer {
             capture_requested: false,
             captured: None,
             device,
-            queue,
+            queue: submit::SubmitQueue::new(queue, submit::SubmitQueue::threaded_from_env()),
             width,
             height,
             depth_view,
@@ -426,6 +434,13 @@ impl Renderer {
             cutout_epoch: 0,
             cave_graph: CaveGraph::default(),
             cave_culling: true,
+            face_culling: true,
+            cave_changed: Vec::new(),
+            uploads,
+            arena,
+            translucent_arena,
+            indirect: Default::default(),
+            multi_draw: indirect::multi_draw_from_env(),
             chunks_version: 0,
             visible_key: None,
             visible_layers: LayerSet::default(),
@@ -522,6 +537,9 @@ impl Renderer {
             last_draw_calls: std::cell::Cell::new(DrawCallStats::default()),
             last_present_us: std::cell::Cell::new(0),
             frame_pacing: FramePacingTracker::new(),
+            timer_awaits_submit: false,
+            pending_present: None,
+            previous_submission: None,
         })
     }
 }

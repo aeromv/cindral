@@ -26,6 +26,11 @@ use crate::screens::Screen;
 const WINDOW_TITLE: &str = concat!("Cindral ", env!("CARGO_PKG_VERSION"));
 
 impl ApplicationHandler for App {
+    fn exiting(&mut self, _event_loop: &ActiveEventLoop) {
+        if let Some(spikes) = &self.spikes {
+            tracing::info!(target: "cindral::spikes", "{}", spikes.report());
+        }
+    }
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
         if self.renderer.is_some() {
             return;
