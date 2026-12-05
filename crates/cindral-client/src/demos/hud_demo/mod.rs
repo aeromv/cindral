@@ -645,6 +645,10 @@ fn build(
         }
         view => {
             let mut hud = scene_hud();
+            if view == "match-f3" {
+                hud.match_f3 = Some((144, Some(112)));
+                hud.ping_ms = Some(36);
+            }
             let mut lines = vec![
                 ("chat messages", hud.chat.len().to_string()),
                 (

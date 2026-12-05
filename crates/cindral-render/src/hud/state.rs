@@ -64,6 +64,10 @@ pub struct HudState {
     pub now: Option<Instant>,
     /// The vanilla F3 screen (P9-g), `None` while F3 is off.
     pub debug_f3: Option<DebugF3View>,
+    /// FPS and the rolling 1% low for the compact match overlay.
+    pub match_f3: Option<(u32, Option<u32>)>,
+    /// Top edge of the match readout, in scaled GUI units.
+    pub match_f3_top: u32,
     /// The compact "fps, chunks, entities, updates" line of the Show FPS
     /// option; drawn only while the F3 screen is off.
     pub fps_line: Option<String>,
@@ -258,6 +262,8 @@ impl Default for HudState {
             chat_style: ChatStyle::default(),
             now: None,
             debug_f3: None,
+            match_f3: None,
+            match_f3_top: 4,
             fps_line: None,
             lagometer: None,
             action_bar: None,

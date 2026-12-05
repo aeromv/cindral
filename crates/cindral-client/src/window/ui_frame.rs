@@ -221,7 +221,17 @@ impl App {
             }
         }
         let chatting = self.screen == Screen::Chat;
-        let hidden_entities = if self.show_f3 {
+        let full_f3 = self.show_f3 && !self.options.video.other.match_f3;
+        self.frame.hud.match_f3 = (self.show_f3 && self.options.video.other.match_f3).then(|| {
+            (
+                self.clock.fps.round() as u32,
+                self.clock
+                    .metrics_window
+                    .distribution()
+                    .map(|d| d.fps_1_low.round() as u32),
+            )
+        });
+        let hidden_entities = if full_f3 {
             let view = CullView {
                 eye: self.camera.relative_eye(),
                 forward: self.camera.forward(),
@@ -235,7 +245,7 @@ impl App {
         } else {
             0
         };
-        let debug_f3 = self.show_f3.then(|| {
+        let debug_f3 = full_f3.then(|| {
             let (mean_allocs, mean_bytes) = self.clock.metrics_window.mean_allocs_per_frame();
             crate::debug::f3::build_live(
                 self.renderer.as_ref(),
@@ -281,18 +291,36 @@ impl App {
         // The mod widgets change with the frame (the fps, the position):
         // they are drawn after the cached HUD, in the same place of the order.
         self.frame.hud.mod_widgets.clear();
-        self.hud_cache.draw(
-            self.ui.draw(),
-            &self.frame.hud,
-            (width, height),
-            (atlas, sheets),
-        );
         let widgets = mods_menu::hud_widgets(
             self.screen(),
             &self.mods,
             atlas,
             (width, height),
             &self.mod_icons(),
+        );
+        if self.frame.hud.match_f3.is_some() {
+            // The widget positions already include the player's HUD layout.
+            // Stack below any widgets covering the readout's left-hand lane.
+            let mut top = 4_u32;
+            loop {
+                let next = widgets
+                    .iter()
+                    .filter(|w| w.position[0] < 112.0 && w.position[1] < top as f32 + 36.0)
+                    .map(|w| (w.position[1] + w.size(atlas).1).ceil() as u32 + 3)
+                    .filter(|&bottom| bottom > top)
+                    .max();
+                match next {
+                    Some(y) if y + 36 < height / gui_scale(width, height) => top = y,
+                    _ => break,
+                }
+            }
+            self.frame.hud.match_f3_top = top;
+        }
+        self.hud_cache.draw(
+            self.ui.draw(),
+            &self.frame.hud,
+            (width, height),
+            (atlas, sheets),
         );
         cindral_ui::mod_widget::draw_mod_widgets(
             self.ui.draw(),
@@ -346,7 +374,6 @@ impl App {
         inventory_facts: ScreenFacts,
     ) -> Option<Done> {
         match screen {
-            Screen::Debug => self.debug_screen.show(&mut self.ui, atlas),
             Screen::GameMenu => {
                 self.menu_action = self.game_menu.show(&mut self.ui, atlas, &self.lang)
             }

@@ -9,6 +9,9 @@ use wgpu::util::DeviceExt;
 use super::{GpuMeshPass, DEPTH_FORMAT, OVERLAY_ATTRIBUTES, TERRAIN_ATTRIBUTES};
 use crate::overlay::OverlayVertex;
 
+const CHUNK_ATTRIBUTES: [wgpu::VertexAttribute; 4] =
+    wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x2, 2 => Uint16x2, 3 => Uint32];
+
 /// The terrain shader with the shared fog falloff in front.
 pub(super) const TERRAIN_WGSL: &str = concat!(
     include_str!("../fog.wgsl"),
@@ -138,6 +141,7 @@ pub(super) fn create_terrain_pipeline(
     bind_group_layout: &wgpu::BindGroupLayout,
     format: wgpu::TextureFormat,
     state: TerrainPipelineState,
+    chunk: bool,
 ) -> wgpu::RenderPipeline {
     let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
         label: Some("terrain pipeline layout"),
@@ -149,12 +153,20 @@ pub(super) fn create_terrain_pipeline(
         layout: Some(&layout),
         vertex: wgpu::VertexState {
             module: shader,
-            entry_point: Some("vs_main"),
+            entry_point: Some(if chunk { "vs_chunk" } else { "vs_main" }),
             compilation_options: wgpu::PipelineCompilationOptions::default(),
             buffers: &[Some(wgpu::VertexBufferLayout {
-                array_stride: std::mem::size_of::<Vertex>() as u64,
+                array_stride: if chunk {
+                    crate::arena::VERTEX_BYTES
+                } else {
+                    std::mem::size_of::<Vertex>() as u64
+                },
                 step_mode: wgpu::VertexStepMode::Vertex,
-                attributes: &TERRAIN_ATTRIBUTES,
+                attributes: if chunk {
+                    &CHUNK_ATTRIBUTES
+                } else {
+                    &TERRAIN_ATTRIBUTES
+                },
             })],
         },
         primitive: wgpu::PrimitiveState {

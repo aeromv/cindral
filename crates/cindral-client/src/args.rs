@@ -176,8 +176,9 @@ options:
   --help, -h          print this help";
 
 /// The scenes of `--hud-demo`.
-pub const HUD_VIEWS: [&str; 34] = [
+pub const HUD_VIEWS: [&str; 35] = [
     "overview",
+    "match-f3",
     "loading",
     "tab",
     "chat",

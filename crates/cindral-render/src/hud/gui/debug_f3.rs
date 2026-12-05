@@ -41,6 +41,56 @@ pub(super) fn draw_debug_f3(
     }
 }
 
+/// A small scoreboard in GUI units. Measure with the active resource pack's font.
+pub(super) fn draw_match_f3(
+    list: &mut DrawList,
+    font: &FontAtlas,
+    sf: f32,
+    top: f32,
+    fps: u32,
+    low: Option<u32>,
+    ping: Option<u32>,
+) {
+    use cindral_ui::modern::theme;
+    let rows = [
+        ("FPS", fps.to_string()),
+        ("1% LOW", low.map_or_else(|| "--".into(), |n| n.to_string())),
+        (
+            "PING",
+            ping.map_or_else(|| "--".into(), |n| format!("{n} ms")),
+        ),
+    ];
+    let mut labels = 0.0_f32;
+    let mut values = font.measure("000 ms", 1.0);
+    for (label, value) in &rows {
+        labels = labels.max(font.measure(label, 1.0));
+        values = values.max(font.measure(value, 1.0));
+    }
+    let width = 18.0 + labels + values;
+    list.rect(
+        Rect::new(4.0 * sf, top * sf, width * sf, 36.0 * sf),
+        theme::SURFACE,
+    );
+    list.rect(Rect::new(4.0 * sf, top * sf, sf, 36.0 * sf), theme::ACCENT);
+    for (i, (label, value)) in rows.into_iter().enumerate() {
+        let y = (top + 4.0 + i as f32 * 11.0) * sf;
+        list.text([9.0 * sf, y], label, TextStyle::new(sf, theme::TEXT_MUTED));
+        let x = width - 1.0 - font.measure(&value, 1.0);
+        list.text(
+            [x * sf, y],
+            value,
+            TextStyle::new(
+                sf,
+                if i == 0 {
+                    theme::ACCENT_BRIGHT
+                } else {
+                    theme::TEXT
+                },
+            ),
+        );
+    }
+}
+
 /// Draws the one-line Show FPS readout where the F3 screen starts.
 pub(super) fn draw_fps_line(list: &mut DrawList, line: &str, sf: f32, font: &FontAtlas) {
     draw_line(list, font, line, 0, sf, |_| 2.0);

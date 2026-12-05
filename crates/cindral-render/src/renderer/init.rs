@@ -236,6 +236,23 @@ impl Renderer {
             &terrain_layout,
             format,
             TerrainPipelineState::opaque(),
+            false,
+        );
+        let chunk_cutout_pipeline = create_terrain_pipeline(
+            &device,
+            &terrain_shader,
+            &terrain_layout,
+            format,
+            TerrainPipelineState::opaque(),
+            true,
+        );
+        let chunk_transparent_pipeline = create_terrain_pipeline(
+            &device,
+            &terrain_shader,
+            &terrain_layout,
+            format,
+            TerrainPipelineState::transparent(),
+            true,
         );
         let quad_indices = QuadIndices::new(&device);
         let terrain_solid_pipeline = create_terrain_pipeline(
@@ -244,6 +261,7 @@ impl Renderer {
             &terrain_layout,
             format,
             TerrainPipelineState::solid(),
+            true,
         );
         let terrain_transparent_pipeline = create_terrain_pipeline(
             &device,
@@ -251,6 +269,7 @@ impl Renderer {
             &terrain_layout,
             format,
             TerrainPipelineState::transparent(),
+            false,
         );
         let crack_pipeline = create_terrain_pipeline(
             &device,
@@ -258,6 +277,7 @@ impl Renderer {
             &terrain_layout,
             format,
             TerrainPipelineState::cracks(),
+            false,
         );
         let overlay_pipeline = create_overlay_pipeline(
             &device,
@@ -364,6 +384,7 @@ impl Renderer {
             &terrain_layout,
             format,
             TerrainPipelineState::icon(),
+            false,
         );
         let icon_bind_group = create_terrain_bind_group(
             &device,
@@ -423,6 +444,8 @@ impl Renderer {
             local_terrain_bind_group,
             terrain_pipeline,
             terrain_solid_pipeline,
+            chunk_transparent_pipeline,
+            chunk_cutout_pipeline,
             quad_indices,
             procedural_cutout: cutout_layers(
                 &block_data,

@@ -233,6 +233,8 @@ pub struct Renderer {
     /// The opaque pipeline without `discard`, for the quads whose texture has
     /// no cutout texel (F2-2a).
     terrain_solid_pipeline: wgpu::RenderPipeline,
+    chunk_transparent_pipeline: wgpu::RenderPipeline,
+    chunk_cutout_pipeline: wgpu::RenderPipeline,
     /// The index buffer every chunk pass is drawn with (F2-2d).
     quad_indices: QuadIndices,
     /// Which layers of the bound block array need the alpha test: the

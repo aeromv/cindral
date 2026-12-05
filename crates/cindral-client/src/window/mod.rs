@@ -16,7 +16,7 @@ use cindral_core::lang::Lang;
 use cindral_render::{Camera, Overlay, Renderer};
 use cindral_ui::game_menu::{GameMenu, GameMenuAction};
 use cindral_ui::menus::PanoramaTextures;
-use cindral_ui::{debug_screen::DebugScreen, Ui};
+use cindral_ui::Ui;
 use winit::event_loop::{ControlFlow, EventLoop};
 use winit::window::Window;
 
@@ -239,8 +239,6 @@ struct App {
     show_hitboxes: bool,
     /// Whether the chunk borders are drawn (F3 + G).
     show_chunk_borders: bool,
-    /// The acceptance screen shown while [`Screen::Debug`] is current.
-    debug_screen: DebugScreen,
     /// The menu shown while [`Screen::GameMenu`] is current.
     game_menu: GameMenu,
     /// The entry the player clicked in the last UI frame, applied by `redraw`.

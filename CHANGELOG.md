@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.13 — 5 December 2026
+
+- Terrain uses less GPU memory and smaller vertex uploads, with the same block detail and lighting.
+- Added Match F3, a compact FPS, 1% low and ping panel. Enable it in Video Settings > Other.
+- F4 can now be assigned in Controls. The frame-time graph has its own video option and starts off.
+- Match F3 makes room for existing HUD widgets near the top-left corner.
+
 ## 0.9.12 â€” 4 December 2026
 
 - Chunk loading now budgets GPU uploads by time per frame. Use **Chunk Updates** in Video Settings to balance loading speed and frame pacing.

@@ -118,7 +118,17 @@ fn draw_social_overlays(
     if let (true, Some(tab)) = (state.show_tab_list, &state.tab_list) {
         draw_tab_list(list, state, tab, size.0, sf, (font, icons));
     }
-    if let Some(view) = &state.debug_f3 {
+    if let Some((fps, low)) = state.match_f3 {
+        debug_f3::draw_match_f3(
+            list,
+            font,
+            sf,
+            state.match_f3_top as f32,
+            fps,
+            low,
+            state.ping_ms,
+        );
+    } else if let Some(view) = &state.debug_f3 {
         draw_debug_f3(list, view, size.0, sf, font);
     } else if let Some(line) = &state.fps_line {
         draw_fps_line(list, line, sf, font);

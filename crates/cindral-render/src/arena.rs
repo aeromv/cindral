@@ -24,7 +24,39 @@ use cindral_mesh::Vertex;
 /// The allocation unit, in vertices.
 const GRAIN: u32 = 256;
 /// Bytes of one vertex.
-const VERTEX_BYTES: u64 = std::mem::size_of::<Vertex>() as u64;
+pub(crate) const VERTEX_BYTES: u64 = std::mem::size_of::<ChunkVertex>() as u64;
+
+#[repr(C)]
+#[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
+struct ChunkVertex {
+    position: [f32; 3],
+    uv: [f32; 2],
+    layer: u16,
+    lighting: u16,
+    tint: u32,
+}
+
+impl ChunkVertex {
+    fn pack(v: &Vertex, uniform_light: bool) -> Self {
+        // The terrain shader only uses the normal to choose a face brightness.
+        let shade = if v.light & (1 << 12) == 0 || v.normal[1] > 0.5 {
+            0
+        } else if v.normal[1] < -0.5 {
+            1
+        } else if v.normal[0].abs() > 0.5 {
+            2
+        } else {
+            3
+        };
+        Self {
+            position: v.position,
+            uv: v.uv,
+            layer: u16::try_from(v.layer).unwrap_or(u16::MAX),
+            lighting: (v.light as u16 & 0xfff) | (shade << 12) | (u16::from(uniform_light) << 14),
+            tint: v.tint,
+        }
+    }
+}
 
 /// A range of vertices in a page of the arena.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -161,11 +193,22 @@ impl VertexArena {
     /// Writes `vertices` at the start of `range`.
     pub(crate) fn write(&self, queue: &wgpu::Queue, range: ArenaRange, vertices: &[Vertex]) {
         if let Some(page) = self.pages.get(range.page as usize) {
-            queue.write_buffer(
-                &page.buffer,
-                u64::from(range.first) * VERTEX_BYTES,
-                bytemuck::cast_slice(vertices),
-            );
+            let Some(size) = wgpu::BufferSize::new(vertices.len() as u64 * VERTEX_BYTES) else {
+                return;
+            };
+            if let Some(mut staging) =
+                queue.write_buffer_with(&page.buffer, u64::from(range.first) * VERTEX_BYTES, size)
+            {
+                for (i, quad) in vertices.as_chunks::<4>().0.iter().enumerate() {
+                    let level = quad[0].light & 255;
+                    let uniform = quad.iter().all(|v| v.light & 255 == level);
+                    let packed = quad.map(|v| ChunkVertex::pack(&v, uniform));
+                    let bytes = bytemuck::bytes_of(&packed);
+                    staging
+                        .slice(i * bytes.len()..(i + 1) * bytes.len())
+                        .copy_from_slice(bytes);
+                }
+            }
         }
     }
 
@@ -190,6 +233,38 @@ impl VertexArena {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn chunk_layout_keeps_positions_uvs_tint_and_light_levels() {
+        assert_eq!(VERTEX_BYTES, 28);
+        assert_eq!(std::mem::offset_of!(ChunkVertex, uv), 12);
+        assert_eq!(std::mem::offset_of!(ChunkVertex, layer), 20);
+        assert_eq!(std::mem::offset_of!(ChunkVertex, tint), 24);
+        let mut vertex = Vertex {
+            position: [1_000_000.5, 63.25, -80.5],
+            normal: [0.0; 3],
+            uv: [-1.25, 8.0],
+            layer: 1023,
+            light: 0x1abc,
+            tint: 0x987654,
+        };
+        for (normal, shade) in [
+            ([0.0, 1.0, 0.0], 0),
+            ([0.0, -1.0, 0.0], 1),
+            ([-0.7, 0.2, 0.0], 2),
+            ([0.5, 0.5, 0.7], 3),
+        ] {
+            vertex.normal = normal;
+            let packed = ChunkVertex::pack(&vertex, true);
+            assert_eq!(packed.position, vertex.position);
+            assert_eq!(packed.uv, vertex.uv);
+            assert_eq!(packed.tint, vertex.tint);
+            assert_eq!(packed.layer, 1023);
+            assert_eq!(packed.lighting, 0x4abc | (shade << 12));
+        }
+        vertex.light &= 0xfff;
+        assert_eq!(ChunkVertex::pack(&vertex, false).lighting, 0xabc);
+    }
 
     #[test]
     fn ranges_are_taken_first_fit() {

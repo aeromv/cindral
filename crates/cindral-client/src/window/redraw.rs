@@ -141,6 +141,12 @@ impl App {
         self.audio.update_music(now, world, &self.options.sound);
     }
 
+    /// Whether the frame-time graph is drawn: the Frame Graph option is on
+    /// and F1 has not hidden the HUD.
+    pub(super) fn frame_graph_shown(&self) -> bool {
+        self.show_overlay && self.options.video.other.frame_graph
+    }
+
     /// Builds the frame-time graph; the rest of the HUD is drawn by the UI
     /// pass (`build_ui_frame`).
     fn build_overlay(&mut self) {
@@ -149,7 +155,7 @@ impl App {
             .as_ref()
             .map_or((self.args.width, self.args.height), Renderer::size);
         self.overlay.clear();
-        if !self.show_overlay || !self.world_visible() {
+        if !self.frame_graph_shown() || !self.world_visible() {
             return;
         }
         let graph_width = 240.0_f32.min(width as f32 - 20.0);
@@ -226,7 +232,7 @@ impl App {
         let now = Instant::now();
         let last_split = self.cpu.last_frame();
         self.cpu.start(now);
-        let elapsed = self.clock.tick(now, self.show_overlay);
+        let elapsed = self.clock.tick(now, self.frame_graph_shown());
         if let Some(spikes) = self.spikes.as_mut() {
             spikes.frame_started(elapsed * 1000.0);
         }

@@ -89,6 +89,7 @@ struct VertexOut {
     @location(5) shade: f32,
     // Constant over a quad, so flat interpolation loses no information.
     @location(6) @interpolate(flat) tint: vec3<f32>,
+    @location(7) @interpolate(flat) uniform_light: u32,
 };
 
 // 1.8 face shading from `BlockModelRenderer.EnumNeighborInfo`: top 1.0,
@@ -108,8 +109,7 @@ fn face_shade(normal: vec3<f32>) -> f32 {
     return 0.8;
 }
 
-@vertex
-fn vs_main(in: VertexIn) -> VertexOut {
+fn terrain_vertex(in: VertexIn, shade: f32, uniform_light: u32) -> VertexOut {
     var out: VertexOut;
     out.clip_position = camera.view_proj * vec4<f32>(in.position - camera.origin, 1.0);
     out.world_position = in.position - camera.origin;
@@ -124,23 +124,39 @@ fn vs_main(in: VertexIn) -> VertexOut {
     out.levels = vec2<f32>(f32(in.light & 0xFu), f32((in.light >> 4u) & 0xFu));
     out.ao = 0.4 + 0.6 * (f32((in.light >> 8u) & 0xFu) / 15.0);
 
-    let shaded = (in.light & (1u << 12u)) != 0u;
-    if (shaded) {
-        out.shade = face_shade(in.normal);
-    } else {
-        out.shade = 1.0;
-    }
+    out.shade = shade;
+    out.uniform_light = uniform_light;
     return out;
+}
+
+@vertex
+fn vs_main(in: VertexIn) -> VertexOut {
+    let shade = select(1.0, face_shade(in.normal), (in.light & 4096u) != 0u);
+    return terrain_vertex(in, shade, 256u);
+}
+
+@vertex
+fn vs_chunk(@location(0) position: vec3<f32>, @location(1) uv: vec2<f32>,
+            @location(2) packed: vec2<u32>, @location(3) tint: u32) -> VertexOut {
+    let light = packed.y;
+    let shades = array<f32, 4>(1.0, 0.5, 0.6, 0.8);
+    let uniform_light = select(256u, light & 255u, (light & 16384u) != 0u);
+    let vertex = VertexIn(position, vec3<f32>(0.0), uv, packed.x, light, tint);
+    return terrain_vertex(vertex, shades[(light >> 12u) & 3u], uniform_light);
 }
 
 // Applies the sampled texture light/AO/shade and the distance fog. The fog
 // target is darkened by the fragment light so a cave does not show a bright
 // sky-coloured haze (`ADR-0008` §3).
 fn shade_fragment(in: VertexOut, texel: vec4<f32>) -> vec3<f32> {
-    let light = lightmap_sample(
-        dynamic_block_light(in.levels.x, in.world_position),
-        in.levels.y,
-    );
+    var light: vec3<f32>;
+    if (in.uniform_light < 256u && camera.light_count == 0u) {
+        light = camera.lightmap[in.uniform_light].rgb;
+    } else {
+        light = lightmap_sample(
+            dynamic_block_light(in.levels.x, in.world_position), in.levels.y,
+        );
+    }
     let lit = texel.rgb * in.tint * light * in.ao * in.shade;
     let fog_target = camera.fog_color * (0.15 + 0.85 * light);
     let distance = fog_distance(

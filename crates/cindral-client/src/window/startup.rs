@@ -13,7 +13,7 @@ use cindral_core::lang::Lang;
 use cindral_game::chat::{ChatInput, SentHistory};
 use cindral_render::{Camera, HudState, Overlay, Renderer, SkyImage, SkyTextures};
 use cindral_ui::game_menu::GameMenu;
-use cindral_ui::{debug_screen::DebugScreen, FontAtlas, Rect, Ui};
+use cindral_ui::{FontAtlas, Rect, Ui};
 
 use super::server_pack_control;
 use super::{
@@ -471,7 +471,6 @@ impl App {
             f3_chord_used: false,
             show_hitboxes: false,
             show_chunk_borders: false,
-            debug_screen: DebugScreen::new(),
             game_menu: GameMenu::new(),
             menu_action: None,
             menu_command: None,
