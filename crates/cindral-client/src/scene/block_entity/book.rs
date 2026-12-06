@@ -161,6 +161,8 @@ mod tests {
             partial_tick: 0.0,
             camera,
             origin: [0; 3],
+            cull: None,
+            sign_cache: None,
         };
         let mut batches = Batches::new();
         add_book(&mut batches, &entry(), &scene);

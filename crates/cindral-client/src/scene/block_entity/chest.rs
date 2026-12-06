@@ -81,6 +81,8 @@ mod tests {
             partial_tick: 0.0,
             camera: glam::Vec3::ZERO,
             origin: [0; 3],
+            cull: None,
+            sign_cache: None,
         };
         let mut batches = HashMap::new();
         add_chest(&mut batches, entry, &scene);

@@ -98,7 +98,7 @@ fn a_reset_drops_the_meshes_still_in_flight() {
     harness
         .frames
         .0
-        .send(RenderEvent::Reset)
+        .send(RenderEvent::Reset(1))
         .expect("frame queue");
 
     let deadline = Instant::now() + Duration::from_millis(300);
@@ -111,6 +111,59 @@ fn a_reset_drops_the_meshes_still_in_flight() {
     assert_eq!(harness.world_view.chunk_count(), 0);
 
     // The new world meshes normally.
+    harness.world = 1;
     harness.send_chunk(ORIGIN, &[BlockPos::new(2, 1, 2)]);
     harness.sync_until(|h| h.target.uploaded.contains_key(&ORIGIN));
+}
+
+/// Regression: a `Reset` refused by a full frame queue left the meshes of
+/// the old world on screen. The chunks of the new world replace it anyway.
+#[test]
+fn a_chunk_of_a_newer_world_replaces_the_old_one_without_a_reset() {
+    let mut harness = Harness::new();
+    harness.world = 1;
+    let old = ChunkPos::new(3, 3);
+    harness.send_chunk(old, &[BlockPos::new(49, 1, 49)]);
+    harness.sync_until(|h| h.target.uploaded.contains_key(&old));
+    let clears = harness.target.clears;
+
+    harness.world = 2;
+    harness.send_chunk(ORIGIN, &[BlockPos::new(1, 1, 1)]);
+    harness.sync_until(|h| h.target.uploaded.contains_key(&ORIGIN));
+    assert_eq!(harness.target.clears, clears + 1);
+    assert!(
+        !harness.target.uploaded.contains_key(&old),
+        "a chunk of the old world stayed"
+    );
+}
+
+/// Regression: the first chunks of a new world could pass the `Reset` that
+/// announced it (two queues), and the late reset then wiped them.
+#[test]
+fn a_late_reset_keeps_the_chunks_of_its_own_world() {
+    let mut harness = Harness::new();
+    harness.world = 5;
+    harness.send_chunk(ORIGIN, &[BlockPos::new(1, 1, 1)]);
+    harness.sync_until(|h| h.target.uploaded.contains_key(&ORIGIN));
+    harness
+        .frames
+        .0
+        .send(RenderEvent::Reset(5))
+        .expect("frame queue");
+    harness.sync();
+    assert_eq!(
+        harness.target.clears, 1,
+        "only the switch to world 5 clears"
+    );
+    assert!(harness.target.uploaded.contains_key(&ORIGIN));
+
+    // A chunk of an older world arriving late is dropped.
+    harness.world = 4;
+    harness.send_chunk(ChunkPos::new(1, 0), &[BlockPos::new(17, 1, 1)]);
+    let deadline = Instant::now() + Duration::from_millis(200);
+    while Instant::now() < deadline {
+        harness.sync();
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    assert!(!harness.target.uploaded.contains_key(&ChunkPos::new(1, 0)));
 }

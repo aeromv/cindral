@@ -34,6 +34,7 @@ use super::particles::{
 };
 use super::publish::{
     publish_chunks, publish_frame, publish_sounds, publish_status, publish_text_screens,
+    publish_unsent,
 };
 use super::state::Game;
 use crate::hud::social as social_view;
@@ -328,6 +329,7 @@ pub(super) fn tick(
     }
 
     game.cui.publish(frames);
+    publish_unsent(game, frames);
     publish_frame(game, frames, tick_time);
     publish_sounds(game, frames);
     tick_hud_view(game);
@@ -367,6 +369,10 @@ pub(super) fn tick(
 /// position the player just moved to. A spectator passes through blocks and
 /// is not pushed; other entities are placed by the server.
 fn tick_pistons(game: &mut Game) {
+    // Nothing moves most of the time: no copy of the shared list then.
+    if game.server.moving_blocks().is_empty() {
+        return;
+    }
     let pushable = !game.spectating();
     let Some(world) = game.world.as_mut() else {
         return;

@@ -65,7 +65,7 @@ use glam::{Mat4, Vec3};
 
 pub(crate) use animals::WITCH_SCALE;
 pub use capes::{CapeSettings, OwnCape};
-pub use cull::{out_of_view, CullView};
+pub use cull::{out_of_view, sphere_out_of_view, CullView};
 pub use hand::hand_vertices;
 pub(crate) use mobs::posed_humanoid_mob;
 pub(crate) use player::{player_head, posed_player};

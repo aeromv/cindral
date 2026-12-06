@@ -39,6 +39,10 @@ const DOWNLOAD_URL: &str = "https://cindral.aeromv.com";
 
 /// How long the worker waits before it looks for Discord again after a failure.
 const RETRY_EVERY: Duration = Duration::from_secs(15);
+/// How often a card that is shown is sent again. Nothing else talks to
+/// Discord while the status stays the same, so a Discord that restarted
+/// would never get the card back; the next send fails and reconnects.
+const REFRESH_EVERY: Duration = Duration::from_secs(60);
 
 /// Why Discord could not be reached or updated.
 #[derive(Debug, Error)]
@@ -173,7 +177,7 @@ impl Presence {
             .name("DiscordRpc".to_string())
             .spawn(move || {
                 let client = DiscordIpcClient::new(APPLICATION_ID);
-                run(&rx, &mut Ipc(client), started, RETRY_EVERY);
+                run(&rx, &mut Ipc(client), started, (RETRY_EVERY, REFRESH_EVERY));
             });
         if let Err(e) = spawned {
             tracing::debug!("discord rpc thread not started: {e}");
@@ -224,24 +228,39 @@ fn unix_now() -> i64 {
 }
 
 /// The worker loop: keeps the card equal to the last one it received,
-/// connecting again every `retry` while Discord is out of reach.
+/// connecting again every `retry` while Discord is out of reach and sending
+/// the shown card again every `refresh`, which finds a Discord that
+/// restarted.
 ///
 /// Returns when the sending side is dropped.
-fn run(rx: &Receiver<Card>, link: &mut impl Link, started: i64, retry: Duration) {
+fn run(
+    rx: &Receiver<Card>,
+    link: &mut impl Link,
+    started: i64,
+    (retry, refresh): (Duration, Duration),
+) {
     let mut wanted: Option<Card> = None;
     let mut shown: Option<Card> = None;
+    let mut shown_at = std::time::Instant::now();
     let mut connected = false;
     loop {
         match rx.recv_timeout(retry) {
             Ok(card) => wanted = Some(card),
-            Err(RecvTimeoutError::Timeout) => {}
+            Err(RecvTimeoutError::Timeout) => {
+                if shown.is_some() && shown_at.elapsed() >= refresh {
+                    shown = None;
+                }
+            }
             Err(RecvTimeoutError::Disconnected) => return,
         }
         let Some(card) = wanted.as_ref().filter(|w| shown.as_ref() != Some(*w)) else {
             continue;
         };
         match publish(link, &mut connected, card, started) {
-            Ok(()) => shown = Some(card.clone()),
+            Ok(()) => {
+                shown = Some(card.clone());
+                shown_at = std::time::Instant::now();
+            }
             Err(e) => {
                 tracing::debug!("discord rpc: {e}");
                 connected = false;
@@ -275,6 +294,9 @@ mod tests {
         refusals: usize,
         connects: usize,
         shown: Arc<Mutex<Vec<Status>>>,
+        /// The `show` calls so far, and the one that fails (Discord quit).
+        shows: usize,
+        broken_show: Option<usize>,
     }
 
     impl Link for Fake {
@@ -288,6 +310,10 @@ mod tests {
         }
 
         fn show(&mut self, card: &Card, _started: i64) -> Result<(), DiscordError> {
+            self.shows += 1;
+            if self.broken_show == Some(self.shows) {
+                return Err(discord_rich_presence::error::Error::IPCNotFound.into());
+            }
             self.shown.lock().expect("lock").push(card.status);
             Ok(())
         }
@@ -308,7 +334,7 @@ mod tests {
         }
         drop(tx);
         let shown = Arc::clone(&fake.shown);
-        run(&rx, &mut fake, 0, Duration::from_millis(1));
+        run(&rx, &mut fake, 0, (Duration::from_millis(1), Duration::MAX));
         let shown = shown.lock().expect("lock").clone();
         (shown, fake.connects)
     }
@@ -353,10 +379,37 @@ mod tests {
             std::thread::sleep(Duration::from_millis(100));
             drop(tx);
         });
-        run(&rx, &mut fake, 0, Duration::from_millis(1));
+        run(&rx, &mut fake, 0, (Duration::from_millis(1), Duration::MAX));
         stopper.join().expect("join");
         assert_eq!(*shown.lock().expect("lock"), vec![Status::Menu]);
         assert_eq!(fake.connects, 3);
+    }
+
+    /// Regression: after Discord restarted the card stayed away until the
+    /// status changed, since nothing was sent to notice the closed pipe.
+    #[test]
+    fn a_shown_card_is_sent_again_and_finds_a_restarted_discord() {
+        let mut fake = Fake {
+            broken_show: Some(2),
+            ..Fake::default()
+        };
+        let (tx, rx) = crossbeam_channel::unbounded();
+        tx.send(card(Status::Playing)).expect("send");
+        let shown = Arc::clone(&fake.shown);
+        let stopper = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(100));
+            drop(tx);
+        });
+        run(
+            &rx,
+            &mut fake,
+            0,
+            (Duration::from_millis(1), Duration::from_millis(10)),
+        );
+        stopper.join().expect("join");
+        let shown = shown.lock().expect("lock").clone();
+        assert!(shown.len() >= 2, "the card came back: {shown:?}");
+        assert!(fake.connects >= 2, "the closed pipe was reconnected");
     }
 
     #[test]

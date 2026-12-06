@@ -84,6 +84,7 @@ pub(super) fn handle_net(
     let offers_pack = matches!(event, PlayEvent::ResourcePackSend(_));
     apply_net_event(game, event, queue, frames);
     if offers_pack {
+        game.unsent.pack_offer = true;
         publish_server_pack(game, frames);
     }
     if answers_stats {

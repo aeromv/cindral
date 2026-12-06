@@ -112,6 +112,9 @@ pub struct TextureAnimator {
     filter: AnimationFilter,
     /// Frame time not yet turned into a tick.
     pending: Duration,
+    /// The newest picture of each layer during a catch-up of several ticks,
+    /// kept for its buffers.
+    catch_up: Vec<(u32, Vec<u8>)>,
 }
 
 impl TextureAnimator {
@@ -140,6 +143,7 @@ impl TextureAnimator {
             custom: Vec::new(),
             filter,
             pending: Duration::ZERO,
+            catch_up: Vec::new(),
         }
     }
 
@@ -197,27 +201,66 @@ impl TextureAnimator {
         if ticks > MAX_CATCH_UP_TICKS {
             ticks = MAX_CATCH_UP_TICKS;
         }
+        if ticks == 0 {
+            return;
+        }
+        if ticks == 1 {
+            self.step(&in_view, &mut write);
+            return;
+        }
+        // After a stall several ticks run at once: only the last picture of
+        // each layer is uploaded, not every one in between.
+        let mut latest = std::mem::take(&mut self.catch_up);
+        let mut used = 0;
         for _ in 0..ticks {
-            for entry in &mut self.animations {
-                if !self.filter.plays(entry.group) {
-                    continue;
+            self.step(&in_view, &mut |layer, pixels| match latest[..used]
+                .iter_mut()
+                .find(|(at, _)| *at == layer)
+            {
+                Some((_, kept)) => {
+                    kept.clear();
+                    kept.extend_from_slice(pixels);
                 }
-                let layer = entry.animation.layer();
-                if let Some(pixels) = entry.animation.tick() {
-                    if in_view(layer) {
-                        write(layer, pixels);
+                None => {
+                    if used == latest.len() {
+                        latest.push((layer, Vec::new()));
                     }
+                    let slot = &mut latest[used];
+                    slot.0 = layer;
+                    slot.1.clear();
+                    slot.1.extend_from_slice(pixels);
+                    used += 1;
                 }
-            }
-            if !self.filter.custom {
+            });
+        }
+        for (layer, pixels) in &latest[..used] {
+            write(*layer, pixels);
+        }
+        self.catch_up = latest;
+    }
+
+    /// Runs one tick of every playing animation and hands the layers whose
+    /// picture changed (and that `in_view` accepts) to `write`, in order.
+    fn step(&mut self, in_view: &impl Fn(u32) -> bool, write: &mut impl FnMut(u32, &[u8])) {
+        for entry in &mut self.animations {
+            if !self.filter.plays(entry.group) {
                 continue;
             }
-            for entry in &mut self.custom {
-                let layer = entry.layer();
-                if let Some(pixels) = entry.tick() {
-                    if in_view(layer) {
-                        write(layer, pixels);
-                    }
+            let layer = entry.animation.layer();
+            if let Some(pixels) = entry.animation.tick() {
+                if in_view(layer) {
+                    write(layer, pixels);
+                }
+            }
+        }
+        if !self.filter.custom {
+            return;
+        }
+        for entry in &mut self.custom {
+            let layer = entry.layer();
+            if let Some(pixels) = entry.tick() {
+                if in_view(layer) {
+                    write(layer, pixels);
                 }
             }
         }
@@ -273,12 +316,15 @@ mod tests {
         assert_eq!(writes, [(3, vec![2, 2, 2, 255])]);
     }
 
+    /// Two ticks in one frame step the animation twice but upload only the
+    /// picture it ends on.
     #[test]
-    fn a_long_frame_runs_one_tick_per_50_ms() {
+    fn a_long_frame_runs_one_tick_per_50_ms_and_uploads_the_last_picture() {
         let mut animator = animator(&[0], AnimationFilter::default());
         let writes = run(&mut animator, Duration::from_millis(100));
-        assert_eq!(writes.len(), 2);
-        assert_eq!(writes[1].1, [1, 1, 1, 255]);
+        assert_eq!(writes, [(0, vec![1, 1, 1, 255])]);
+        let writes = run(&mut animator, Duration::from_millis(150));
+        assert_eq!(writes, [(0, vec![2, 2, 2, 255])]);
     }
 
     /// A stall must not replay seconds of animation in one frame.
@@ -286,8 +332,14 @@ mod tests {
     fn a_stall_is_capped_to_a_few_ticks() {
         let mut animator = animator(&[0], AnimationFilter::default());
         let writes = run(&mut animator, Duration::from_secs(10));
-        assert_eq!(writes.len(), MAX_CATCH_UP_TICKS as usize);
+        assert_eq!(writes.len(), 1, "one upload for the catch-up");
+        // Ten ticks of a two-frame blink end on the first frame; the rest of
+        // the stall was dropped, so the next tick shows the second one.
+        assert_eq!(writes[0].1, [1, 1, 1, 255]);
+        assert_eq!(MAX_CATCH_UP_TICKS % 2, 0);
         assert!(run(&mut animator, Duration::from_millis(10)).is_empty());
+        let writes = run(&mut animator, Duration::from_millis(40));
+        assert_eq!(writes, [(0, vec![2, 2, 2, 255])]);
     }
 
     #[test]
@@ -317,7 +369,7 @@ mod tests {
         let mut animator = animator(&[1, 2, 9], filter);
         let writes = run(&mut animator, Duration::from_millis(100));
         assert!(writes.iter().all(|(layer, _)| *layer == 2));
-        assert_eq!(writes.len(), 2);
+        assert_eq!(writes.len(), 1);
     }
 
     #[test]
@@ -329,7 +381,7 @@ mod tests {
             |layer| layer == 2,
             |layer, _| writes.push(layer),
         );
-        assert_eq!(writes, [2, 2]);
+        assert_eq!(writes, [2]);
         // Layer 1 kept its phase: two steps later it shows the first frame
         // again, so the next tick is the second frame once more.
         let writes = run(&mut animator, Duration::from_millis(50));

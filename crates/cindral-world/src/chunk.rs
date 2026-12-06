@@ -33,7 +33,9 @@ pub struct ChunkPayload<'a> {
 }
 
 impl ChunkPayload<'_> {
-    /// Checks that `data` has the length the mask and flags announce.
+    /// Checks that `data` holds at least the length the mask and flags
+    /// announce; bytes after it are ignored, as the reference
+    /// `Chunk.fillChunk` reads only what the mask names.
     ///
     /// # Errors
     /// [`WorldError::ChunkPayloadLength`] on a mismatch.
@@ -70,7 +72,7 @@ fn check_payload_len(
     actual: usize,
 ) -> Result<(), WorldError> {
     let expected = payload_len(primary_bit_mask, has_sky_light, ground_up);
-    if actual == expected {
+    if actual >= expected {
         Ok(())
     } else {
         Err(WorldError::ChunkPayloadLength {

@@ -40,11 +40,24 @@ pub struct ChestLids {
 }
 
 impl ChestLids {
+    /// Whether a `Block Action` is a viewer count of a chest, the only one
+    /// [`ChestLids::apply_action`] keeps.
+    #[must_use]
+    pub fn concerns(packet: &BlockAction) -> bool {
+        packet.instrument == VIEWERS_EVENT && LID_BLOCKS.contains(&packet.block_id)
+    }
+
+    /// Whether no lid is open or moving.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.lids.is_empty()
+    }
+
     /// Records the viewer count of a chest from a `Block Action` (0x24).
     /// Other blocks and other events are ignored. A count of 0 for an
     /// unknown chest is ignored too, since its lid is already shut.
     pub fn apply_action(&mut self, packet: &BlockAction) {
-        if packet.instrument != VIEWERS_EVENT || !LID_BLOCKS.contains(&packet.block_id) {
+        if !Self::concerns(packet) {
             return;
         }
         let pos = (packet.x, packet.y, packet.z);

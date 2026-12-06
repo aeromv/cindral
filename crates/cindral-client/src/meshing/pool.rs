@@ -235,7 +235,16 @@ fn worker_loop(
         cindral_core::profile_scope!("mesh job");
         counters.active_workers.fetch_add(1, Ordering::Relaxed);
         let start = Instant::now();
-        let mesh = mesher.mesh(job.pos, &job.snapshot);
+        // A panic in one chunk leaves that chunk empty instead of ending the
+        // worker (the panic hook logged it); with every worker gone no chunk
+        // would ever be meshed again.
+        let mesh = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            mesher.mesh(job.pos, &job.snapshot)
+        }))
+        .unwrap_or_else(|_| {
+            tracing::warn!(pos = ?job.pos, "meshing the chunk failed; it stays empty");
+            Mesh::default()
+        });
         let build_micros = start.elapsed().as_micros().min(u128::from(u32::MAX)) as u32;
         counters.active_workers.fetch_sub(1, Ordering::Relaxed);
         counters.completed_jobs.fetch_add(1, Ordering::Relaxed);

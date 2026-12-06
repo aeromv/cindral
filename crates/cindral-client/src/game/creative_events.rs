@@ -48,10 +48,15 @@ pub(super) fn apply_creative_event(
     publish_creative(game, frames);
 }
 
-/// Publishes the creative window snapshot to the render thread.
-fn publish_creative(game: &Game, frames: &SyncSender<RenderEvent>) {
+/// Publishes the creative window snapshot to the render thread; a full
+/// queue leaves it for the next tick.
+pub(super) fn publish_creative(game: &Game, frames: &SyncSender<RenderEvent>) {
     let view = CreativeView::of(&game.creative);
-    let _ = frames.try_send(RenderEvent::Creative(Box::new(view)));
+    let full = matches!(
+        frames.try_send(RenderEvent::Creative(Box::new(view))),
+        Err(std::sync::mpsc::TrySendError::Full(_))
+    );
+    game.unsent.creative.set(full);
 }
 
 /// Runs the event on the screen and returns the actions to send.

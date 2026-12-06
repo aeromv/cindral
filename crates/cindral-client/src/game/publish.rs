@@ -135,6 +135,7 @@ pub(super) fn publish_frame(game: &Game, frames: &SyncSender<RenderEvent>, tick_
         eye_light(world, view.position)
     });
     let _ = frames.try_send(RenderEvent::Frame(Box::new(Frame {
+        world: game.world_id,
         perspective: game.perspective,
         state: view,
         tick_time,
@@ -157,9 +158,9 @@ pub(super) fn publish_frame(game: &Game, frames: &SyncSender<RenderEvent>, tick_
         hand_light,
         selection: game.selection_outline().into(),
         cracks: game.cracks().into(),
-        maps: Arc::new(game.server.maps().clone()),
-        chest_lids: Arc::new(game.server.chest_lids().clone()),
-        moving_blocks: Arc::new(game.server.moving_blocks().clone()),
+        maps: game.server.maps_shared(),
+        chest_lids: game.server.chest_lids_shared(),
+        moving_blocks: game.server.moving_blocks_shared(),
         block_entity_data: game.server.block_entities().entity_table(),
         signs: game.server.block_entities().sign_table(),
         sky_temperature: sky_temperature(game, view.position),
@@ -187,13 +188,45 @@ pub(super) fn publish_frame(game: &Game, frames: &SyncSender<RenderEvent>, tick_
     })));
 }
 
-/// Hands the resource pack offer the server just made to the window, which
-/// asks the player or downloads it (NET-11).
-pub(super) fn publish_server_pack(game: &Game, frames: &SyncSender<RenderEvent>) {
-    if let Some(offer) = game.server.resource_pack_offer() {
-        let request = ServerPackRequest::from(offer);
-        let _ = frames.try_send(RenderEvent::ServerPack(Box::new(request)));
+/// Hands the resource pack offer the server made to the window, which asks
+/// the player or downloads it (NET-11). The server waits for an answer, so
+/// an offer the full queue refused is offered again by the next tick.
+pub(super) fn publish_server_pack(game: &mut Game, frames: &SyncSender<RenderEvent>) {
+    if !game.unsent.pack_offer {
+        return;
     }
+    let Some(offer) = game.server.resource_pack_offer() else {
+        game.unsent.pack_offer = false;
+        return;
+    };
+    let request = ServerPackRequest::from(offer);
+    if !matches!(
+        frames.try_send(RenderEvent::ServerPack(Box::new(request))),
+        Err(mpsc::TrySendError::Full(_))
+    ) {
+        game.unsent.pack_offer = false;
+    }
+}
+
+/// Sends again what the render thread must get and could not take
+/// ([`Unsent`](super::state::Unsent)), oldest kind first.
+pub(super) fn publish_unsent(game: &mut Game, frames: &SyncSender<RenderEvent>) {
+    publish_server_pack(game, frames);
+    if game.unsent.inventory.get() {
+        publish_inventory(game, frames);
+    }
+    if game.unsent.creative.get() {
+        super::creative_events::publish_creative(game, frames);
+    }
+    if game.unsent.stats.get() {
+        publish_stats(game, frames);
+    }
+}
+
+/// Sends `event` and tells whether the render thread's queue was full; a
+/// closed queue counts as delivered (nobody will read it).
+fn queue_was_full(frames: &SyncSender<RenderEvent>, event: RenderEvent) -> bool {
+    matches!(frames.try_send(event), Err(mpsc::TrySendError::Full(_)))
 }
 
 /// Asks the window to open the sign editor the server requested and the book
@@ -229,8 +262,20 @@ pub(super) fn publish_text_screens(game: &mut Game, frames: &SyncSender<RenderEv
             author: game.own_name.clone(),
         });
     }
-    for request in requests {
-        let _ = frames.try_send(RenderEvent::TextScreen(Box::new(request)));
+    // The screens a full queue refused before go first, and wait again
+    // (in order) when it is still full.
+    let mut waiting = std::mem::take(&mut game.unsent.text_screens);
+    waiting.extend(requests);
+    for request in waiting {
+        if !game.unsent.text_screens.is_empty() {
+            game.unsent.text_screens.push(request);
+            continue;
+        }
+        if let Err(mpsc::TrySendError::Full(RenderEvent::TextScreen(request))) =
+            frames.try_send(RenderEvent::TextScreen(Box::new(request)))
+        {
+            game.unsent.text_screens.push(*request);
+        }
     }
 }
 
@@ -261,7 +306,12 @@ pub(super) fn publish_chunks(game: &mut Game, chunks: &SyncSender<ChunkEvent>) {
         let snapshot = world
             .chunk(pos)
             .map(|_| ChunkSnapshot::from_world(world, pos));
-        match chunks.try_send(ChunkEvent { pos, snapshot }) {
+        let world = game.world_id;
+        match chunks.try_send(ChunkEvent {
+            world,
+            pos,
+            snapshot,
+        }) {
             Ok(()) => {
                 game.dirty.remove(&pos);
             }
@@ -281,9 +331,14 @@ fn nearest_first(dirty: &BTreeSet<ChunkPos>, centre: (i32, i32)) -> Vec<ChunkPos
     order
 }
 
-/// Publishes the inventory state to the render thread.
+/// Publishes the inventory state to the render thread; a full queue leaves
+/// it for the next tick ([`publish_unsent`]).
 pub(super) fn publish_inventory(game: &Game, frames: &SyncSender<RenderEvent>) {
-    let _ = frames.try_send(RenderEvent::Inventory(Box::new(game.windows.view())));
+    let full = queue_was_full(
+        frames,
+        RenderEvent::Inventory(Box::new(game.windows.view())),
+    );
+    game.unsent.inventory.set(full);
 }
 
 /// Publishes the statistic counters the server sent, by name.
@@ -294,7 +349,8 @@ pub(super) fn publish_stats(game: &Game, frames: &SyncSender<RenderEvent>) {
         .iter()
         .map(|(name, value)| (name.clone(), *value))
         .collect();
-    let _ = frames.try_send(RenderEvent::Stats(stats));
+    let full = queue_was_full(frames, RenderEvent::Stats(stats));
+    game.unsent.stats.set(full);
 }
 
 /// Publishes the statistics of the session.

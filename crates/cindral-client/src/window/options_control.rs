@@ -16,7 +16,7 @@ use super::startup::{
     load_packs_and_terrain, upload_custom_sky, upload_glint_texture, upload_gui_atlas,
     upload_sky_textures,
 };
-use super::App;
+use super::{App, PackReload};
 use crate::game::GameEvent;
 use crate::hud::dials::DialAnimator;
 use crate::language;
@@ -323,18 +323,84 @@ impl App {
 
     /// Hot-reloads the active resource packs, rebinding the block atlas and
     /// re-meshing all loaded chunk columns.
+    ///
+    /// The packs are read and decoded on a thread of their own, as at start:
+    /// on a two-core CPU that took seconds, during which the game froze (a
+    /// server pack is applied in the middle of play). The game keeps the old
+    /// textures until [`App::poll_pack_reload`] installs the new ones. A
+    /// reload asked for while one runs follows it, so the last choice wins.
     pub(super) fn reload_resources(&mut self) {
+        if let Some(reload) = self.pack_reload.as_mut() {
+            reload.again = true;
+            return;
+        }
         tracing::info!("reloading resource packs...");
-        let (terrain, files, custom_animations) = load_packs_and_terrain(
-            &pack_paths(
-                &self.args.resource_packs,
-                &self.options,
-                packs_folder().as_deref(),
-                self.server_pack.active_path(),
-            ),
-            PackFeatures::from_quality(&self.options.video.quality),
-            &crate::resources::load_progress::LoadProgress::default(),
+        let paths = pack_paths(
+            &self.args.resource_packs,
+            &self.options,
+            packs_folder().as_deref(),
+            self.server_pack.active_path(),
         );
+        let features = PackFeatures::from_quality(&self.options.video.quality);
+        let (sender, loaded) = std::sync::mpsc::channel();
+        let spawned = std::thread::Builder::new()
+            .name("cindral-pack-reload".to_string())
+            .spawn(move || {
+                let progress = crate::resources::load_progress::LoadProgress::default();
+                let _ = sender.send(load_packs_and_terrain(&paths, features, &progress));
+            });
+        match spawned {
+            Ok(_) => {
+                self.pack_reload = Some(PackReload {
+                    loaded,
+                    again: false,
+                });
+            }
+            Err(error) => {
+                tracing::warn!(%error, "could not start the pack reload thread");
+            }
+        }
+    }
+
+    /// Whether a resource reload is still reading the packs.
+    pub(super) fn reloading_packs(&self) -> bool {
+        self.pack_reload.is_some()
+    }
+
+    /// Installs the packs a background reload finished reading; called once
+    /// a frame.
+    pub(super) fn poll_pack_reload(&mut self) {
+        let Some(reload) = self.pack_reload.as_ref() else {
+            return;
+        };
+        let loaded = match reload.loaded.try_recv() {
+            Ok(loaded) => loaded,
+            Err(std::sync::mpsc::TryRecvError::Empty) => return,
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                // The thread died (the panic hook logged why): keep the
+                // current textures.
+                tracing::warn!("the resource pack reload failed");
+                self.pack_reload = None;
+                return;
+            }
+        };
+        let again = reload.again;
+        self.pack_reload = None;
+        self.install_packs(loaded);
+        if again {
+            self.reload_resources();
+        }
+    }
+
+    /// Binds packs that were read and decoded, and re-meshes the world.
+    fn install_packs(
+        &mut self,
+        (terrain, files, custom_animations): (
+            crate::resources::terrain::TerrainTextures,
+            crate::resources::game_files::GameFiles,
+            Vec<crate::resources::custom_animations::CustomAnimation>,
+        ),
+    ) {
         self.assets.files = files;
         let Some(renderer) = self.renderer.as_mut() else {
             return;

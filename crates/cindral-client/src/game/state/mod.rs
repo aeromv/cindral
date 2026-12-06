@@ -53,10 +53,36 @@ pub(super) use vitals::Vitals;
 /// seed only makes a session repeatable.
 const PARTICLE_SEED: u64 = 0x5041_5254;
 
+/// The one-off messages for the render thread that did not fit its queue.
+///
+/// Frames and sounds may be dropped (the next tick replaces them), but these
+/// carry something the window shows until the next change, or never asks
+/// again: they are retried every tick until the queue takes them.
+#[derive(Default)]
+pub(super) struct Unsent {
+    /// The inventory view (`publish_inventory` takes the game by reference).
+    pub(super) inventory: std::cell::Cell<bool>,
+    /// The creative screen view.
+    pub(super) creative: std::cell::Cell<bool>,
+    /// The answer to a statistics request.
+    pub(super) stats: std::cell::Cell<bool>,
+    /// The resource pack the server offered, which the server waits an
+    /// answer for.
+    pub(super) pack_offer: bool,
+    /// The sign editor or book screens to open, oldest first.
+    pub(super) text_screens: Vec<super::messages::TextScreenRequest>,
+}
+
 /// The game state owned by the game thread.
 pub(super) struct Game {
     /// The loaded world; `None` before `Join Game`.
     pub(super) world: Option<World>,
+    /// The id of `world` ([`next_world_id`](super::messages::next_world_id)),
+    /// which every frame and chunk sent to the render thread carries.
+    pub(super) world_id: u64,
+    /// What the render thread has to get and did not, because its queue was
+    /// full: sent again by the next tick.
+    pub(super) unsent: Unsent,
     /// The client-side particles (P8).
     pub(super) particles: cindral_game::particles::ParticleEngine,
     /// The ambient sources of the particles (blocks, rain, sprint dust).
@@ -185,6 +211,8 @@ impl Game {
     pub(super) fn new() -> Self {
         Self {
             world: None,
+            world_id: 0,
+            unsent: Unsent::default(),
             particles: cindral_game::particles::ParticleEngine::new(PARTICLE_SEED),
             ambient: crate::scene::particle_ambient::AmbientSpawner::default(),
             impact_extra: None,

@@ -274,3 +274,35 @@ fn after_a_stall_up_to_ten_ticks_run_at_once() {
     assert_eq!(ticks_due(at(10.0), at(1.0)), MAX_CATCH_UP_TICKS);
     assert_eq!(ticks_due(at(10_000.0), at(1.0)), 10);
 }
+
+/// Regression: the end of a session was sent with a blocking `send`. With a
+/// full frame queue, dropping the session (which joins this thread and owns
+/// the receiver) hung the process on exit.
+#[test]
+fn the_end_waits_for_room_in_the_queue_but_not_past_a_stop() {
+    use crate::screens::connection_end::{ConnectionEnd, EndPhase};
+    use std::sync::atomic::AtomicBool;
+
+    let end = || ConnectionEnd::other(EndPhase::Playing, "closed");
+    let (frames, received) = mpsc::sync_channel(1);
+    frames
+        .try_send(RenderEvent::Reset(0))
+        .expect("fills the queue");
+    send_end(&frames, &AtomicBool::new(true), end());
+    assert!(matches!(received.try_recv(), Ok(RenderEvent::Reset(0))));
+    assert!(received.try_recv().is_err(), "a stopped session gives up");
+
+    frames
+        .try_send(RenderEvent::Reset(0))
+        .expect("fills the queue");
+    let reader = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(30));
+        let first = received.recv().expect("the reset");
+        let second = received.recv().expect("the end");
+        (first, second)
+    });
+    send_end(&frames, &AtomicBool::new(false), end());
+    let (first, second) = reader.join().expect("reader");
+    assert!(matches!(first, RenderEvent::Reset(0)));
+    assert!(matches!(second, RenderEvent::Ended(_)));
+}

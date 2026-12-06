@@ -257,7 +257,28 @@ pub(super) fn run(
     }
 
     if let Some(reason) = ended {
-        let _ = frames.send(RenderEvent::Ended(reason));
+        send_end(&frames, &stop, reason);
+    }
+}
+
+/// Hands the end of the session to the render thread.
+///
+/// The window must learn it, so a full queue is waited for; but a stop (the
+/// window dropping the session, which joins this thread while it owns the
+/// receiver) ends the wait, so that drop never waits for itself.
+pub(super) fn send_end(frames: &SyncSender<RenderEvent>, stop: &AtomicBool, end: ConnectionEnd) {
+    let mut event = RenderEvent::Ended(end);
+    loop {
+        match frames.try_send(event) {
+            Ok(()) | Err(std::sync::mpsc::TrySendError::Disconnected(_)) => return,
+            Err(std::sync::mpsc::TrySendError::Full(back)) => {
+                if stop.load(Ordering::Relaxed) {
+                    return;
+                }
+                event = back;
+                std::thread::sleep(Duration::from_millis(5));
+            }
+        }
     }
 }
 

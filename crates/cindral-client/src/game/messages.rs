@@ -153,6 +153,8 @@ impl ViewAngle {
 /// One simulation frame published to the render thread.
 #[derive(Debug, Clone)]
 pub struct Frame {
+    /// The world the frame shows (see [`ChunkEvent::world`]).
+    pub world: u64,
     /// Active camera perspective for this frame.
     pub perspective: Perspective,
     /// The player state after the tick.
@@ -301,8 +303,10 @@ pub enum RenderEvent {
         /// The placement count after this teleport (see [`Frame::placement`]).
         placement: u32,
     },
-    /// The world was replaced; the render thread drops its meshes.
-    Reset,
+    /// The world was replaced by the world with this id; the render thread
+    /// drops its meshes. Frames and chunks carry the id too, so a reset that
+    /// did not fit the queue still happens (see [`ChunkEvent::world`]).
+    Reset(u64),
     /// The session ended.
     Ended(ConnectionEnd),
 }
@@ -331,8 +335,21 @@ pub enum TextScreenRequest {
 /// A chunk whose geometry changed or that was unloaded.
 #[derive(Debug)]
 pub struct ChunkEvent {
+    /// The world the chunk belongs to: ids only grow
+    /// ([`next_world_id`]), so the render thread replaces its world when a
+    /// newer id arrives and drops what belongs to an older one, even when
+    /// the [`RenderEvent::Reset`] was lost in a full queue or arrives after
+    /// the first chunks of the new world.
+    pub world: u64,
     /// The chunk column.
     pub pos: ChunkPos,
     /// The immutable snapshot the mesher needs, or `None` if the column was unloaded.
     pub snapshot: Option<ChunkSnapshot>,
+}
+
+/// A world id no earlier world had: every `Join Game` and every change of
+/// dimension takes one. Zero is the id of "no world yet".
+pub(crate) fn next_world_id() -> u64 {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
 }

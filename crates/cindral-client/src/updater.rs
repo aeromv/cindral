@@ -12,7 +12,11 @@
 //!   starts the game again;
 //! - a portable `cindral.exe` renames itself to `cindral.exe.old` (Windows
 //!   allows that while it runs), puts the new file in its place and starts
-//!   it. The next start deletes the old file.
+//!   it. The next start deletes the old file. The shader compiler
+//!   `dxcompiler.dll` next to it is replaced the same way when the release
+//!   ships a different one.
+//!
+//! A file GitHub lists no checksum for is refused.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -27,6 +31,10 @@ const LATEST_RELEASE: &str = "https://api.github.com/repos/aeromv/cindral/releas
 const USER_AGENT: &str = concat!("cindral-updater/", env!("CARGO_PKG_VERSION"));
 /// The version of this build.
 const CURRENT: &str = env!("CARGO_PKG_VERSION");
+/// The files a portable copy keeps next to `cindral.exe` and updates with it.
+const PORTABLE_COMPANIONS: &[&str] = &["dxcompiler.dll"];
+/// How long a download may stall before it fails.
+const READ_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
 
 /// Where the update stands, for the title screen.
 #[derive(Debug, Clone, PartialEq)]
@@ -79,6 +87,8 @@ enum Kind {
 struct Shared {
     state: UpdateState,
     file: Option<Asset>,
+    /// The files that go next to a portable `cindral.exe`.
+    companions: Vec<Asset>,
 }
 
 /// The update check and the update itself, both in the background.
@@ -96,6 +106,7 @@ impl Updater {
             shared: Arc::new(Mutex::new(Shared {
                 state: UpdateState::Idle,
                 file: None,
+                companions: Vec::new(),
             })),
         };
         let shared = Arc::clone(&updater.shared);
@@ -106,11 +117,12 @@ impl Updater {
                     return;
                 };
                 match check(kind) {
-                    Ok(Some((version, file))) => {
+                    Ok(Some((version, file, companions))) => {
                         tracing::info!(%version, file = %file.name, "an update is available");
                         if let Ok(mut shared) = shared.lock() {
                             shared.state = UpdateState::Available { version };
                             shared.file = Some(file);
+                            shared.companions = companions;
                         }
                     }
                     Ok(None) => tracing::debug!("Cindral is up to date"),
@@ -135,7 +147,7 @@ impl Updater {
     /// Downloads and installs the offered release, in the background. Does
     /// nothing unless one is offered (or the last try failed).
     pub fn begin(&self) {
-        let file = {
+        let (file, companions) = {
             let Ok(mut shared) = self.shared.lock() else {
                 return;
             };
@@ -149,7 +161,7 @@ impl Updater {
                 return;
             };
             shared.state = UpdateState::Downloading(0.0);
-            file
+            (file, shared.companions.clone())
         };
         let shared = Arc::clone(&self.shared);
         let spawned = std::thread::Builder::new()
@@ -164,7 +176,15 @@ impl Updater {
                     .ok_or_else(|| "this copy of Cindral cannot update itself".to_string())
                     .and_then(|kind| {
                         let path = download(&file, |done| set(UpdateState::Downloading(done)))?;
-                        apply(kind, &path)
+                        let mut extra = Vec::new();
+                        if kind == Kind::Portable {
+                            for companion in &companions {
+                                if let Some(path) = download_companion(companion)? {
+                                    extra.push((companion.name.clone(), path));
+                                }
+                            }
+                        }
+                        apply(kind, &path, &extra)
                     });
                 match result {
                     Ok(()) => {
@@ -215,6 +235,19 @@ fn parse_version(text: &str) -> Option<(u32, u32, u32)> {
     Some((major, minor, patch))
 }
 
+/// The files a portable copy of `release` updates next to the game.
+fn companions(release: &Release, kind: Kind) -> Vec<Asset> {
+    if kind != Kind::Portable {
+        return Vec::new();
+    }
+    release
+        .assets
+        .iter()
+        .filter(|asset| PORTABLE_COMPANIONS.contains(&asset.name.as_str()))
+        .cloned()
+        .collect()
+}
+
 /// The file of `release` this copy needs, when the release is newer.
 fn pick(release: &Release, kind: Kind) -> Option<(String, Asset)> {
     let latest = parse_version(&release.tag_name)?;
@@ -241,13 +274,15 @@ fn client() -> Result<reqwest::Client, String> {
     reqwest::Client::builder()
         .user_agent(USER_AGENT)
         .connect_timeout(std::time::Duration::from_secs(10))
+        .read_timeout(READ_TIMEOUT)
         .build()
         .map_err(|error| error.to_string())
 }
 
 /// Asks GitHub for the latest release; the version and file to download
-/// when it is newer than this build.
-fn check(kind: Kind) -> Result<Option<(String, Asset)>, String> {
+/// (with the files a portable copy keeps next to it) when it is newer than
+/// this build.
+fn check(kind: Kind) -> Result<Option<(String, Asset, Vec<Asset>)>, String> {
     runtime()?.block_on(async {
         let response = client()?
             .get(LATEST_RELEASE)
@@ -259,13 +294,17 @@ fn check(kind: Kind) -> Result<Option<(String, Asset)>, String> {
             .error_for_status()
             .map_err(|error| error.to_string())?;
         let release: Release = response.json().await.map_err(|error| error.to_string())?;
-        Ok(pick(&release, kind))
+        Ok(pick(&release, kind).map(|(version, file)| {
+            let extra = companions(&release, kind);
+            (version, file, extra)
+        }))
     })
 }
 
 /// Downloads `file` into the temporary folder, reporting the share done,
 /// and checks its SHA-256. Returns the path of the verified file.
 fn download(file: &Asset, mut progress: impl FnMut(f32)) -> Result<PathBuf, String> {
+    let expected = expected_sha256(file)?;
     let folder = std::env::temp_dir().join("cindral-update");
     std::fs::create_dir_all(&folder).map_err(|error| error.to_string())?;
     let path = folder.join(&file.name);
@@ -290,17 +329,37 @@ fn download(file: &Asset, mut progress: impl FnMut(f32)) -> Result<PathBuf, Stri
         out.flush().map_err(|error| error.to_string())?;
         Ok::<_, String>(hex(&hasher.finalize()))
     })?;
-    match file
-        .digest
+    if expected.eq_ignore_ascii_case(&hash) {
+        Ok(path)
+    } else {
+        let _ = std::fs::remove_file(&path);
+        Err("the downloaded file does not match its checksum".to_string())
+    }
+}
+
+/// The SHA-256 GitHub lists for `file`; a file without one is refused, so
+/// nothing unchecked is ever installed.
+fn expected_sha256(file: &Asset) -> Result<&str, String> {
+    file.digest
         .as_deref()
         .and_then(|digest| digest.strip_prefix("sha256:"))
-    {
-        Some(expected) if !expected.eq_ignore_ascii_case(&hash) => {
-            let _ = std::fs::remove_file(&path);
-            Err("the downloaded file does not match its checksum".to_string())
+        .filter(|digest| !digest.is_empty())
+        .ok_or_else(|| format!("GitHub lists no checksum for {}", file.name))
+}
+
+/// Downloads a file that goes next to a portable `cindral.exe`, unless the
+/// one there already has the listed checksum (`None` then).
+fn download_companion(file: &Asset) -> Result<Option<PathBuf>, String> {
+    let expected = expected_sha256(file)?;
+    let local = std::env::current_exe()
+        .ok()
+        .and_then(|exe| Some(exe.parent()?.join(&file.name)));
+    if let Some(bytes) = local.and_then(|path| std::fs::read(path).ok()) {
+        if expected.eq_ignore_ascii_case(&hex(&Sha256::digest(&bytes))) {
+            return Ok(None);
         }
-        _ => Ok(path),
     }
+    download(file, |_| {}).map(Some)
 }
 
 fn hex(bytes: &[u8]) -> String {
@@ -308,9 +367,10 @@ fn hex(bytes: &[u8]) -> String {
 }
 
 /// Installs the downloaded file and starts the new game; the caller then
-/// closes this one.
+/// closes this one. `extra` names the verified files a portable copy puts
+/// next to the game.
 #[cfg(windows)]
-fn apply(kind: Kind, downloaded: &Path) -> Result<(), String> {
+fn apply(kind: Kind, downloaded: &Path, extra: &[(String, PathBuf)]) -> Result<(), String> {
     use std::os::windows::process::CommandExt;
     /// `CREATE_NO_WINDOW`: no console flashes up.
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
@@ -331,7 +391,22 @@ fn apply(kind: Kind, downloaded: &Path) -> Result<(), String> {
                 .map_err(|error| error.to_string())?;
         }
         Kind::Portable => {
-            replace_portable(&exe, downloaded).map_err(|error| error.to_string())?;
+            let folder = exe
+                .parent()
+                .ok_or_else(|| "the game folder is unknown".to_string())?;
+            let mut replaced = Vec::new();
+            for (name, path) in extra {
+                let target = folder.join(name);
+                if let Err(error) = replace_portable(&target, path) {
+                    restore(&replaced);
+                    return Err(error.to_string());
+                }
+                replaced.push(target);
+            }
+            if let Err(error) = replace_portable(&exe, downloaded) {
+                restore(&replaced);
+                return Err(error.to_string());
+            }
             std::process::Command::new(&exe)
                 .spawn()
                 .map_err(|error| error.to_string())?;
@@ -340,21 +415,41 @@ fn apply(kind: Kind, downloaded: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// Puts `downloaded` in the place of `exe`, keeping the old file as
+/// `<name>.old` (a running program or a loaded library may be renamed on
+/// Windows). A file that was not there is simply added.
 #[cfg(windows)]
 fn replace_portable(exe: &Path, downloaded: &Path) -> std::io::Result<()> {
     let old = old_binary(exe);
     let _ = std::fs::remove_file(&old);
-    std::fs::rename(exe, &old)?;
+    let existed = exe.exists();
+    if existed {
+        std::fs::rename(exe, &old)?;
+    }
     if let Err(error) = std::fs::copy(downloaded, exe) {
         // Put the running one back so the game still starts.
-        let _ = std::fs::rename(&old, exe);
+        if existed {
+            let _ = std::fs::rename(&old, exe);
+        }
         return Err(error);
     }
     Ok(())
 }
 
+/// Puts back the files [`replace_portable`] replaced, after a later step failed.
+#[cfg(windows)]
+fn restore(replaced: &[PathBuf]) {
+    for target in replaced {
+        let old = old_binary(target);
+        if old.is_file() {
+            let _ = std::fs::remove_file(target);
+            let _ = std::fs::rename(&old, target);
+        }
+    }
+}
+
 #[cfg(not(windows))]
-fn apply(_kind: Kind, _downloaded: &Path) -> Result<(), String> {
+fn apply(_kind: Kind, _downloaded: &Path, _extra: &[(String, PathBuf)]) -> Result<(), String> {
     Err("updates install on Windows only".to_string())
 }
 
@@ -365,12 +460,18 @@ fn old_binary(exe: &Path) -> PathBuf {
     PathBuf::from(name)
 }
 
-/// Deletes the binary a portable update left behind.
+/// Deletes the files a portable update left behind.
 fn remove_old_binary() {
     if let Ok(exe) = std::env::current_exe() {
-        let old = old_binary(&exe);
-        if old.is_file() {
-            let _ = std::fs::remove_file(old);
+        let folder = exe.parent().map(Path::to_path_buf);
+        let companions = PORTABLE_COMPANIONS
+            .iter()
+            .filter_map(|name| Some(folder.as_ref()?.join(name)));
+        for file in std::iter::once(exe.clone()).chain(companions) {
+            let old = old_binary(&file);
+            if old.is_file() {
+                let _ = std::fs::remove_file(old);
+            }
         }
     }
 }
@@ -435,6 +536,34 @@ mod tests {
         assert_eq!(pick(&newer, Kind::Portable).unwrap().1.name, "cindral.exe");
         assert!(pick(&release(&format!("v{CURRENT}")), Kind::Installer).is_none());
         assert!(pick(&release("v0.0.1"), Kind::Portable).is_none());
+    }
+
+    #[test]
+    fn a_portable_copy_also_updates_the_shader_compiler() {
+        let newer = release("v99.0.0");
+        let names = |kind| {
+            companions(&newer, kind)
+                .into_iter()
+                .map(|asset| asset.name)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(names(Kind::Portable), ["dxcompiler.dll"]);
+        assert!(names(Kind::Installer).is_empty());
+    }
+
+    #[test]
+    fn a_file_without_a_listed_checksum_is_refused() {
+        let mut file = release("v99.0.0").assets.remove(1);
+        assert!(expected_sha256(&file).is_err());
+        file.digest = Some("sha256:".to_string());
+        assert!(expected_sha256(&file).is_err());
+        file.digest = Some("md5:ab".to_string());
+        assert!(expected_sha256(&file).is_err());
+        file.digest = Some("sha256:AB".to_string());
+        assert_eq!(expected_sha256(&file), Ok("AB"));
+        // Refused before anything is downloaded.
+        file.digest = None;
+        assert!(download(&file, |_| {}).is_err());
     }
 
     #[test]

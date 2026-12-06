@@ -296,3 +296,84 @@ fn the_first_placement_publishes_the_placed_flag_at_once() {
         .try_iter()
         .all(|event| !matches!(event, RenderEvent::Status(_))));
 }
+
+/// Regression: an offer that met a full frame queue was never shown, so the
+/// server never got an answer (and servers that need their pack kick for it).
+#[test]
+fn a_pack_offer_the_full_queue_refused_is_offered_again() {
+    use cindral_protocol::packets::play::clientbound::ResourcePackSend;
+
+    let mut game = Game::new();
+    let mut queue = CommandQueue::default();
+    let (frames, received) = mpsc::sync_channel(1);
+    frames
+        .try_send(RenderEvent::Reset(0))
+        .expect("fills the queue");
+    handle_net(
+        &mut game,
+        PlayEvent::ResourcePackSend(ResourcePackSend {
+            url: "https://example.com/pack.zip".to_string(),
+            hash: "0123456789abcdef0123456789abcdef01234567".to_string(),
+        }),
+        &mut queue,
+        &frames,
+    );
+    assert!(matches!(received.try_recv(), Ok(RenderEvent::Reset(0))));
+    assert!(received.try_recv().is_err(), "the offer did not fit");
+
+    publish_unsent(&mut game, &frames);
+    assert!(matches!(
+        received.try_recv(),
+        Ok(RenderEvent::ServerPack(_))
+    ));
+    publish_unsent(&mut game, &frames);
+    assert!(received.try_recv().is_err(), "offered once only");
+}
+
+/// A dimension change gives the world a new id, which every frame and chunk
+/// carries, so the render thread replaces its world even without the reset.
+#[test]
+fn a_dimension_change_takes_a_new_world_id() {
+    use cindral_net::play::JoinGameInfo;
+    use cindral_protocol::packets::play::clientbound::Respawn;
+
+    let mut game = Game::new();
+    let mut queue = CommandQueue::default();
+    let (frames, _received) = mpsc::sync_channel(64);
+    handle_net(
+        &mut game,
+        PlayEvent::JoinGame(JoinGameInfo {
+            entity_id: 7,
+            gamemode: 0,
+            dimension: 0,
+            difficulty: 0,
+            max_players: 20,
+            level_type: "default".to_string(),
+            reduced_debug_info: false,
+        }),
+        &mut queue,
+        &frames,
+    );
+    let joined = game.world_id;
+    assert_ne!(joined, 0);
+    let respawn = |dimension| Respawn {
+        dimension,
+        difficulty: 0,
+        game_mode: 0,
+        world_type: "default".to_string(),
+    };
+    handle_net(
+        &mut game,
+        PlayEvent::Respawn(respawn(0)),
+        &mut queue,
+        &frames,
+    );
+    assert_eq!(game.world_id, joined, "the same dimension keeps the world");
+    handle_net(
+        &mut game,
+        PlayEvent::Respawn(respawn(-1)),
+        &mut queue,
+        &frames,
+    );
+    assert!(game.world_id > joined);
+}

@@ -41,6 +41,10 @@ const METHOD_DEFLATE: u16 = 8;
 const ZIP64_SENTINEL: u32 = u32::MAX;
 /// The most a deflate stream can expand (about 1032 to 1).
 const MAX_DEFLATE_RATIO: u64 = 1032;
+/// The largest file a pack may hold once inflated. Server packs come from
+/// any server: without a cap, one 4 MiB entry could claim (and fill) 4 GiB.
+/// Real pack files (sounds, HD textures as PNG) stay far below it.
+pub(crate) const MAX_ENTRY_BYTES: u64 = 128 * 1024 * 1024;
 
 /// One entry of a zip archive.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -151,6 +155,14 @@ impl ZipArchive {
                 // output (a stream that inflates past it is a bomb or a
                 // corrupt entry) but never sizes the allocation by itself.
                 let declared = entry.uncompressed_size;
+                if declared > MAX_ENTRY_BYTES {
+                    return Err(AssetsError::Zip {
+                        what: entry.name.clone(),
+                        reason: format!(
+                            "the entry declares {declared} bytes, more than a pack file may have ({MAX_ENTRY_BYTES})"
+                        ),
+                    });
+                }
                 let reachable = (compressed.len() as u64).saturating_mul(MAX_DEFLATE_RATIO) + 64;
                 let mut out = Vec::with_capacity(declared.min(reachable) as usize);
                 flate2::read::DeflateDecoder::new(compressed)
@@ -344,6 +356,26 @@ mod tests {
         out.extend_from_slice(&central_offset.to_le_bytes());
         out.extend_from_slice(&0_u16.to_le_bytes()); // comment
         out
+    }
+
+    #[test]
+    fn an_entry_that_claims_more_than_the_cap_is_refused_before_inflating() {
+        let mut data = stored_zip("assets/minecraft/x.png", b"tiny");
+        let central = data
+            .windows(4)
+            .position(|bytes| bytes == CENTRAL_SIGNATURE.to_le_bytes())
+            .expect("central header");
+        data[central + 10..central + 12].copy_from_slice(&METHOD_DEFLATE.to_le_bytes());
+        let huge = u32::try_from(MAX_ENTRY_BYTES + 1).expect("fits");
+        data[central + 24..central + 28].copy_from_slice(&huge.to_le_bytes());
+        data[8..10].copy_from_slice(&METHOD_DEFLATE.to_le_bytes());
+        let archive = ZipArchive::open(data).expect("parses");
+        let entry = archive
+            .entry("assets/minecraft/x.png")
+            .expect("listed")
+            .clone();
+        let error = archive.read(&entry).expect_err("refused");
+        assert!(error.to_string().contains("more than"), "{error}");
     }
 
     #[test]

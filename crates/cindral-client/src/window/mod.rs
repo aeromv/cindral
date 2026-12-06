@@ -259,6 +259,12 @@ struct App {
     dials: DialAnimator,
     /// The dropped-item geometry of the frame, kept for its buffers.
     world_items: WorldItems,
+    /// The held item of the inventory portrait, kept for its buffers.
+    portrait_items: WorldItems,
+    /// The sign boards and text laid out in earlier frames.
+    sign_cache: crate::scene::block_entity::SignCache,
+    /// The resource packs a background reload is reading.
+    pack_reload: Option<PackReload>,
     /// The skull and banner icons drawn into the icon atlas.
     entity_icons: EntityIcons,
     /// Where the inventory screen put the player model in the last frame.
@@ -280,4 +286,15 @@ struct App {
     recovery_marker: Option<std::path::PathBuf>,
     recovery_active: bool,
     pending_account_join: Option<crate::servers::ServerAddress>,
+}
+
+/// A resource reload reading the packs on its own thread.
+struct PackReload {
+    loaded: std::sync::mpsc::Receiver<(
+        crate::resources::terrain::TerrainTextures,
+        crate::resources::game_files::GameFiles,
+        Vec<crate::resources::custom_animations::CustomAnimation>,
+    )>,
+    /// Another reload was asked for meanwhile; it starts once this one lands.
+    again: bool,
 }

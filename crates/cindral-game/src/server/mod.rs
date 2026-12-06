@@ -38,6 +38,7 @@ pub mod weather;
 pub mod world_border;
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use cindral_protocol::packets::play::clientbound::block_action::BlockAction;
 use cindral_protocol::packets::play::clientbound::block_break_anim::BlockBreakAnim;
@@ -108,10 +109,12 @@ pub struct ServerState {
     player_list: PlayerList,
     scoreboard: Scoreboard,
     title: TitleState,
-    maps: MapStore,
+    // Shared with the render thread: every tick's frame takes a handle, and
+    // a change copies them only while the render thread still holds one.
+    maps: Arc<MapStore>,
     blocks: BlockEntities,
-    chest_lids: ChestLids,
-    moving_blocks: MovingBlocks,
+    chest_lids: Arc<ChestLids>,
+    moving_blocks: Arc<MovingBlocks>,
     statistics: BTreeMap<String, i32>,
     camera: Option<i32>,
     brand: Option<String>,
@@ -149,9 +152,9 @@ impl ServerState {
         self.sign_editor = None;
         if dimension_changed {
             self.blocks.clear();
-            self.chest_lids.forget_all();
-            self.moving_blocks.clear();
-            self.maps.clear();
+            self.chest_lids = Arc::default();
+            self.moving_blocks = Arc::default();
+            self.maps = Arc::default();
             self.border = Border::default();
             self.weather.reset_world();
         }
@@ -163,7 +166,9 @@ impl ServerState {
         self.effects.tick();
         self.title.tick();
         self.border.tick();
-        self.chest_lids.tick();
+        if !self.chest_lids.is_empty() {
+            Arc::make_mut(&mut self.chest_lids).tick();
+        }
     }
 
     /// Advances the lightning flash of the sky; `bolt_flashing` is true while
@@ -275,12 +280,14 @@ impl ServerState {
 
     /// Applies a block action (0x24); only chest viewer counts are kept.
     pub fn apply_block_action(&mut self, packet: &BlockAction) {
-        self.chest_lids.apply_action(packet);
+        if ChestLids::concerns(packet) {
+            Arc::make_mut(&mut self.chest_lids).apply_action(packet);
+        }
     }
 
     /// Applies a map packet (0x34).
     pub fn apply_map(&mut self, packet: &Maps) {
-        self.maps.apply(packet);
+        Arc::make_mut(&mut self.maps).apply(packet);
     }
 
     /// Merges statistics (0x37); a known name takes the new value.
@@ -391,6 +398,24 @@ impl ServerState {
         &self.maps
     }
 
+    /// A shared handle to the maps, for the render thread.
+    #[must_use]
+    pub fn maps_shared(&self) -> Arc<MapStore> {
+        Arc::clone(&self.maps)
+    }
+
+    /// A shared handle to the chest lids, for the render thread.
+    #[must_use]
+    pub fn chest_lids_shared(&self) -> Arc<ChestLids> {
+        Arc::clone(&self.chest_lids)
+    }
+
+    /// A shared handle to the blocks pistons move, for the render thread.
+    #[must_use]
+    pub fn moving_blocks_shared(&self) -> Arc<MovingBlocks> {
+        Arc::clone(&self.moving_blocks)
+    }
+
     /// Signs, block entities and break animations.
     pub fn block_entities(&self) -> &BlockEntities {
         &self.blocks
@@ -409,7 +434,7 @@ impl ServerState {
 
     /// The blocks pistons are moving, to start or advance them.
     pub fn moving_blocks_mut(&mut self) -> &mut MovingBlocks {
-        &mut self.moving_blocks
+        Arc::make_mut(&mut self.moving_blocks)
     }
 
     /// Mutable access, so the world code can drop the data of a block that

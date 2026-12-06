@@ -102,6 +102,8 @@ mod tests {
             partial_tick: 0.0,
             camera: Vec3::ZERO,
             origin: [0; 3],
+            cull: None,
+            sign_cache: None,
         };
         let (mut batches, mut designs) = (HashMap::new(), HashMap::new());
         add_banner(&mut batches, &mut designs, entry, &scene);

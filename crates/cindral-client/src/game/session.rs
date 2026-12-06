@@ -20,6 +20,7 @@ use super::messages::{ChunkEvent, GameEvent, RenderEvent};
 use crate::error::ClientError;
 use crate::input::InputUpdate;
 use crate::network::{self, NetworkConfig};
+use crate::screens::connection_end::{ConnectionEnd, EndPhase};
 
 /// Bounded queue for dedicated client input updates.
 const INPUT_CAPACITY: usize = 512;
@@ -212,7 +213,21 @@ fn spawn_game_thread(
         .spawn(move || {
             // The ticks must start on time (`thread_priority`).
             crate::thread_priority::set_current(crate::thread_priority::Priority::AboveNormal);
-            run(channels, stop, own_name, account_skin);
+            let frames = channels.frames.clone();
+            let stopped = Arc::clone(&stop);
+            let ran = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                run(channels, stop, own_name, account_skin);
+            }));
+            if ran.is_err() {
+                // The panic hook logged it. The window shows the end
+                // instead of a frozen world; dropping the command sender
+                // has closed the connection.
+                let end = ConnectionEnd::other(
+                    EndPhase::Playing,
+                    "Cindral hit an internal error; logs/latest.log has the details.".to_owned(),
+                );
+                super::game_loop::send_end(&frames, &stopped, end);
+            }
         })
         .map_err(|error| ClientError::Worker(format!("spawn game thread: {error}")))
 }

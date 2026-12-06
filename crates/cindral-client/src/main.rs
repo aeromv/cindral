@@ -25,8 +25,6 @@ static ALLOCATOR: cindral_core::profiling::CountingAllocator =
 fn main() -> ExitCode {
     attach_parent_console();
 
-    // Kept alive for the whole run: dropping it stops the puffin stream.
-    let _profiler = cindral_core::profiling::serve();
     // A 1 ms timer for the whole run, so the game thread's 50 ms ticks start
     // on time on Windows (timer_resolution.rs).
     let _timer = cindral_client::timer_resolution::TimerResolution::raise();
@@ -49,6 +47,7 @@ fn main() -> ExitCode {
     // installer's asset check would replace the session a player wants to
     // send.
     init_logging(matches!(args.mode(), Mode::Windowed));
+    log_panics();
 
     if args.profile {
         cindral_core::profiling::set_enabled(true);
@@ -130,6 +129,20 @@ fn init_logging(to_file: bool) {
         .with(terminal)
         .with(file)
         .init();
+}
+
+/// Writes every panic, of any thread, into the log before the default
+/// report: a release build has no console, so a crash used to leave nothing
+/// a player could send.
+fn log_panics() {
+    let default = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        let thread = std::thread::current();
+        let name = thread.name().unwrap_or("unnamed");
+        let backtrace = std::backtrace::Backtrace::force_capture();
+        tracing::error!(target: "cindral::panic", "thread '{name}' {info}\n{backtrace}");
+        default(info);
+    }));
 }
 
 /// A log file of its own for this session, `session-<seconds>.log`, when

@@ -35,6 +35,11 @@ pub(super) struct ServerPackRuntime {
     finished: Receiver<Downloaded>,
     /// Statuses the game thread has not accepted yet, oldest first.
     outbox: VecDeque<(String, ResourcePackResult)>,
+    /// How many statuses of the outbox may leave while a resource reload
+    /// runs: the ones queued after it (`SUCCESSFULLY_LOADED`) wait until the
+    /// pack is really in use, as the reference sends it once its refresh is
+    /// done.
+    before_reload: Option<usize>,
     /// The answer to the question, until the next frame handles it.
     answer: Option<ConfirmOutcome>,
 }
@@ -47,6 +52,7 @@ impl Default for ServerPackRuntime {
             downloads,
             finished,
             outbox: VecDeque::new(),
+            before_reload: None,
             answer: None,
         }
     }
@@ -142,6 +148,7 @@ impl App {
     /// on disconnect, and forgets statuses nobody can receive any more.
     pub(super) fn drop_server_pack(&mut self) {
         self.server_pack.outbox.clear();
+        self.server_pack.before_reload = None;
         self.server_pack.answer = None;
         for effect in self.server_pack.flow.end_session() {
             self.apply_pack_effect(effect);
@@ -154,18 +161,31 @@ impl App {
             Effect::Download { generation, offer } => {
                 self.server_pack.spawn_download(generation, offer);
             }
-            Effect::Reload => self.reload_resources(),
+            Effect::Reload => {
+                self.server_pack.before_reload = Some(self.server_pack.outbox.len());
+                self.reload_resources();
+            }
         }
     }
 
     /// Hands the queued statuses to the game thread; a full inbox keeps the
-    /// rest for the next frame.
+    /// rest for the next frame, and so does a resource reload still running
+    /// for the statuses queued after it.
     fn send_pack_statuses(&mut self) {
+        if !self.reloading_packs() {
+            self.server_pack.before_reload = None;
+        }
         while let Some((hash, result)) = self.server_pack.outbox.front().cloned() {
+            if self.server_pack.before_reload == Some(0) {
+                break;
+            }
             if !self.send_event(GameEvent::ServerPackStatus { hash, result }) {
                 break;
             }
             self.server_pack.outbox.pop_front();
+            if let Some(left) = self.server_pack.before_reload.as_mut() {
+                *left -= 1;
+            }
         }
     }
 

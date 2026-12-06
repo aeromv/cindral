@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.9.15 — 6 December 2026
+
+- Servers and proxies that compress every packet (`network-compression-threshold=0`) no longer disconnect you while joining.
+- A server that stops answering now ends with "Timed out" after 30 seconds, instead of staying on Connecting or a frozen world.
+- After a server switch or a change of dimension, terrain from the previous world no longer stays on screen when the game was minimized or busy. Resource pack prompts, sign editors, inventory updates and statistics are no longer lost in that case either.
+- Resource packs load in the background, so accepting a server pack or changing packs no longer freezes the game.
+- Chunks build faster where grass, dirt, fences, panes, walls and stairs are common: up to 4 times faster in the chunk meshing benchmark on a Pentium G5400.
+- Signs, chests, skulls and banners outside the view are no longer built every frame, and sign text is laid out once instead of every frame.
+- Crashes are written to `logs/latest.log`. An internal error now shows the disconnect screen instead of a frozen game, and closing the game right after a disconnect no longer leaves it running in the background.
+- The updater refuses files GitHub lists no checksum for, stops a stalled download, and also updates `dxcompiler.dll` next to a portable `cindral.exe`.
+- Discord shows your status again after Discord restarts.
+- Server resource packs with oversized files are refused, and chunk data with trailing bytes loads as in 1.8.9.
+
 ## 0.9.14 — 6 December 2026
 
 - The Mods menu starts in List view. Switch to Cards from the search row at any time.

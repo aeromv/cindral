@@ -29,7 +29,7 @@ use crate::options::{self};
 use crate::resources::item_icons::IconSource;
 use crate::resources::sky::CustomSkyFrame;
 use crate::scene::block_entity::{mesh_block_entities, BlockEntityScene};
-use crate::scene::item_world::{entity_items, push_held_item, WorldItems};
+use crate::scene::item_world::{entity_items, push_held_item};
 use crate::scene::map::map_id_of;
 use crate::screens::enchant_book::{book_vertices, BookClock};
 use crate::screens::portrait::{carry, turned_towards, Subject};
@@ -232,6 +232,7 @@ impl App {
 
     pub(super) fn redraw(&mut self, event_loop: &ActiveEventLoop) {
         self.poll_asset_loading();
+        self.poll_pack_reload();
         cindral_core::profiling::new_frame();
         cindral_core::profile_scope!("redraw");
         let now = Instant::now();
@@ -635,6 +636,7 @@ impl App {
                 entity_textures.sync_sign_font(renderer, font);
             }
             let mut block_entities = if world.has_block_entities() {
+                self.sign_cache.begin_frame(self.assets.ui_atlas.as_ref());
                 mesh_block_entities(
                     world.block_entities(),
                     &BlockEntityScene {
@@ -647,6 +649,12 @@ impl App {
                         partial_tick,
                         camera: self.camera.relative_eye(),
                         origin: render_origin_blocks,
+                        cull: Some(crate::scene::entity::CullView {
+                            eye: self.camera.relative_eye(),
+                            forward: self.camera.forward(),
+                            half_angle: self.camera.view_cone_half_angle(),
+                        }),
+                        sign_cache: Some(&self.sign_cache),
                     },
                 )
             } else {
@@ -757,10 +765,10 @@ impl App {
             // The item in the hand lives in the item layers, not in the entity mesh.
             let mut held = ItemMesh::default();
             if let Some(items) = self.assets.items.as_deref() {
-                let mut portrait_items = WorldItems::default();
-                portrait_items.set_biped_style(self.mods.biped_style());
+                self.portrait_items.set_biped_style(self.mods.biped_style());
                 held.clone_from(
-                    &portrait_items
+                    &self
+                        .portrait_items
                         .build(std::slice::from_ref(&posed), items)
                         .items,
                 );

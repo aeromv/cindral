@@ -72,6 +72,8 @@ struct Harness {
     frames: (SyncSender<RenderEvent>, Receiver<RenderEvent>),
     chunks: (SyncSender<ChunkEvent>, Receiver<ChunkEvent>),
     target: Meshes,
+    /// The world id the chunks are sent for.
+    world: u64,
 }
 
 impl Harness {
@@ -82,6 +84,7 @@ impl Harness {
             frames: mpsc::sync_channel(16),
             chunks: mpsc::sync_channel(16),
             target: Meshes::default(),
+            world: 0,
         }
     }
 
@@ -90,6 +93,7 @@ impl Harness {
         self.chunks
             .0
             .send(ChunkEvent {
+                world: self.world,
                 pos,
                 snapshot: Some(snapshot),
             })
@@ -100,6 +104,7 @@ impl Harness {
         self.chunks
             .0
             .send(ChunkEvent {
+                world: self.world,
                 pos,
                 snapshot: None,
             })
@@ -142,6 +147,7 @@ const ORIGIN: ChunkPos = ChunkPos::new(0, 0);
 
 fn frame(position: glam::Vec3, tick_time: Instant, world_time: i64) -> Box<Frame> {
     Box::new(Frame {
+        world: 0,
         perspective: Perspective::FirstPerson,
         state: RenderState {
             position: position.as_dvec3(),

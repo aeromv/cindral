@@ -14,12 +14,15 @@
 //! styles out. The reference has no distance of its own for the text: it is
 //! drawn with the tile entity, so the cut of `mod.rs` applies to both.
 
+use std::cell::RefCell;
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use cindral_game::server::block_entities::Pos;
 use cindral_mesh::{BlockEntityKind, BlockEntityRef};
 use cindral_model::entity::{
-    sign_text_transform, standing_sign_degrees, wall_sign_degrees, SignModel, TextureSlot,
+    sign_text_transform, standing_sign_degrees, wall_sign_degrees, ModelVertex, SignModel,
+    TextureSlot,
 };
 use cindral_render::EntityVertex;
 use cindral_ui::FontAtlas;
@@ -42,6 +45,112 @@ const CHAT_COLOR_BITS: u32 = (1 << 13) | (1 << 18);
 const CHAT_COLOR_SHIFT: u32 = 14;
 /// Client ticks per second, the rate the obfuscated glyphs change at.
 const TICKS_PER_SECOND: f32 = 20.0;
+/// Frames a cached sign survives unseen before [`SignCache`] forgets it.
+const UNSEEN_FRAMES: u64 = 1_200;
+/// Frames between two sweeps of the unseen signs.
+const SWEEP_EVERY: u64 = 256;
+
+/// What signs drew in earlier frames: their boards by shape, and their text
+/// laid out by position.
+///
+/// Laying a line out parses its chat JSON, wraps it and measures every
+/// glyph; a lobby full of signs repeated that every frame for text that only
+/// changes when the server sends new lines. The text of a sign is laid out
+/// again when its lines or the font change, and every tick while it shows
+/// obfuscated glyphs.
+#[derive(Default)]
+pub(crate) struct SignCache {
+    inner: RefCell<SignCacheInner>,
+}
+
+#[derive(Default)]
+struct SignCacheInner {
+    /// The font the text was laid out with: kept alive, so a new atlas can
+    /// never take its address.
+    font: Option<Arc<FontAtlas>>,
+    texts: HashMap<Pos, CachedText>,
+    /// The board vertices by `(standing, metadata)`.
+    boards: HashMap<(bool, u8), Vec<ModelVertex>>,
+    frame: u64,
+}
+
+struct CachedText {
+    lines: [String; LINES],
+    quads: Vec<TextQuad>,
+    /// The tick the quads were laid out for, when obfuscated text makes
+    /// them change every tick.
+    tick: Option<u32>,
+    last_seen: u64,
+}
+
+impl SignCache {
+    /// Starts a frame whose signs use `font`; another font than the last one
+    /// drops the text laid out with it. Signs unseen for a while are
+    /// forgotten.
+    pub(crate) fn begin_frame(&self, font: Option<&Arc<FontAtlas>>) {
+        let mut inner = self.inner.borrow_mut();
+        let same = match (&inner.font, font) {
+            (Some(old), Some(new)) => Arc::ptr_eq(old, new),
+            (None, None) => true,
+            _ => false,
+        };
+        if !same {
+            inner.texts.clear();
+            inner.font = font.cloned();
+        }
+        inner.frame += 1;
+        let frame = inner.frame;
+        if frame.is_multiple_of(SWEEP_EVERY) {
+            inner
+                .texts
+                .retain(|_, text| frame.saturating_sub(text.last_seen) < UNSEEN_FRAMES);
+        }
+    }
+
+    /// Hands the board of a sign of this shape to `draw`, made once.
+    fn board(&self, standing: bool, metadata: u8, degrees: f32, draw: impl FnOnce(&[ModelVertex])) {
+        let mut inner = self.inner.borrow_mut();
+        let board = inner
+            .boards
+            .entry((standing, metadata))
+            .or_insert_with(|| SignModel::emit(standing, degrees));
+        draw(board);
+    }
+
+    /// Hands the text quads of the sign at `pos` to `draw`, laid out by
+    /// `layout` only when they are not known for these lines (and tick).
+    fn text(
+        &self,
+        pos: Pos,
+        lines: &[String; LINES],
+        tick: u32,
+        layout: impl FnOnce() -> (Vec<TextQuad>, bool),
+        draw: impl FnOnce(&[TextQuad]),
+    ) {
+        let mut inner = self.inner.borrow_mut();
+        let frame = inner.frame;
+        let fresh = |text: &CachedText| {
+            text.lines == *lines && text.tick.is_none_or(|laid_out| laid_out == tick)
+        };
+        let cached = inner.texts.get_mut(&pos).filter(|text| fresh(text));
+        let text = match cached {
+            Some(text) => text,
+            None => {
+                let (quads, animated) = layout();
+                let text = CachedText {
+                    lines: lines.clone(),
+                    quads,
+                    tick: animated.then_some(tick),
+                    last_seen: frame,
+                };
+                inner.texts.insert(pos, text);
+                inner.texts.get_mut(&pos).expect("just inserted")
+            }
+        };
+        text.last_seen = frame;
+        draw(&text.quads);
+    }
+}
 
 /// Draws the sign at `entry`, with its text when the lines are known.
 pub(super) fn add_sign(
@@ -50,22 +159,30 @@ pub(super) fn add_sign(
     scene: &BlockEntityScene<'_>,
 ) {
     let standing = BlockEntityKind::of(entry.state) == Some(BlockEntityKind::StandingSign);
-    let degrees = rotation_degrees(standing, entry.state.metadata());
-    push_at_block(
-        batches.entry(TextureSlot::Sign).or_default(),
-        SignModel::emit(standing, degrees),
-        entry,
-    );
+    let metadata = entry.state.metadata();
+    let degrees = rotation_degrees(standing, metadata);
+    let boards = batches.entry(TextureSlot::Sign).or_default();
+    match scene.sign_cache {
+        Some(cache) => cache.board(standing, metadata, degrees, |board| {
+            push_at_block(boards, board.iter().copied(), entry);
+        }),
+        None => push_at_block(boards, SignModel::emit(standing, degrees), entry),
+    }
     let [x, y, z] = scene.world_position(entry);
     let pos: Pos = (x, y, z);
     let (Some(font), Some(lines)) = (scene.font, scene.signs.get(&pos)) else {
         return;
     };
     let tick = (scene.seconds * TICKS_PER_SECOND) as u32;
-    let quads = line_quads(font, lines, tick);
-    if !quads.is_empty() {
-        let out = batches.entry(TextureSlot::SignText).or_default();
-        push_text(out, &quads, standing, degrees, entry);
+    let mut draw = |quads: &[TextQuad]| {
+        if !quads.is_empty() {
+            let out = batches.entry(TextureSlot::SignText).or_default();
+            push_text(out, quads, standing, degrees, entry);
+        }
+    };
+    match scene.sign_cache {
+        Some(cache) => cache.text(pos, lines, tick, || line_quads(font, lines, tick), draw),
+        None => draw(&line_quads(font, lines, tick).0),
     }
 }
 
@@ -78,17 +195,20 @@ fn rotation_degrees(standing: bool, metadata: u8) -> f32 {
     }
 }
 
-/// The quads of the four lines, in font pixels around the plane's origin.
-fn line_quads(font: &FontAtlas, lines: &[String; LINES], tick: u32) -> Vec<TextQuad> {
+/// The quads of the four lines, in font pixels around the plane's origin,
+/// and whether they change with the tick (obfuscated text).
+fn line_quads(font: &FontAtlas, lines: &[String; LINES], tick: u32) -> (Vec<TextQuad>, bool) {
     let mut out = Vec::new();
+    let mut animated = false;
     for (index, line) in lines.iter().enumerate() {
         let row = sign_text::first_row(font, &chat::parse_runs(line), MAX_LINE_WIDTH);
+        animated |= row.iter().any(|run| run.style.obfuscated);
         // `-getStringWidth(s) / 2`, an integer division.
         let left = -(sign_text::width(font, &row) as i32 / 2) as f32;
         let top = index as f32 * LINE_SPACING - (LINES * 5) as f32;
         sign_text::layout(font, &row, (left, top), tick, &mut out);
     }
-    out
+    (out, animated)
 }
 
 /// Maps the quads onto the sign at `entry` and appends their two triangles
@@ -156,10 +276,19 @@ mod tests {
         signs: &SignTable,
         font: Option<&FontAtlas>,
     ) -> HashMap<TextureSlot, Vec<EntityVertex>> {
+        draw_at(entry, signs, font, (0.0, None))
+    }
+
+    fn draw_at(
+        entry: &BlockEntityRef,
+        signs: &SignTable,
+        font: Option<&FontAtlas>,
+        (seconds, sign_cache): (f32, Option<&SignCache>),
+    ) -> HashMap<TextureSlot, Vec<EntityVertex>> {
         let lids = cindral_game::server::chest_lids::ChestLids::default();
         let scene = BlockEntityScene {
             data: &cindral_game::server::block_entities::EntityTable::new(),
-            seconds: 0.0,
+            seconds,
             skins: &crate::scene::entity::NoSkins,
             lids: &lids,
             signs,
@@ -167,10 +296,102 @@ mod tests {
             partial_tick: 0.0,
             camera: Vec3::ZERO,
             origin: [0; 3],
+            cull: None,
+            sign_cache,
         };
         let mut batches = HashMap::new();
         add_sign(&mut batches, entry, &scene);
         batches
+    }
+
+    /// The batches in a comparable form (the vertices have no `==`).
+    fn listed(batches: &HashMap<TextureSlot, Vec<EntityVertex>>) -> Vec<String> {
+        let mut listed: Vec<String> = batches
+            .iter()
+            .map(|(slot, vertices)| format!("{slot:?} {vertices:?}"))
+            .collect();
+        listed.sort();
+        listed
+    }
+
+    #[test]
+    fn the_cache_draws_what_a_fresh_layout_draws() {
+        let font = Arc::new(FontAtlas::fallback());
+        let cache = SignCache::default();
+        let signs = lines(["Hi a", "§cRed", "", "last"]);
+        for (id, metadata) in [(STANDING_SIGN, 5), (WALL_SIGN, 3)] {
+            let fresh = draw(&entry(id, metadata), &signs, Some(&font));
+            for _ in 0..3 {
+                cache.begin_frame(Some(&font));
+                let cached = draw_at(
+                    &entry(id, metadata),
+                    &signs,
+                    Some(&font),
+                    (0.0, Some(&cache)),
+                );
+                assert_eq!(listed(&cached), listed(&fresh));
+            }
+        }
+    }
+
+    #[test]
+    fn the_cache_lays_text_out_again_only_when_it_changes() {
+        let cache = SignCache::default();
+        let font = Arc::new(FontAtlas::fallback());
+        let layouts = std::cell::Cell::new(0);
+        let text = |lines: &[String; LINES], tick: u32, animated: bool| {
+            cache.text(
+                (1, 2, 3),
+                lines,
+                tick,
+                || {
+                    layouts.set(layouts.get() + 1);
+                    (Vec::new(), animated)
+                },
+                |_| {},
+            );
+        };
+        let plain: [String; LINES] = ["\"a\"".into(), "".into(), "".into(), "".into()];
+        cache.begin_frame(Some(&font));
+        text(&plain, 0, false);
+        text(&plain, 1, false);
+        assert_eq!(layouts.get(), 1, "same lines, no obfuscated text");
+        let mut other = plain.clone();
+        other[1] = "\"b\"".into();
+        text(&other, 1, false);
+        assert_eq!(layouts.get(), 2, "new lines");
+        text(&other, 2, true);
+        assert_eq!(layouts.get(), 2, "the cached text was not obfuscated");
+        let mut magic = plain.clone();
+        magic[0] = "\"§kx\"".into();
+        text(&magic, 3, true);
+        text(&magic, 3, true);
+        assert_eq!(layouts.get(), 3, "obfuscated text, same tick");
+        text(&magic, 4, true);
+        assert_eq!(layouts.get(), 4, "obfuscated text, next tick");
+        cache.begin_frame(Some(&Arc::new(FontAtlas::fallback())));
+        text(&magic, 4, true);
+        assert_eq!(layouts.get(), 5, "another font");
+    }
+
+    #[test]
+    fn obfuscated_text_is_marked_as_changing_with_the_tick() {
+        let font = FontAtlas::fallback();
+        let none = String::from("\"\"");
+        let plain = [
+            String::from("\"a\""),
+            none.clone(),
+            none.clone(),
+            none.clone(),
+        ];
+        assert!(!line_quads(&font, &plain, 0).1);
+        let magic = [
+            String::from("{\"text\":\"a\",\"obfuscated\":true}"),
+            none.clone(),
+            none.clone(),
+            none,
+        ];
+        assert!(line_quads(&font, &magic, 0).1);
     }
 
     #[test]
@@ -213,7 +434,7 @@ mod tests {
     fn a_long_line_is_cut_to_ninety_pixels() {
         let font = FontAtlas::fallback();
         let long = "a".repeat(100);
-        let quads = line_quads(
+        let (quads, _) = line_quads(
             &font,
             &[format!("\"{long}\""), "".into(), "".into(), "".into()],
             0,

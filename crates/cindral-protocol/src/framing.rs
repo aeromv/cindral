@@ -35,8 +35,8 @@ pub const MAX_PACKET_LEN: usize = 2_097_151;
 pub enum Framing {
     /// No compression negotiated yet.
     Raw,
-    /// Compression threshold negotiated; `None` disables compression entirely?
-    /// `u32::MAX` is what vanilla sends to disable, we keep the raw threshold.
+    /// Compression negotiated by `Set Compression` with a threshold of zero
+    /// or more; a negative threshold switches back to [`Framing::Raw`].
     Compressed {
         /// Packets of at least this many bytes are zlib-compressed.
         threshold: u32,
@@ -165,39 +165,7 @@ impl Framing {
                     let body = inner[1..].to_vec();
                     Ok((id, body))
                 } else {
-                    if uncompressed_len == 0 {
-                        return Err(ProtocolError::Invariant(
-                            "zero uncompressed length".to_string(),
-                        ));
-                    }
-                    let wire_len = inner.len();
-                    let mut inflated = Vec::with_capacity(uncompressed_len);
-                    let (res, consumed) = THREAD_DECOMPRESSOR.with(|cell| {
-                        let mut dec = cell.borrow_mut();
-                        dec.reset(true);
-                        let before_in = dec.total_in();
-                        let res = dec.decompress_vec(inner, &mut inflated, FlushDecompress::Finish);
-                        let consumed = (dec.total_in() - before_in) as usize;
-                        (res, consumed)
-                    });
-                    match res {
-                        Ok(Status::StreamEnd) | Ok(Status::Ok)
-                            if inflated.len() == uncompressed_len =>
-                        {
-                            let id = inflated[0];
-                            inflated.drain(..1);
-                            Ok((id, inflated))
-                        }
-                        Ok(_) => Err(ProtocolError::Invariant(format!(
-                            "compressed packet claims {uncompressed_len} bytes but inflated to {}",
-                            inflated.len()
-                        ))),
-                        Err(err) => Err(ProtocolError::Invariant(format!(
-                            "zlib inflate failed ({err:?}): claimed {uncompressed_len} bytes, \
-                             wire had {wire_len}, consumed {consumed}, inflated {}",
-                            inflated.len()
-                        ))),
-                    }
+                    inflate_packet(inner, uncompressed_len)
                 }
             }
         }
@@ -217,9 +185,10 @@ impl Framing {
         match self {
             Framing::Raw => Self::write_raw(writer, body),
             Framing::Compressed { threshold } => {
-                if *threshold == 0 || body.len() < *threshold as usize {
+                if body.len() < *threshold as usize {
                     // Under threshold: an empty "uncompressed length" varint
-                    // marks the packet as sent uncompressed.
+                    // marks the packet as sent uncompressed. A zero threshold
+                    // compresses every packet (`NettyCompressionEncoder`).
                     let mut packet = crate::varint::var_u32_to_vec(0);
                     packet.reserve_exact(body.len());
                     packet.extend_from_slice(body);
@@ -252,6 +221,39 @@ impl Framing {
     }
 }
 
+/// Inflates a compressed packet into `(packet_id, body)`.
+///
+/// The id byte is inflated on its own first, so the body fills its buffer
+/// from the start: taking the id off the front of one buffer moved the whole
+/// body (up to 2 MiB) once per packet. As in the reference
+/// (`NettyCompressionDecoder`), the packet is the declared number of bytes.
+fn inflate_packet(wire: &[u8], uncompressed_len: usize) -> Result<(u8, Vec<u8>), ProtocolError> {
+    let mut id = [0_u8; 1];
+    let mut body = Vec::with_capacity(uncompressed_len.saturating_sub(1));
+    let (result, consumed, inflated) = THREAD_DECOMPRESSOR.with(|cell| {
+        let mut dec = cell.borrow_mut();
+        dec.reset(true);
+        let mut result = dec.decompress(wire, &mut id, FlushDecompress::None);
+        if result.is_ok() && dec.total_out() == 1 {
+            let head =
+                usize::try_from(dec.total_in()).map_or(wire.len(), |head| head.min(wire.len()));
+            result = dec.decompress_vec(&wire[head..], &mut body, FlushDecompress::Finish);
+        }
+        (result, dec.total_in(), dec.total_out())
+    });
+    let inflated = usize::try_from(inflated).unwrap_or(usize::MAX);
+    match result {
+        Ok(_) if inflated == uncompressed_len => Ok((id[0], body)),
+        Ok(_) => Err(ProtocolError::Invariant(format!(
+            "compressed packet claims {uncompressed_len} bytes but inflated to {inflated}"
+        ))),
+        Err(err) => Err(ProtocolError::Invariant(format!(
+            "zlib inflate failed ({err:?}): claimed {uncompressed_len} bytes, wire had {}, consumed {consumed}, inflated {inflated}",
+            wire.len()
+        ))),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -279,9 +281,17 @@ mod tests {
     }
 
     #[test]
-    fn compression_off_via_zero_threshold() {
+    fn a_zero_threshold_compresses_every_packet() {
         let framing = Framing::Compressed { threshold: 0 };
         assert_eq!(round_trip(framing, &[0xAA; 8192]), [0xAA; 8192]);
+        // Even a one-byte body carries its uncompressed length (1), as
+        // vanilla's encoder does when `size >= threshold`.
+        let mut buffer = Vec::new();
+        framing.write_frame(&mut buffer, &[0x00]).unwrap();
+        let mut reader = &buffer[..];
+        let _packet_len = read_var_u32(&mut reader).unwrap();
+        assert_eq!(read_var_u32(&mut reader).unwrap(), 1);
+        assert_eq!(round_trip(framing, &[0x00]), [0x00]);
     }
 
     #[test]
@@ -335,6 +345,36 @@ mod tests {
         let (id, body) = framing_compressed.unwrap_packet(reader).unwrap();
         assert_eq!(id, 0x07);
         assert_eq!(body, b"hello world payload");
+    }
+
+    /// The id inflated on its own and the body after it give exactly what
+    /// inflating the whole packet gives, for every size around the edges.
+    #[test]
+    fn a_compressed_packet_splits_into_its_id_and_body() {
+        let framing = Framing::Compressed { threshold: 1 };
+        for len in [1_usize, 2, 3, 255, 256, 257, 4096, 70_000] {
+            let packet: Vec<u8> = (0..len).map(|index| (index * 7 + len) as u8).collect();
+            let mut buffer = Vec::new();
+            framing.write_frame(&mut buffer, &packet).unwrap();
+            let mut reader = buffer.as_slice();
+            let _ = read_var_u32(&mut reader).unwrap();
+            let (id, body) = framing.unwrap_packet(reader).unwrap();
+            assert_eq!(id, packet[0], "len {len}");
+            assert_eq!(body, packet[1..], "len {len}");
+        }
+    }
+
+    #[test]
+    fn a_packet_shorter_than_it_claims_is_an_error() {
+        let mut frame = Vec::new();
+        write_var_u32(&mut frame, 10).unwrap();
+        let mut encoder = ZlibEncoder::new(&mut frame, Compression::default());
+        encoder.write_all(&[1, 2, 3]).unwrap();
+        encoder.finish().unwrap();
+        let error = Framing::Compressed { threshold: 1 }
+            .unwrap_packet(&frame)
+            .unwrap_err();
+        assert!(matches!(error, ProtocolError::Invariant(_)), "{error:?}");
     }
 
     #[test]

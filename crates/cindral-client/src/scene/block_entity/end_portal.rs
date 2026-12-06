@@ -206,6 +206,8 @@ mod tests {
             partial_tick: 0.0,
             camera,
             origin: [0; 3],
+            cull: None,
+            sign_cache: None,
         };
         let mut batches = HashMap::new();
         add_end_portal(&mut batches, &portal(), &scene);

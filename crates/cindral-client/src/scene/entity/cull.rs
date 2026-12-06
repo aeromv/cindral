@@ -105,6 +105,20 @@ pub fn out_of_view(entity: &EntityRenderSnapshot, view: CullView) -> bool {
         return true;
     }
     let radius = 0.5 * (2.0 * width * width + height * height).sqrt() + LIMB_MARGIN;
+    sphere_outside_cone(offset, distance, radius, view)
+}
+
+/// Whether the sphere at `centre` (in the space of the view) with `radius`
+/// lies wholly outside the view; nothing nearer than [`NEAR`] is.
+#[must_use]
+pub fn sphere_out_of_view(centre: Vec3, radius: f32, view: CullView) -> bool {
+    let offset = centre - view.eye;
+    let distance = offset.length();
+    distance >= NEAR && sphere_outside_cone(offset, distance, radius, view)
+}
+
+/// The cone test of a sphere `offset` from the eye, `distance` away.
+fn sphere_outside_cone(offset: Vec3, distance: f32, radius: f32, view: CullView) -> bool {
     // The distance from the centre to the side of the cone, in the plane of the
     // axis and the centre: positive outside. It is never more than the true
     // distance to the cone, so a sphere it puts outside is outside.

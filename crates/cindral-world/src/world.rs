@@ -650,6 +650,19 @@ mod tests {
         assert_eq!(world.chunk_count(), 0, "validation happens before mutation");
     }
 
+    /// The reference reads what the mask names and ignores the rest, so a
+    /// server that pads its chunk data still shows its world.
+    #[test]
+    fn bytes_after_the_announced_payload_are_ignored() {
+        let mut world = World::new(0);
+        let mut padded = flat_payload(0x20);
+        padded.extend_from_slice(&[0xAB; 3]);
+        world
+            .apply_chunk(ChunkPos::new(0, 0), payload(&padded))
+            .expect("padded payload");
+        assert_eq!(world.chunk_count(), 1);
+    }
+
     #[test]
     fn a_malformed_chunk_leaves_the_world_unchanged() {
         let mut world = world_with_chunk(ChunkPos::new(0, 0));
