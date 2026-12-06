@@ -443,23 +443,12 @@ mod tests {
                 forward: true,
                 ..KeyState::default()
             },
-            combat: CombatInfo {
-                hits: 3,
-                hurts: 1,
-                ..CombatInfo::default()
-            },
+            combat: CombatInfo { hits: 3, hurts: 1 },
             ..frame()
         };
         let ctx = runtime.context(&input);
         assert!(ctx.keys.forward);
-        assert_eq!(
-            ctx.combat,
-            CombatInfo {
-                hits: 3,
-                hurts: 1,
-                ..CombatInfo::default()
-            }
-        );
+        assert_eq!(ctx.combat, CombatInfo { hits: 3, hurts: 1 });
     }
 
     #[test]
