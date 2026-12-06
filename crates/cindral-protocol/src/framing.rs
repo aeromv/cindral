@@ -221,35 +221,32 @@ impl Framing {
     }
 }
 
-/// Inflates a compressed packet into `(packet_id, body)`.
-///
-/// The id byte is inflated on its own first, so the body fills its buffer
-/// from the start: taking the id off the front of one buffer moved the whole
-/// body (up to 2 MiB) once per packet. As in the reference
-/// (`NettyCompressionDecoder`), the packet is the declared number of bytes.
+/// Inflates a compressed packet into `(packet_id, body)`: the declared
+/// number of bytes, as in the reference (`NettyCompressionDecoder`).
 fn inflate_packet(wire: &[u8], uncompressed_len: usize) -> Result<(u8, Vec<u8>), ProtocolError> {
-    let mut id = [0_u8; 1];
-    let mut body = Vec::with_capacity(uncompressed_len.saturating_sub(1));
-    let (result, consumed, inflated) = THREAD_DECOMPRESSOR.with(|cell| {
+    let mut inflated = Vec::with_capacity(uncompressed_len);
+    let (res, consumed) = THREAD_DECOMPRESSOR.with(|cell| {
         let mut dec = cell.borrow_mut();
         dec.reset(true);
-        let mut result = dec.decompress(wire, &mut id, FlushDecompress::None);
-        if result.is_ok() && dec.total_out() == 1 {
-            let head =
-                usize::try_from(dec.total_in()).map_or(wire.len(), |head| head.min(wire.len()));
-            result = dec.decompress_vec(&wire[head..], &mut body, FlushDecompress::Finish);
-        }
-        (result, dec.total_in(), dec.total_out())
+        let before_in = dec.total_in();
+        let res = dec.decompress_vec(wire, &mut inflated, FlushDecompress::Finish);
+        let consumed = (dec.total_in() - before_in) as usize;
+        (res, consumed)
     });
-    let inflated = usize::try_from(inflated).unwrap_or(usize::MAX);
-    match result {
-        Ok(_) if inflated == uncompressed_len => Ok((id[0], body)),
+    match res {
+        Ok(Status::StreamEnd) | Ok(Status::Ok) if inflated.len() == uncompressed_len => {
+            let id = inflated[0];
+            inflated.drain(..1);
+            Ok((id, inflated))
+        }
         Ok(_) => Err(ProtocolError::Invariant(format!(
-            "compressed packet claims {uncompressed_len} bytes but inflated to {inflated}"
+            "compressed packet claims {uncompressed_len} bytes but inflated to {}",
+            inflated.len()
         ))),
         Err(err) => Err(ProtocolError::Invariant(format!(
-            "zlib inflate failed ({err:?}): claimed {uncompressed_len} bytes, wire had {}, consumed {consumed}, inflated {inflated}",
-            wire.len()
+            "zlib inflate failed ({err:?}): claimed {uncompressed_len} bytes, wire had {}, consumed {consumed}, inflated {}",
+            wire.len(),
+            inflated.len()
         ))),
     }
 }

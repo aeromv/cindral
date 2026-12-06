@@ -150,36 +150,11 @@ impl ZipArchive {
 
         let out = match entry.method {
             METHOD_STORED => compressed.to_vec(),
-            METHOD_DEFLATE => {
-                // The declared size comes from the archive: it bounds the
-                // output (a stream that inflates past it is a bomb or a
-                // corrupt entry) but never sizes the allocation by itself.
-                let declared = entry.uncompressed_size;
-                if declared > MAX_ENTRY_BYTES {
-                    return Err(AssetsError::Zip {
-                        what: entry.name.clone(),
-                        reason: format!(
-                            "the entry declares {declared} bytes, more than a pack file may have ({MAX_ENTRY_BYTES})"
-                        ),
-                    });
-                }
-                let reachable = (compressed.len() as u64).saturating_mul(MAX_DEFLATE_RATIO) + 64;
-                let mut out = Vec::with_capacity(declared.min(reachable) as usize);
-                flate2::read::DeflateDecoder::new(compressed)
-                    .take(declared + 1)
-                    .read_to_end(&mut out)
-                    .map_err(|err| AssetsError::Zip {
-                        what: entry.name.clone(),
-                        reason: format!("the deflate stream is malformed: {err}"),
-                    })?;
-                if out.len() as u64 > declared {
-                    return Err(AssetsError::Zip {
-                        what: entry.name.clone(),
-                        reason: format!("the entry inflates past its declared {declared} bytes"),
-                    });
-                }
-                out
-            }
+            METHOD_DEFLATE => inflate(compressed, entry.uncompressed_size, MAX_ENTRY_BYTES)
+                .map_err(|reason| AssetsError::Zip {
+                    what: entry.name.clone(),
+                    reason,
+                })?,
             method => {
                 return Err(AssetsError::Zip {
                     what: entry.name.clone(),
@@ -189,6 +164,35 @@ impl ZipArchive {
         };
         Ok(out)
     }
+}
+
+/// Inflates a deflate entry that declares `declared` bytes, keeping at most
+/// `cap` of them.
+///
+/// The declared size comes from the archive: it bounds the output (a stream
+/// that inflates past it is a bomb or a corrupt entry) but never sizes the
+/// allocation by itself, and an entry that declares more than it holds is
+/// fine. `cap` bounds what a lying archive can make us inflate: a few MiB of
+/// zeros can inflate to gigabytes.
+fn inflate(compressed: &[u8], declared: u64, cap: u64) -> Result<Vec<u8>, String> {
+    let limit = declared.min(cap);
+    let reachable = (compressed.len() as u64).saturating_mul(MAX_DEFLATE_RATIO) + 64;
+    let mut out = Vec::with_capacity(limit.min(reachable) as usize);
+    flate2::read::DeflateDecoder::new(compressed)
+        .take(limit + 1)
+        .read_to_end(&mut out)
+        .map_err(|err| format!("the deflate stream is malformed: {err}"))?;
+    if out.len() as u64 > declared {
+        return Err(format!(
+            "the entry inflates past its declared {declared} bytes"
+        ));
+    }
+    if out.len() as u64 > cap {
+        return Err(format!(
+            "the entry inflates past {cap} bytes, more than a pack file may have"
+        ));
+    }
+    Ok(out)
 }
 
 /// Finds and parses the central directory of `data`.
@@ -358,24 +362,34 @@ mod tests {
         out
     }
 
+    fn deflate(data: &[u8]) -> Vec<u8> {
+        use std::io::Write;
+        let mut encoder =
+            flate2::write::DeflateEncoder::new(Vec::new(), flate2::Compression::default());
+        encoder.write_all(data).expect("deflates");
+        encoder.finish().expect("deflates")
+    }
+
     #[test]
-    fn an_entry_that_claims_more_than_the_cap_is_refused_before_inflating() {
-        let mut data = stored_zip("assets/minecraft/x.png", b"tiny");
-        let central = data
-            .windows(4)
-            .position(|bytes| bytes == CENTRAL_SIGNATURE.to_le_bytes())
-            .expect("central header");
-        data[central + 10..central + 12].copy_from_slice(&METHOD_DEFLATE.to_le_bytes());
-        let huge = u32::try_from(MAX_ENTRY_BYTES + 1).expect("fits");
-        data[central + 24..central + 28].copy_from_slice(&huge.to_le_bytes());
-        data[8..10].copy_from_slice(&METHOD_DEFLATE.to_le_bytes());
-        let archive = ZipArchive::open(data).expect("parses");
-        let entry = archive
-            .entry("assets/minecraft/x.png")
-            .expect("listed")
-            .clone();
-        let error = archive.read(&entry).expect_err("refused");
-        assert!(error.to_string().contains("more than"), "{error}");
+    fn an_entry_that_inflates_past_the_cap_is_refused() {
+        let zeros = deflate(&[0; 4096]);
+        assert!(inflate(&zeros, 4096, 1000)
+            .expect_err("past the cap")
+            .contains("more than a pack file may have"));
+        assert_eq!(inflate(&zeros, 4096, 4096).expect("at the cap").len(), 4096);
+    }
+
+    #[test]
+    fn an_entry_may_declare_more_than_it_holds() {
+        let hello = deflate(b"hello");
+        assert_eq!(
+            inflate(&hello, 1 << 30, MAX_ENTRY_BYTES).expect("small"),
+            b"hello"
+        );
+        assert!(
+            inflate(&hello, 3, MAX_ENTRY_BYTES).is_err(),
+            "past its declared size"
+        );
     }
 
     #[test]
