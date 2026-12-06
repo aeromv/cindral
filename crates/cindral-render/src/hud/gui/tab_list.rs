@@ -18,7 +18,7 @@ use super::tab_layout::{
     hearts_plan, ping_row, HeartsPlan, TabLayout, ValueColumn, HEAD_WIDTH, MAX_VISIBLE, ROW_HEIGHT,
 };
 use crate::hud::{
-    ChatRunView, HeartsFlashView, HudState, TabEntryView, TabListView, TabValueStyle,
+    ChatRunView, HeartsFlashView, HudState, TabEntryView, TabListView, TabPing, TabValueStyle,
 };
 use cindral_ui::styled_text::draw_styled;
 
@@ -94,11 +94,11 @@ pub(super) fn draw_tab_list(
     list: &mut DrawList,
     state: &HudState,
     tab: &TabListView,
-    gw: f32,
+    (gw, gh): (f32, f32),
     sf: f32,
     (font, icons): (&FontAtlas, Option<&SpriteSheet>),
 ) {
-    if tab.entries.is_empty() {
+    if tab.entries.is_empty() && tab.header.is_none() && tab.footer.is_none() {
         return;
     }
     let pen = Pen { sf, font, state };
@@ -115,12 +115,17 @@ pub(super) fn draw_tab_list(
         Some(TabValueStyle::Integer) => ValueColumn::Integer(widest_score(font, &tab.entries)),
     };
     let visible = &tab.entries[..tab.entries.len().min(MAX_VISIBLE)];
+    let style = state.tab_style;
     let layout = TabLayout::new(
         visible.len() as i32,
         name_width,
         value,
-        tab.show_heads,
+        tab.show_heads && style.heads,
         screen_w,
+        match style.ping {
+            TabPing::Number => Some(27),
+            TabPing::Bars | TabPing::Hidden => None,
+        },
     );
 
     let wrap_to = (screen_w - 50) as f32;
@@ -147,17 +152,36 @@ pub(super) fn draw_tab_list(
         pen.rect(list, band(y, y + rows.len() as i32 * ROW_HEIGHT), BAND);
         y = draw_centred_rows(list, &pen, rows, y, screen_w) + 1;
     }
-    pen.rect(list, band(y, y + layout.rows * ROW_HEIGHT), BAND);
-    for (index, entry) in visible.iter().enumerate() {
-        let column = index as i32 / layout.rows;
-        let row = index as i32 % layout.rows;
-        let at = [layout.column_x(column), y + row * ROW_HEIGHT];
-        draw_entry(list, &pen, entry, at, (&layout, name_width, tab), icons);
+
+    if !visible.is_empty() {
+        let mut background = BAND;
+        background[3] = style.opacity;
+        pen.rect(list, band(y, y + layout.rows * ROW_HEIGHT), background);
+        for (index, entry) in visible.iter().enumerate() {
+            let column = index as i32 / layout.rows;
+            let row = index as i32 % layout.rows;
+            let at = [layout.column_x(column), y + row * ROW_HEIGHT];
+            draw_entry(list, &pen, entry, at, (&layout, name_width, tab), icons);
+        }
+        y += layout.rows * ROW_HEIGHT + 1;
     }
+
     if let Some(rows) = &footer {
-        let top = y + layout.rows * ROW_HEIGHT + 1;
-        pen.rect(list, band(top, top + rows.len() as i32 * ROW_HEIGHT), BAND);
-        draw_centred_rows(list, &pen, rows, top, screen_w);
+        pen.rect(list, band(y, y + rows.len() as i32 * ROW_HEIGHT), BAND);
+        y = draw_centred_rows(list, &pen, rows, y, screen_w) + 1;
+    }
+
+    // Extras follow the server's last line. They never move its message or
+    // widen the vanilla backgrounds, and are skipped when there is no room.
+    if style.count && !visible.is_empty() && y as f32 + ROW_HEIGHT as f32 <= gh {
+        let count = format!("Players: {}", tab.entries.len());
+        let x = ((screen_w as f32 - font.measure(&count, 1.0)) * 0.5).floor();
+        pen.rect(
+            list,
+            [x as i32 - 2, y - 1, screen_w - x as i32 + 2, y + ROW_HEIGHT],
+            BAND,
+        );
+        pen.plain(list, [x, y as f32], &count, [255, 217, 188]);
     }
 }
 
@@ -186,9 +210,11 @@ fn draw_entry(
     (layout, name_width, tab): (&TabLayout, i32, &TabListView),
     icons: Option<&SpriteSheet>,
 ) {
-    pen.rect(list, [x, y, x + layout.column_width, y + 8], ROW_BAND);
+    let mut row = ROW_BAND;
+    row[3] *= pen.state.tab_style.opacity / BAND[3];
+    pen.rect(list, [x, y, x + layout.column_width, y + 8], row);
     let mut name_x = x;
-    if tab.show_heads {
+    if tab.show_heads && pen.state.tab_style.heads {
         match entry.face.as_deref() {
             Some(face) => draw_face(list, pen, face, [x, y], entry.upside_down),
             None => pen.rect(list, [x, y, x + 8, y + 8], head_color(entry)),
@@ -218,7 +244,20 @@ fn draw_entry(
             );
         }
     }
-    if let Some(icons) = icons {
+    if pen.state.tab_style.ping == TabPing::Number {
+        let text = match entry.ping {
+            ..0 => "-".to_owned(),
+            0..=999 => entry.ping.to_string(),
+            _ => "999+".to_owned(),
+        };
+        let right = (x + layout.column_width - 2) as f32;
+        let left = right - pen.font.measure(&text, 1.0);
+        // Server-formatted names and scores get the full vanilla space.
+        // Omit the optional number if this column cannot fit it alongside them.
+        if left >= end as f32 {
+            pen.plain(list, [left, y as f32], &text, [235, 219, 209]);
+        }
+    } else if let (TabPing::Bars, Some(icons)) = (pen.state.tab_style.ping, icons) {
         let ping_x = (x + layout.column_width - 11) as f32;
         let src = icons.sub(0, 176 + ping_row(entry.ping) * 8, 10, 8);
         let dst = Rect::new(
@@ -351,11 +390,21 @@ mod tests {
     }
 
     fn draw(tab: &TabListView) -> DrawList {
+        draw_with(tab, HudState::default())
+    }
+
+    fn draw_with(tab: &TabListView, state: HudState) -> DrawList {
         let mut list = DrawList::new();
         let font = FontAtlas::fallback();
         let sheet = SpriteSheet::new(0.0, 0.0, 1.0, 1.0, 256, 256);
-        let state = HudState::default();
-        draw_tab_list(&mut list, &state, tab, 320.0, 1.0, (&font, Some(&sheet)));
+        draw_tab_list(
+            &mut list,
+            &state,
+            tab,
+            (320.0, 180.0),
+            1.0,
+            (&font, Some(&sheet)),
+        );
         list
     }
 
@@ -468,6 +517,73 @@ mod tests {
                 "{expected} in {names:?}"
             );
         }
+    }
+
+    #[test]
+    fn custom_player_rows_leave_the_formatted_server_text_in_place() {
+        let mut tab = view(vec![entry("Ann", Some(17), false)]);
+        tab.value_style = Some(TabValueStyle::Integer);
+        let mut heading = run("Server rules");
+        heading.bold = true;
+        heading.color = [255, 170, 0];
+        tab.header = Some(vec![heading, run("\nFirst line\n\nSecond line")]);
+        tab.footer = Some(vec![run("Server footer")]);
+
+        let vanilla = draw(&tab);
+        let custom = draw_with(
+            &tab,
+            HudState {
+                tab_style: crate::hud::TabStyle {
+                    ping: TabPing::Number,
+                    heads: false,
+                    count: true,
+                    opacity: 0.1,
+                },
+                ..HudState::default()
+            },
+        );
+        let server_lines = ["Server rules", "First line", "Second line", "Server footer"];
+        let server_text = |list: &DrawList| -> Vec<_> {
+            list.commands()
+                .iter()
+                .filter_map(|cmd| match cmd {
+                    DrawCommand::Text {
+                        text,
+                        position,
+                        style,
+                    } if server_lines.contains(&text.as_str()) => {
+                        Some((text.clone(), *position, *style))
+                    }
+                    _ => None,
+                })
+                .collect()
+        };
+        assert_eq!(server_text(&vanilla), server_text(&custom));
+        let y = |what: &str| {
+            custom
+                .commands()
+                .iter()
+                .find_map(|cmd| match cmd {
+                    DrawCommand::Text { text, position, .. } if text == what => Some(position[1]),
+                    _ => None,
+                })
+                .unwrap()
+        };
+        assert!(y("Players: 1") > y("Server footer"));
+        assert!(texts(&custom).iter().any(|(text, _)| text == "17"));
+        assert!(texts(&custom).iter().any(|(text, _)| text == "20"));
+    }
+
+    #[test]
+    fn a_header_and_footer_draw_without_player_rows() {
+        let mut tab = view(Vec::new());
+        tab.header = Some(vec![run("Welcome")]);
+        tab.footer = Some(vec![run("Please wait")]);
+        let list = draw(&tab);
+        assert_eq!(images(&list), 0);
+        let words = texts(&list);
+        assert!(words.iter().any(|(text, _)| text == "Welcome"));
+        assert!(words.iter().any(|(text, _)| text == "Please wait"));
     }
 
     /// `GuiPlayerTabOverlay`: Dinnerbone and Grumm are drawn upside down.

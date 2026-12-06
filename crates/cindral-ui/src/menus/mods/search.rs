@@ -11,10 +11,19 @@ pub(super) const ALL_TAB: usize = 0;
 /// Whether the name or the description of `card` contains `query`, ignoring
 /// case. An empty query matches everything.
 fn matches(card: &ModCardView, query: &str) -> bool {
-    let query = query.trim().to_lowercase();
+    let alias = match card.id.as_str() {
+        "impact" => "more hit particles",
+        "keystrokes" => "keyboard mouse display keystroke",
+        "armor_status" => "armor display",
+        "potion_effects" => "potion effects display",
+        "item_counter" => "ammo display item counter",
+        "direction_hud" => "direction bar direction hud",
+        _ => "",
+    };
     query.is_empty()
-        || card.name.to_lowercase().contains(&query)
-        || card.description.to_lowercase().contains(&query)
+        || alias.contains(query)
+        || card.name.to_lowercase().contains(query)
+        || card.description.to_lowercase().contains(query)
 }
 
 /// The indices in `view.cards` of the cards to list: those of the category of
@@ -25,12 +34,13 @@ pub(super) fn visible(
     (query, tab): (&str, usize),
     only_enabled: bool,
 ) -> Vec<usize> {
+    let query = query.trim().to_lowercase();
     view.cards
         .iter()
         .enumerate()
         .filter(|(_, card)| tab == ALL_TAB || card.category + 1 == tab)
         .filter(|(_, card)| !only_enabled || card.enabled)
-        .filter(|(_, card)| matches(card, query))
+        .filter(|(_, card)| matches(card, &query))
         .map(|(index, _)| index)
         .collect()
 }

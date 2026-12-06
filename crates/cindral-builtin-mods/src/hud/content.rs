@@ -14,6 +14,15 @@ pub enum HudIcon {
     Armor(u8),
     /// The item in the hand.
     Held,
+    /// A simple item by its protocol 47 id.
+    Item {
+        /// Protocol 47 item id.
+        id: i16,
+        /// Item variant.
+        damage: i16,
+    },
+    /// Small silhouette for a movement state (walk, sprint, sneak, fly).
+    Movement(u8),
     /// The status icon of the potion effect with this 1.8 id.
     Effect(u8),
 }
@@ -31,6 +40,10 @@ pub struct HudLine {
     pub detail: String,
     /// Color of the detail as `0xRRGGBB`.
     pub detail_color: u32,
+    /// Draw the detail before the name on one compact row.
+    pub inline_detail: bool,
+    /// Places the icon above the text, centered.
+    pub stacked_icon: bool,
 }
 
 /// A box of a widget drawn at a fixed place, such as a key of the keystrokes.
@@ -125,6 +138,8 @@ impl HudContent {
         line.text.clear();
         line.color = color;
         line.detail.clear();
+        line.inline_detail = false;
+        line.stacked_icon = false;
         line.detail_color = color;
         line
     }

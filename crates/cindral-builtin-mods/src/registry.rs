@@ -93,6 +93,23 @@ pub struct HudWidget<'a> {
     pub placement: HudPlacement,
     /// What to draw.
     pub content: &'a HudContent,
+    /// The widget may move to avoid collisions when using its defaults.
+    pub automatic: bool,
+}
+
+// Early preview builds persisted the default positions in each profile.
+fn previous_preview_placement(id: &str) -> Option<HudPlacement> {
+    use crate::hud::Anchor::*;
+    Some(match id {
+        "info_bar" => HudPlacement::at(TopLeft, 4.0, 16.0),
+        "status_bar" => HudPlacement::at(TopLeft, 4.0, 29.0),
+        "potion_effects" => HudPlacement::at(TopRight, -4.0, 4.0),
+        "armor_status" => HudPlacement::at(BottomRight, -4.0, -4.0),
+        "keystrokes" => HudPlacement::at(TopLeft, 4.0, 90.0),
+        "cps" => HudPlacement::at(TopLeft, 4.0, 76.0),
+        "item_counter" => HudPlacement::at(BottomRight, -4.0, -40.0),
+        _ => return None,
+    })
 }
 
 /// All built-in mods, their enabled state, settings and placements.
@@ -278,15 +295,45 @@ impl ModRegistry {
         Some(content)
     }
 
-    /// The widgets to draw: enabled HUD mods, in registration order.
-    pub fn hud_widgets(&self) -> impl Iterator<Item = HudWidget<'_>> {
+    /// Whether the player has enabled the sprint latch.
+    #[must_use]
+    pub fn sprint_latched(&self) -> bool {
         self.entries
             .iter()
-            .filter(|e| e.enabled && e.is_hud())
+            .any(|entry| entry.enabled && entry.module.sprint_latched())
+    }
+
+    /// The widgets to draw: enabled HUD mods, in registration order.
+    pub fn hud_widgets(&self) -> impl Iterator<Item = HudWidget<'_>> {
+        let enabled = |id| {
+            self.entries
+                .iter()
+                .find(|e| e.enabled && e.module.meta().id.as_str() == id)
+        };
+        let info = enabled("info_bar");
+        let hide_coordinates = enabled("hide_coordinates").is_some();
+        let status = enabled("status_bar").is_some();
+        self.entries
+            .iter()
+            .filter(move |e| {
+                e.enabled
+                    && e.is_hud()
+                    && !match e.module.meta().id.as_str() {
+                        "fps" => info.is_some_and(|bar| bar.settings.bool("fps")),
+                        "coordinates" => {
+                            hide_coordinates
+                                || info.is_some_and(|bar| bar.settings.bool("position"))
+                        }
+                        "cps" => info.is_some_and(|bar| bar.settings.bool("cps")),
+                        "toggle_sprint" => status,
+                        _ => false,
+                    }
+            })
             .map(|e| HudWidget {
                 id: e.module.meta().id,
                 placement: e.placement,
                 content: &e.content,
+                automatic: !e.locked && e.placement == e.default_placement(),
             })
     }
 
@@ -322,9 +369,27 @@ impl ModRegistry {
                         entry.enabled = enabled;
                     }
                     entry.settings.load(&saved.settings);
+                    if id == "hit_color" {
+                        let color = entry.settings.text("color");
+                        let strength = entry.settings.number("strength");
+                        let old_default = [("#e32d24", 0.45_f32), ("#800000", 0.60_f32)]
+                            .iter()
+                            .any(|(hex, opacity)| {
+                                color.eq_ignore_ascii_case(hex)
+                                    && (strength - opacity).abs() < 0.001
+                            });
+                        if old_default {
+                            entry.settings = ModSettings::defaults(entry.module.settings());
+                        }
+                    }
                     entry.module.load_state(&saved.state);
                     if let (Some(placement), true) = (saved.placement, entry.is_hud()) {
-                        entry.placement = placement.sanitized();
+                        entry.placement =
+                            if !saved.locked && previous_preview_placement(id) == Some(placement) {
+                                entry.default_placement()
+                            } else {
+                                placement.sanitized()
+                            };
                     }
                     entry.locked = saved.locked && entry.is_hud();
                     entry.custom =

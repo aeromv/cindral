@@ -104,6 +104,8 @@ pub struct ModsLayout {
     pub search: Rect,
     /// The All / Enabled control, right of the search box.
     pub filter: Rect,
+    /// Switch between compact rows and cards.
+    pub mode: Rect,
     /// The back button of the settings page, at the left of the header.
     pub back: Rect,
     /// The button that restores the settings defaults.
@@ -147,7 +149,9 @@ pub fn mods_layout(viewport: Rect) -> ModsLayout {
     let list_y = row_y + ROW_HEIGHT + GAP;
     let mod_y = header_y + HEADER_HEIGHT + GAP;
     let detail_y = mod_y + MOD_HEADER_HEIGHT + GAP;
-    let filter_width = FILTER_WIDTH.min(inner * 0.4);
+    let filter_width = FILTER_WIDTH.min(inner * 0.37);
+    let mode_width = 62.0_f32.min(inner * 0.26);
+    let filter_x = x + inner - filter_width - mode_width - 5.0;
     let hint = gui.rect(
         x + inner * 0.5,
         bottom + FOOTER_HEIGHT * 0.5 + 2.0,
@@ -173,8 +177,9 @@ pub fn mods_layout(viewport: Rect) -> ModsLayout {
             HEADER_HEIGHT,
             HEADER_HEIGHT,
         ),
-        search: gui.rect(x, row_y, inner - filter_width - 5.0, ROW_HEIGHT),
-        filter: gui.rect(x + inner - filter_width, row_y, filter_width, ROW_HEIGHT),
+        search: gui.rect(x, row_y, (filter_x - x - 5.0).max(0.0), ROW_HEIGHT),
+        filter: gui.rect(filter_x, row_y, filter_width, ROW_HEIGHT),
+        mode: gui.rect(x + inner - mode_width, row_y, mode_width, ROW_HEIGHT),
         back: gui.rect(
             x,
             header_y + (HEADER_HEIGHT - BACK_HEIGHT) * 0.5,

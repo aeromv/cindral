@@ -154,6 +154,7 @@ impl App {
                 self.send_particle_setting();
                 self.send_particle_categories();
                 self.send_legacy_animations();
+                self.send_scene_mods();
                 self.set_screen(Screen::Connecting);
             }
             Err(error) => self.show_disconnected(&ConnectionEnd::other(

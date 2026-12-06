@@ -71,7 +71,8 @@ fn view() -> ModsView {
             card("coordinates", "Coordinates", 0, Vec::new()),
             card("toggle_sprint", "Toggle Sprint", 1, Vec::new()),
         ],
-        hud: HudEditorView::default(),
+        cards_layout: true,
+        ..ModsView::default()
     }
 }
 

@@ -55,6 +55,7 @@ pub(super) struct View {
     pub(super) flat_world: bool,
     /// The game mode of the local player in the newest frame.
     pub(super) gamemode: GameMode,
+    pub(super) movement: [bool; 4],
     /// The newest announced world spawn point.
     pub(super) spawn: Option<(i32, i32, i32)>,
     /// The biome temperature at the player, for the sky colour.
@@ -150,6 +151,7 @@ impl View {
         self.dimension = frame.dimension;
         self.flat_world = frame.flat_world;
         self.gamemode = frame.gamemode;
+        self.movement = frame.movement;
         self.spawn = frame.spawn;
         self.sky_temperature = frame.sky_temperature;
         self.sky_biome = frame.sky_biome;

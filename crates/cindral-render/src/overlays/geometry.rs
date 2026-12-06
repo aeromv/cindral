@@ -131,7 +131,7 @@ impl Batch {
             self.underwater(hand_projection, water);
         }
         if let Some(layer) = overlays.fire {
-            self.flames(hand_projection, layer);
+            self.flames(hand_projection, layer, overlays.low_fire);
         }
         if let Some([red, green, blue]) = overlays.vignette {
             self.screen_quad(Blend::Vignette, Source::Vignette, [red, green, blue, 1.0]);
@@ -177,11 +177,14 @@ impl Batch {
     /// The two flames at the lower corners (`renderFireInFirstPerson`): unit
     /// squares moved 0.24 sideways and 0.3 down, turned 10 degrees towards
     /// each other.
-    fn flames(&mut self, projection: Mat4, layer: u32) {
+    fn flames(&mut self, projection: Mat4, layer: u32, low: bool) {
         let color = [1.0, 1.0, 1.0, FIRE_ALPHA];
         for side in [-1.0_f32, 1.0] {
-            let model = Mat4::from_translation(Vec3::new(-side * 0.24, -0.3, 0.0))
-                * Mat4::from_rotation_y((side * 10.0).to_radians());
+            let model = Mat4::from_translation(Vec3::new(
+                -side * 0.24,
+                if low { -0.46 } else { -0.3 },
+                0.0,
+            )) * Mat4::from_rotation_y((side * 10.0).to_radians());
             self.quad(Blend::Alpha, Source::Atlas(layer), false, color, |index| {
                 let (x, y) = UNIT_CORNERS[index];
                 (
@@ -270,6 +273,7 @@ mod tests {
                 pitch_degrees: 0.0,
             }),
             fire: Some(2),
+            low_fire: false,
             pumpkin: true,
             portal: Some(Portal {
                 layer: 3,

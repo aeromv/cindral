@@ -31,12 +31,23 @@ pub(super) fn draw_boss_bar(
     (font, icons): (&FontAtlas, &SpriteSheet),
 ) {
     let centre = (gw as i32 / 2) as f32;
-    let left = centre - (BAR_WIDTH / 2) as f32;
-    let bar = Rect::new(left * sf, BAR_Y * sf, BAR_WIDTH as f32 * sf, 5.0 * sf);
+    let scale = if state.small_boss_bar { 0.65 } else { 1.0 };
+    let left = centre - (BAR_WIDTH / 2) as f32 * scale;
+    let bar = Rect::new(
+        left * sf,
+        BAR_Y * sf,
+        BAR_WIDTH as f32 * sf * scale,
+        5.0 * sf * scale,
+    );
     list.image(icons.sub(0, 74, BAR_WIDTH as u32, 5), bar, [1.0; 4]);
     let fill = filled_pixels(boss.health);
     if fill > 0 {
-        let rect = Rect::new(left * sf, BAR_Y * sf, fill as f32 * sf, 5.0 * sf);
+        let rect = Rect::new(
+            left * sf,
+            BAR_Y * sf,
+            fill as f32 * sf * scale,
+            5.0 * sf * scale,
+        );
         list.image(icons.sub(0, 79, fill, 5), rect, [1.0; 4]);
     }
     let name_x = centre - (width(font, &boss.name) as i32 / 2) as f32;

@@ -453,7 +453,11 @@ fn note_hurt(game: &mut Game, entity: i32) {
         game.combat_log.local_hurt();
         true
     } else {
-        game.combat_log.entity_hurt(entity, game.status_data.ticks)
+        let confirmed = game.combat_log.entity_hurt(entity, game.status_data.ticks);
+        if confirmed {
+            combat::confirmed_impact(game, EntityId(entity));
+        }
+        confirmed
     };
     game.hud_dirty |= counted;
 }

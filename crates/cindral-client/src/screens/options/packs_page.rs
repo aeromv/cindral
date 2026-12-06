@@ -349,6 +349,29 @@ impl OptionsScreen {
         self.pack_icons.get(index).copied().flatten()
     }
 
+    /// Updates a visible catalog without restarting the selection draft.
+    pub fn refresh_pack_catalog(
+        &mut self,
+        packs: Vec<DiscoveredPack>,
+        folder: &std::path::Path,
+    ) -> bool {
+        if !self.catalog.update_packs(packs) {
+            return false;
+        }
+        self.pack_icons.clear();
+        while !self.pack_folder.is_empty() && !folder.join(&self.pack_folder).is_dir() {
+            self.pack_folder = parent_folder(&self.pack_folder).to_owned();
+        }
+        if self
+            .pack_confirm
+            .as_ref()
+            .is_some_and(|(name, _)| !self.catalog.packs().iter().any(|pack| &pack.name == name))
+        {
+            self.pack_confirm = None;
+        }
+        true
+    }
+
     /// Starts a draft from the enabled packs that still exist in the folder,
     /// highest priority first.
     pub(super) fn begin_pack_draft(&mut self, options: &Options) {

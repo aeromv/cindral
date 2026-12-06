@@ -83,6 +83,8 @@ pub struct HudState {
     pub tab_list: Option<TabListView>,
     /// Whether the player holds the tab-list key.
     pub show_tab_list: bool,
+    /// Local styling of the tab list.
+    pub tab_style: TabStyle,
     /// The tab completions the server offered for the open chat line.
     pub completions: Vec<String>,
     /// Counts the completion answers, so a new answer is told from the last.
@@ -104,9 +106,14 @@ pub struct HudState {
     pub active_effects: Vec<ActiveEffect>,
     /// The `(hits dealt, hurts taken)` totals of the session, for the combo counter mod.
     pub combat: (u32, u32),
-    /// The reach of the last confirmed hit, in hundredths of a block, for the
-    /// Reach Display mod.
-    pub last_reach_cm: Option<u16>,
+    /// Render the boss bar at a more compact size.
+    pub small_boss_bar: bool,
+    /// Draw local health numerically beside the hearts.
+    pub show_health_number: bool,
+    /// Hide numeric sidebar ranks and leave the server's text.
+    pub hide_sidebar_scores: bool,
+    /// Extra GUI units of space below chat history for lower HUD widgets.
+    pub chat_hud_clearance: u32,
 }
 
 /// The two columns of the vanilla F3 screen, as built by
@@ -271,6 +278,7 @@ impl Default for HudState {
             sidebar: None,
             tab_list: None,
             show_tab_list: false,
+            tab_style: TabStyle::default(),
             completions: Vec::new(),
             completions_serial: 0,
             boss: None,
@@ -280,7 +288,46 @@ impl Default for HudState {
             effects: Vec::new(),
             active_effects: Vec::new(),
             combat: (0, 0),
-            last_reach_cm: None,
+            small_boss_bar: false,
+            show_health_number: false,
+            hide_sidebar_scores: false,
+            chat_hud_clearance: 0,
+        }
+    }
+}
+
+/// How latency is displayed in the player list.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum TabPing {
+    /// Classic graphic bars.
+    #[default]
+    Bars,
+    /// Latency as a number of milliseconds.
+    Number,
+    /// No latency column.
+    Hidden,
+}
+
+/// Client-side player list presentation.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TabStyle {
+    /// Keep the usual head column where vanilla allows it.
+    pub heads: bool,
+    /// How latency is shown.
+    pub ping: TabPing,
+    /// Background opacity of the player rows. Server text uses the vanilla backdrop.
+    pub opacity: f32,
+    /// Show the number of entries.
+    pub count: bool,
+}
+
+impl Default for TabStyle {
+    fn default() -> Self {
+        Self {
+            heads: true,
+            ping: TabPing::Bars,
+            opacity: 128.0 / 255.0,
+            count: false,
         }
     }
 }

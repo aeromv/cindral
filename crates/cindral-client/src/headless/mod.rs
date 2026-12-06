@@ -143,7 +143,8 @@ pub fn run(args: &Args) -> Result<(), ClientError> {
                 RenderEvent::Ended(end) => {
                     report.error = Some(end.to_string());
                 }
-                RenderEvent::Inventory(_)
+                RenderEvent::Selection(_)
+                | RenderEvent::Inventory(_)
                 | RenderEvent::Creative(_)
                 | RenderEvent::TextScreen(_)
                 | RenderEvent::ServerPack(_)

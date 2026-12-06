@@ -486,6 +486,52 @@ fn a_hurt_status_of_another_entity_is_silent_because_the_server_sends_the_sound(
 }
 
 #[test]
+fn impact_ignores_incoming_stars_and_draws_a_confirmed_outgoing_normal_hit() {
+    use cindral_protocol::packets::play::clientbound::Animation;
+
+    let mut game = game_on_floor_with(BlockState::AIR);
+    game.entity_id = 7;
+    game.impact_extra = Some(0);
+    let mut queue = CommandQueue::default();
+    let (frames, _received) = mpsc::sync_channel(8);
+    game.entities.spawn_mob(
+        EntityId(30),
+        54,
+        DVec3::new(2.5, 64.0, 0.5),
+        0.0,
+        0.0,
+        0.0,
+        Vec3::ZERO,
+        EntityFlags::default(),
+    );
+    handle_net(
+        &mut game,
+        PlayEvent::Animation(Animation {
+            entity_id: 7,
+            animation: 4,
+        }),
+        &mut queue,
+        &frames,
+    );
+    handle_net(&mut game, hurt_status(7, 2), &mut queue, &frames);
+    assert!(game.particles.is_empty());
+    combat::after_attack(&mut game, EntityId(30));
+    assert!(
+        game.particles.is_empty(),
+        "an attack click alone is not a hit"
+    );
+    handle_net(&mut game, hurt_status(30, 2), &mut queue, &frames);
+    let count = game.particles.len();
+    assert!(count > 0, "normal outgoing damage produces Impact");
+    handle_net(&mut game, hurt_status(30, 2), &mut queue, &frames);
+    assert_eq!(
+        game.particles.len(),
+        count,
+        "duplicate damage does not redraw Impact"
+    );
+}
+
+#[test]
 fn a_critical_animation_throws_stars_for_three_ticks() {
     let mut game = game_on_floor_with(BlockState::AIR);
     let mut queue = CommandQueue::default();

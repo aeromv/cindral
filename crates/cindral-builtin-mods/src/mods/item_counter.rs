@@ -1,16 +1,14 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The item counter: how many splash potions, golden apples, ender pearls and
-//! arrows are left in the inventory, the counts a PvP fight is decided on.
+
+//! Counts only the selected item, or arrows when a bow is selected.
 
 use std::fmt::Write;
 
-use super::hud_style::hud_settings;
-use super::parse_color;
-use crate::context::ModContext;
-use crate::hud::{Anchor, HudContent, HudPlacement};
+use crate::context::{AmmoStack, ModContext};
+use crate::hud::{Anchor, HudContent, HudIcon, HudPlacement};
 use crate::id::{ModCategory, ModId};
 use crate::meta::ModMeta;
-use crate::settings::{ModSettings, SettingDef, SettingKind};
+use crate::settings::ModSettings;
 use crate::traits::{BuiltinMod, HudSpec};
 
 static META: ModMeta = ModMeta {
@@ -21,93 +19,102 @@ static META: ModMeta = ModMeta {
     default_enabled: false,
 };
 
-const SETTINGS: &[SettingDef] = hud_settings![
-    SettingDef {
-        key: "color",
-        label_key: "cindral.mods.item_counter.color",
-        kind: SettingKind::Color { default: "#ffffff" },
-    },
-    SettingDef {
-        key: "potions",
-        label_key: "cindral.mods.item_counter.potions",
-        kind: SettingKind::Toggle { default: true },
-    },
-    SettingDef {
-        key: "golden_apples",
-        label_key: "cindral.mods.item_counter.golden_apples",
-        kind: SettingKind::Toggle { default: true },
-    },
-    SettingDef {
-        key: "ender_pearls",
-        label_key: "cindral.mods.item_counter.ender_pearls",
-        kind: SettingKind::Toggle { default: true },
-    },
-    SettingDef {
-        key: "arrows",
-        label_key: "cindral.mods.item_counter.arrows",
-        kind: SettingKind::Toggle { default: true },
-    },
-    SettingDef {
-        key: "hide_zero",
-        label_key: "cindral.mods.item_counter.hide_zero",
-        kind: SettingKind::Toggle { default: true },
-    },
-];
+const ZERO_NOTICE_MS: u64 = 750;
 
-/// The item counter mod.
-pub(super) struct ItemCounter;
+#[derive(Default)]
+pub(super) struct ItemCounter {
+    slot: Option<u8>,
+    stack: Option<AmmoStack>,
+    zero_until: u64,
+}
 
 impl BuiltinMod for ItemCounter {
     fn meta(&self) -> &'static ModMeta {
         &META
     }
 
-    fn settings(&self) -> &'static [SettingDef] {
-        SETTINGS
-    }
-
     fn hud(&self) -> Option<HudSpec> {
         Some(HudSpec {
-            default_placement: HudPlacement::at(Anchor::BottomRight, -4.0, -40.0),
+            default_placement: HudPlacement::at(Anchor::BottomCenter, 106.0, -2.0),
         })
     }
 
-    fn draw(&self, ctx: &ModContext, settings: &ModSettings, out: &mut HudContent) {
-        let color = parse_color(settings.text("color"));
-        let counts = ctx.items;
-        let rows = [
-            ("potions", "Potions", counts.splash_potions),
-            ("golden_apples", "Gapples", counts.golden_apples),
-            ("ender_pearls", "Pearls", counts.ender_pearls),
-            ("arrows", "Arrows", counts.arrows),
-        ];
-        for (key, name, count) in rows {
-            if !settings.bool(key) || (count == 0 && settings.bool("hide_zero")) {
-                continue;
-            }
-            let _ = write!(out.line(color), "{name}: {count}");
+    fn update(&mut self, ctx: &ModContext, _settings: &ModSettings) {
+        let ammo = ctx.ammo;
+        if self.slot != Some(ammo.slot) {
+            self.slot = Some(ammo.slot);
+            self.stack = None;
         }
+        let next = ammo.stack.or_else(|| {
+            if ammo.empty {
+                self.stack.map(|stack| AmmoStack { count: 0, ..stack })
+            } else {
+                None
+            }
+        });
+        if let Some(stack) = next {
+            if stack.count == 0 && self.stack != next {
+                self.zero_until = ctx.now_ms.saturating_add(ZERO_NOTICE_MS);
+            }
+        }
+        self.stack = next;
+    }
+
+    fn draw(&self, ctx: &ModContext, _settings: &ModSettings, out: &mut HudContent) {
+        let Some(stack) = self.stack else { return };
+        if stack.count == 0 && ctx.now_ms >= self.zero_until {
+            return;
+        }
+        let color = if stack.count == 0 { 0xff4545 } else { 0xffffff };
+        let line = out.icon_line(
+            HudIcon::Item {
+                id: stack.id,
+                damage: stack.damage,
+            },
+            color,
+        );
+        line.stacked_icon = true;
+        let _ = write!(line.text, "{}", stack.count);
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::context::ItemCounts;
-    use crate::mods::drawn_texts;
+    use crate::AmmoContext;
 
     #[test]
-    fn counts_the_items_and_hides_the_empty_ones() {
-        let ctx = ModContext {
-            items: ItemCounts {
-                splash_potions: 14,
-                golden_apples: 0,
-                ender_pearls: 3,
-                arrows: 0,
+    fn a_depleted_selected_stack_shows_red_zero_once_and_never_follows_a_slot_switch() {
+        let mut counter = ItemCounter::default();
+        let settings = ModSettings::defaults(&[]);
+        let mut ctx = ModContext {
+            ammo: AmmoContext {
+                slot: 2,
+                empty: false,
+                stack: Some(AmmoStack {
+                    id: 373,
+                    damage: 16421,
+                    count: 1,
+                }),
             },
-            ..ModContext::default()
+            ..Default::default()
         };
-        let texts = drawn_texts(&ItemCounter, &ctx, &ModSettings::defaults(SETTINGS));
-        assert_eq!(texts, ["Potions: 14", "Pearls: 3"]);
+        counter.update(&ctx, &settings);
+        ctx.ammo.empty = true;
+        ctx.ammo.stack = None;
+        ctx.now_ms = 100;
+        counter.update(&ctx, &settings);
+        let mut out = HudContent::default();
+        counter.draw(&ctx, &settings, &mut out);
+        assert_eq!(out.lines()[0].text, "0");
+        assert_eq!(out.lines()[0].color, 0xff4545);
+        ctx.now_ms = 900;
+        counter.update(&ctx, &settings);
+        let mut out = HudContent::default();
+        counter.draw(&ctx, &settings, &mut out);
+        assert!(out.is_empty());
+        ctx.ammo.slot = 3;
+        counter.update(&ctx, &settings);
+        assert!(counter.stack.is_none());
     }
 }

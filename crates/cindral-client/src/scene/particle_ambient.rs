@@ -69,6 +69,8 @@ pub struct Viewer {
     pub running: bool,
     /// Creative mode with a barrier in hand (`showBarrierParticles`).
     pub sees_barriers: bool,
+    /// The local clear-weather option suppresses rain pictures, not its sound.
+    pub hide_rain: bool,
 }
 
 /// Queues and spawns the ambient particles of a tick; the buffer is reused.
@@ -122,6 +124,7 @@ impl AmbientSpawner {
                 setting,
                 update_count,
             };
+            let previous = self.requests.len();
             rain = rain_splashes(
                 world,
                 &weather,
@@ -130,6 +133,9 @@ impl AmbientSpawner {
                 &mut self.requests,
                 &mut self.rain_sound,
             );
+            if viewer.hide_rain {
+                self.requests.truncate(previous);
+            }
         }
         for request in self.requests.drain(..) {
             engine.spawn(&request, &filter);
@@ -177,6 +183,7 @@ mod tests {
             motion: DVec3::ZERO,
             running: false,
             sees_barriers: false,
+            hide_rain: false,
         };
         AmbientSpawner::default().tick(&mut engine, &world, &viewer, 0.0, 0, ParticleSetting::All);
         assert!(engine.is_empty());
@@ -207,6 +214,7 @@ mod tests {
             motion: DVec3::ZERO,
             running: false,
             sees_barriers: false,
+            hide_rain: false,
         };
         let mut spawner = AmbientSpawner::default();
         for tick in 0..200 {
@@ -248,6 +256,7 @@ mod tests {
             motion: DVec3::ZERO,
             running: false,
             sees_barriers: false,
+            hide_rain: false,
         };
         let mut spawner = AmbientSpawner::default();
         for tick in 0..100 {

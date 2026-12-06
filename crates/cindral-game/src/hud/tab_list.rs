@@ -58,14 +58,16 @@ pub struct TabListFrame {
     pub footer: Option<Vec<Run>>,
 }
 
-/// The tab list the player sees, or `None` when nobody is listed.
+/// The tab list the player sees, including server text when there are no rows.
 #[must_use]
 pub fn tab_list_frame(
     list: &PlayerList,
     scoreboard: &Scoreboard,
     translations: &LangTable,
 ) -> Option<TabListFrame> {
-    if list.is_empty() {
+    let header = non_empty(list.header(), translations);
+    let footer = non_empty(list.footer(), translations);
+    if list.is_empty() && header.is_none() && footer.is_none() {
         return None;
     }
     let objective = scoreboard.display_slot(SLOT_LIST);
@@ -92,8 +94,8 @@ pub fn tab_list_frame(
     Some(TabListFrame {
         rows,
         value_style,
-        header: non_empty(list.header(), translations),
-        footer: non_empty(list.footer(), translations),
+        header,
+        footer,
     })
 }
 
@@ -253,6 +255,22 @@ mod tests {
         let frame = frame(&players, &Scoreboard::new());
         assert_eq!(frame.value_style, None);
         assert_eq!(frame.rows[0].score, None);
+    }
+
+    #[test]
+    fn server_text_stays_present_when_no_player_rows_are_listed() {
+        let mut players = PlayerList::new();
+        players.set_header_footer(&PlayerListHeaderFooter {
+            header: r#"{"text":"Match rules","color":"gold"}"#.to_owned(),
+            footer: r#"{"text":"Read before joining"}"#.to_owned(),
+        });
+        let frame = tab_list_frame(&players, &Scoreboard::new(), &LangTable::default()).unwrap();
+        assert!(frame.rows.is_empty());
+        assert_eq!(plain(frame.header.as_deref().unwrap()), "Match rules");
+        assert_eq!(
+            plain(frame.footer.as_deref().unwrap()),
+            "Read before joining"
+        );
     }
 
     #[test]

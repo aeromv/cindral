@@ -52,6 +52,52 @@ pub fn discover_packs(folder: &Path) -> Vec<DiscoveredPack> {
     packs
 }
 
+/// A cheap fingerprint of discovery inputs. It does not open archives or
+/// walk the assets of a pack directory.
+#[must_use]
+pub fn discovery_stamp(root: &Path) -> u64 {
+    use std::hash::{Hash, Hasher};
+
+    fn visit(root: &Path, depth: usize, hash: &mut impl Hasher) {
+        let Ok(entries) = std::fs::read_dir(root) else {
+            return;
+        };
+        let mut paths: Vec<_> = entries.flatten().map(|entry| entry.path()).collect();
+        paths.sort_unstable();
+        for path in paths {
+            let Some(name) = path.file_name().and_then(|name| name.to_str()) else {
+                continue;
+            };
+            let stamp = |path: &Path, hash: &mut _| {
+                if let Ok(metadata) = path.metadata() {
+                    true.hash(hash);
+                    metadata.len().hash(hash);
+                    metadata.modified().ok().hash(hash);
+                } else {
+                    false.hash(hash);
+                }
+            };
+            if path.is_dir() {
+                if is_pack_directory(&path) {
+                    name.hash(hash);
+                    stamp(&path.join(PACK_MCMETA), hash);
+                    stamp(&path.join(PACK_PNG), hash);
+                } else if depth < MAX_DEPTH && !name.starts_with('.') {
+                    name.hash(hash);
+                    visit(&path, depth + 1, hash);
+                }
+            } else if is_zip_name(name) {
+                name.hash(hash);
+                stamp(&path, hash);
+            }
+        }
+    }
+
+    let mut hash = std::collections::hash_map::DefaultHasher::new();
+    visit(root, 0, &mut hash);
+    hash.finish()
+}
+
 /// Adds the packs of `directory` to `found`; `prefix` is its path below the
 /// packs folder (empty for the folder itself).
 fn scan(directory: &Path, prefix: &str, depth: usize, found: &mut Vec<DiscoveredPack>) {
@@ -165,6 +211,23 @@ mod tests {
         std::fs::create_dir_all(&root).unwrap();
         let text = format!(r#"{{"pack":{{"pack_format":1,"description":"{description}"}}}}"#);
         std::fs::write(root.join(PACK_MCMETA), text).unwrap();
+    }
+
+    #[test]
+    fn the_stamp_changes_when_a_nested_pack_is_added_or_a_zip_copy_grows() {
+        let folder = temp_folder("watch");
+        let empty = discovery_stamp(&folder);
+        pack_dir(&folder, "Nested/Example", "A pack");
+        let directory_added = discovery_stamp(&folder);
+        assert_ne!(directory_added, empty);
+        assert_eq!(directory_added, discovery_stamp(&folder));
+
+        let zip = folder.join("Nested/copy.zip");
+        std::fs::write(&zip, b"PK").unwrap();
+        let copying = discovery_stamp(&folder);
+        std::fs::write(&zip, b"PK with more bytes").unwrap();
+        assert_ne!(copying, discovery_stamp(&folder));
+        let _ = std::fs::remove_dir_all(&folder);
     }
 
     #[test]

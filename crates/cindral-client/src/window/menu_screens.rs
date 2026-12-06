@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use cindral_core::lang::Lang;
 use cindral_ui::game_menu::GameMenuAction;
-use cindral_ui::menus::{draw_toast, TitleStyle, Toast};
+use cindral_ui::menus::{draw_toast, ModsOutcome, TitleStyle, Toast};
 use cindral_ui::{FontAtlas, Ui};
 use winit::event::KeyEvent;
 use winit::event_loop::ActiveEventLoop;
@@ -81,6 +81,10 @@ impl App {
             // Leaving the connecting screen for the list cancels the attempt.
             MenuCommand::GoTo(Screen::ServerList) if self.screen == Screen::Connecting => {
                 self.disconnect();
+            }
+            MenuCommand::Mods(ModsOutcome::Layout(cards)) => {
+                self.options.menu.mods_cards = cards;
+                self.save_options();
             }
             MenuCommand::Mods(change) => self.apply_mods_change(&change),
             MenuCommand::Update => {

@@ -44,3 +44,4 @@ pub use state::{
     ChatInputView, ChatLineView, ChatRunView, ChatStyle, DebugF3View, HudState, LagometerView,
     HOTBAR_SLOTS,
 };
+pub use state::{TabPing, TabStyle};

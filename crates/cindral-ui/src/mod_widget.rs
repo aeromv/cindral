@@ -78,6 +78,8 @@ impl Default for WidgetStyle {
 /// never knows items or sprite sheets, only what to draw.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub enum ModIcon {
+    /// An original eight-pixel HUD glyph.
+    Pictogram([u8; 8]),
     /// No picture.
     #[default]
     None,
@@ -108,6 +110,10 @@ pub struct ModLine {
     pub detail: String,
     /// The colour of the detail as `0xRRGGBB`.
     pub detail_color: u32,
+    /// Place the timer before the name in a compact row.
+    pub inline_detail: bool,
+    /// Centers an item icon above the text.
+    pub stacked_icon: bool,
 }
 
 impl ModLine {
@@ -120,6 +126,8 @@ impl ModLine {
             icon: ModIcon::None,
             detail: String::new(),
             detail_color: color,
+            inline_detail: false,
+            stacked_icon: false,
         }
     }
 
@@ -130,22 +138,44 @@ impl ModLine {
 
     /// The height of the row, in GUI units.
     fn height(&self) -> f32 {
-        if self.is_tall() {
+        if self.stacked_icon {
+            24.0
+        } else if self.inline_detail {
+            12.0
+        } else if self.is_tall() {
             ICON_ROW
         } else {
             LINE_HEIGHT
         }
     }
 
+    fn icon_size(&self) -> f32 {
+        if self.inline_detail {
+            10.0
+        } else {
+            ICON_ROW
+        }
+    }
+
+    fn text_width(&self, font: &FontAtlas) -> f32 {
+        let main = font.measure(&self.text, 1.0);
+        let detail = font.measure(&self.detail, 1.0);
+        if self.inline_detail && !self.text.is_empty() && !self.detail.is_empty() {
+            main + detail + 3.0
+        } else {
+            main.max(detail)
+        }
+    }
+
     /// The width of the row, in GUI units.
     fn width(&self, font: &FontAtlas) -> f32 {
-        let text = font
-            .measure(&self.text, 1.0)
-            .max(font.measure(&self.detail, 1.0));
-        if self.icon == ModIcon::None {
+        let text = self.text_width(font);
+        if self.stacked_icon {
+            text.max(15.0)
+        } else if self.icon == ModIcon::None {
             text
         } else {
-            ICON_ROW + ICON_GAP + text
+            self.icon_size() + ICON_GAP + text
         }
     }
 }
@@ -463,34 +493,75 @@ fn draw_line(
     style: &WidgetStyle,
     font: &FontAtlas,
 ) {
+    if line.stacked_icon {
+        if let ModIcon::Item { key, glint } = line.icon {
+            list.item(
+                key,
+                origin.rect((inner_width - 15.0) * 0.5, row_top, 15.0, 15.0),
+                glint,
+            );
+        }
+        let x = (inner_width - font.measure(&line.text, 1.0)) * 0.5;
+        draw_text(
+            list,
+            origin.at(x, row_top + 15.0),
+            &line.text,
+            rgb(line.color),
+            style.shadow,
+            origin.unit,
+        );
+        return;
+    }
     let has_icon = line.icon != ModIcon::None;
-    let text_width = font
-        .measure(&line.text, 1.0)
-        .max(font.measure(&line.detail, 1.0));
+    let text_width = line.text_width(font);
+    let icon_size = line.icon_size();
+    let icon_y = row_top + ((line.height() - icon_size) * 0.5).floor();
     let icon_x = if mirrored {
-        inner_width - ICON_ROW
+        inner_width - icon_size
     } else {
         0.0
     };
     let text_left = match (mirrored, has_icon) {
         (false, false) => 0.0,
-        (false, true) => ICON_ROW + ICON_GAP,
+        (false, true) => icon_size + ICON_GAP,
         (true, false) => inner_width - text_width,
-        (true, true) => inner_width - ICON_ROW - ICON_GAP - text_width,
+        (true, true) => inner_width - icon_size - ICON_GAP - text_width,
     };
     match line.icon {
         ModIcon::None => {}
+        ModIcon::Pictogram(rows) => {
+            let at = |x: usize, y: usize| (icon_x + x as f32 + 1.0, icon_y + y as f32 + 1.0);
+            for (y, row) in rows.into_iter().enumerate() {
+                for x in 0..8 {
+                    if row & (1 << (7 - x)) != 0 {
+                        let (x, y) = at(x, y);
+                        list.rect(
+                            origin.rect(x + 1.0, y + 1.0, 1.0, 1.0),
+                            [0.16, 0.10, 0.06, 0.85],
+                        );
+                    }
+                }
+            }
+            for (y, row) in rows.into_iter().enumerate() {
+                for x in 0..8 {
+                    if row & (1 << (7 - x)) != 0 {
+                        let (x, y) = at(x, y);
+                        list.rect(origin.rect(x, y, 1.0, 1.0), [1.0, 0.68, 0.40, 1.0]);
+                    }
+                }
+            }
+        }
         ModIcon::Item { key, glint } => {
             list.item(
                 key,
-                origin.rect(icon_x + 1.0, row_top + 1.0, ICON_ROW - 2.0, ICON_ROW - 2.0),
+                origin.rect(icon_x + 1.0, icon_y + 1.0, icon_size - 2.0, icon_size - 2.0),
                 glint,
             );
         }
         ModIcon::Image { src } => {
             list.image(
                 src,
-                origin.rect(icon_x, row_top, ICON_ROW, ICON_ROW),
+                origin.rect(icon_x, icon_y, icon_size, icon_size),
                 [1.0; 4],
             );
         }
@@ -504,6 +575,32 @@ fn draw_line(
             text_left
         }
     };
+    if line.inline_detail {
+        let y = row_top + ((line.height() - LINE_HEIGHT) * 0.5).floor();
+        let name_x = text_left
+            + if line.detail.is_empty() {
+                0.0
+            } else {
+                font.measure(&line.detail, 1.0) + 3.0
+            };
+        draw_text(
+            list,
+            origin.at(text_left, y),
+            &line.detail,
+            rgb(line.detail_color),
+            style.shadow,
+            origin.unit,
+        );
+        draw_text(
+            list,
+            origin.at(name_x, y),
+            &line.text,
+            rgb(line.color),
+            style.shadow,
+            origin.unit,
+        );
+        return;
+    }
     let (name_y, detail_y) = if line.detail.is_empty() {
         (((line.height() - LINE_HEIGHT) / 2.0).floor(), 0.0)
     } else {

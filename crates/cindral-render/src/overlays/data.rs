@@ -17,6 +17,8 @@ pub struct ScreenOverlays {
     pub underwater: Option<Underwater>,
     /// The `fire_layer_1` layer of a burning player (`renderFireInFirstPerson`).
     pub fire: Option<u32>,
+    /// Lower the first-person flame quads.
+    pub low_fire: bool,
     /// The pumpkin on the head (`GuiIngame.renderPumpkinOverlay`).
     pub pumpkin: bool,
     /// The purple veil of a nether portal (`GuiIngame.func_180474_b`).

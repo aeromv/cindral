@@ -114,7 +114,7 @@ impl BuiltinMod for ArmorStatus {
 
     fn hud(&self) -> Option<HudSpec> {
         Some(HudSpec {
-            default_placement: HudPlacement::at(Anchor::BottomRight, -4.0, -4.0),
+            default_placement: HudPlacement::at(Anchor::TopLeft, 4.0, 42.0),
         })
     }
 

@@ -1,6 +1,15 @@
 # Changelog
 
-## 0.9.13 � 5 December 2026
+## 0.9.14 — 6 December 2026
+
+- The Mods menu starts in List view. Switch to Cards from the search row at any time.
+- The HUD makes room for default widgets. Potion effects use compact timers, and Ammo Display shows only the selected item.
+- Impact plays on outgoing hits. A softer Hit Color keeps skin and armor details visible.
+- Resource packs appear while their menu is open. Tab keeps the server's formatted header and footer.
+- Added HUD and visual options including Status Bar, Small Boss Bar, Low Fire and WorldEdit CUI.
+- Particles sample only the texture they use.
+
+## 0.9.13 — 5 December 2026
 
 - Terrain uses less GPU memory and smaller vertex uploads, with the same block detail and lighting.
 - Added Match F3, a compact FPS, 1% low and ping panel. Enable it in Video Settings > Other.

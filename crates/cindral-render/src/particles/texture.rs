@@ -87,6 +87,34 @@ pub(super) fn fallback_explosion() -> SkyImage {
     }
 }
 
+/// Original eight-pixel combat silhouettes, with a dark rim and lit faces.
+pub(super) fn impact_sheet() -> SkyImage {
+    let crit = [
+        "..#.....", "..X....#", "...X..X.", "#..X.X..", ".XXXXXX#", "...XX...", "..X..X..",
+        ".#....#.",
+    ];
+    let enchanted = [
+        ".....#..", ".#...X..", ".XX.X...", "..#.....", ".....#..", "...X.XX.", "..X...#.",
+        "..#.....",
+    ];
+    let rgba = crit
+        .iter()
+        .zip(enchanted)
+        .flat_map(|(a, b)| {
+            a.bytes().chain(b.bytes()).flat_map(|mark| match mark {
+                b'X' => [255, 255, 255, 255],
+                b'#' => [105, 105, 105, 255],
+                _ => [0, 0, 0, 0],
+            })
+        })
+        .collect();
+    SkyImage {
+        width: 16,
+        height: 8,
+        rgba,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

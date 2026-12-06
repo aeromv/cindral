@@ -12,6 +12,8 @@
 /// second) leave room for lag without crediting an unrelated hit.
 const CONFIRM_TICKS: u64 = 10;
 
+use cindral_game::combat::HitStars;
+
 /// The hits dealt and the hurts taken so far.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(in crate::game) struct CombatLog {
@@ -19,17 +21,22 @@ pub(in crate::game) struct CombatLog {
     hurts: u32,
     /// The last attack not yet answered: the target and the tick it was sent.
     pending: Option<(i32, u64)>,
-    /// The reach of the pending attack, in hundredths of a block.
-    pending_reach_cm: Option<u16>,
-    /// The reach of the last confirmed hit (Reach Display).
-    last_reach_cm: Option<u16>,
+    pending_stars: HitStars,
 }
 
 impl CombatLog {
-    /// Notes an attack on `target` at `tick`, `reach_cm` away.
-    pub(in crate::game) fn attacked(&mut self, target: i32, tick: u64, reach_cm: Option<u16>) {
+    /// Notes an attack on `target` at `tick`.
+    pub(in crate::game) fn attacked(&mut self, target: i32, tick: u64) {
         self.pending = Some((target, tick));
-        self.pending_reach_cm = reach_cm;
+        self.pending_stars = HitStars::default();
+    }
+
+    pub(in crate::game) fn set_pending_stars(&mut self, stars: HitStars) {
+        self.pending_stars = stars;
+    }
+
+    pub(in crate::game) fn hit_stars(&mut self) -> HitStars {
+        std::mem::take(&mut self.pending_stars)
     }
 
     /// Notes that `entity` was hurt at `tick`; counts a hit when it is the
@@ -41,9 +48,6 @@ impl CombatLog {
         if confirmed {
             self.pending = None;
             self.hits = self.hits.saturating_add(1);
-            if let Some(reach) = self.pending_reach_cm.take() {
-                self.last_reach_cm = Some(reach);
-            }
         }
         confirmed
     }
@@ -59,11 +63,6 @@ impl CombatLog {
     pub(in crate::game) fn totals(&self) -> (u32, u32) {
         (self.hits, self.hurts)
     }
-
-    /// The reach of the last confirmed hit, in hundredths of a block.
-    pub(in crate::game) fn last_reach_cm(&self) -> Option<u16> {
-        self.last_reach_cm
-    }
 }
 
 #[cfg(test)]
@@ -73,7 +72,7 @@ mod tests {
     #[test]
     fn a_hurt_target_right_after_an_attack_is_a_hit() {
         let mut log = CombatLog::default();
-        log.attacked(7, 100, None);
+        log.attacked(7, 100);
         assert!(log.entity_hurt(7, 101));
         assert_eq!(log.totals(), (1, 0));
     }
@@ -81,7 +80,7 @@ mod tests {
     #[test]
     fn one_attack_counts_once_even_if_the_hurt_is_reported_twice() {
         let mut log = CombatLog::default();
-        log.attacked(7, 100, None);
+        log.attacked(7, 100);
         assert!(log.entity_hurt(7, 100));
         assert!(!log.entity_hurt(7, 100), "status and animation of one hit");
         assert_eq!(log.totals(), (1, 0));
@@ -90,7 +89,7 @@ mod tests {
     #[test]
     fn another_entity_or_a_late_hurt_is_not_the_answer() {
         let mut log = CombatLog::default();
-        log.attacked(7, 100, None);
+        log.attacked(7, 100);
         assert!(!log.entity_hurt(8, 101));
         assert!(!log.entity_hurt(7, 100 + CONFIRM_TICKS + 1));
         assert_eq!(log.totals(), (0, 0));

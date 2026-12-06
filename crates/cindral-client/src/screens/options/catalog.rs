@@ -56,6 +56,15 @@ impl Catalog {
         &self.languages
     }
 
+    /// Replaces just pack discovery results, leaving languages intact.
+    pub fn update_packs(&mut self, packs: Vec<DiscoveredPack>) -> bool {
+        if self.packs == packs {
+            return false;
+        }
+        self.packs = packs;
+        true
+    }
+
     /// The packs found in the packs folder.
     #[must_use]
     pub fn packs(&self) -> &[DiscoveredPack] {

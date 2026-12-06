@@ -20,6 +20,12 @@ use crate::screens::creative::view::CreativeView;
 impl WorldView {
     /// The newest HUD the game thread published.
     #[must_use]
+    pub fn movement(&self) -> [bool; 4] {
+        self.view.movement
+    }
+
+    /// The most recent HUD facts from the game thread.
+    #[must_use]
     pub fn hud(&self) -> &HudState {
         &self.hud
     }

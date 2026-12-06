@@ -31,9 +31,6 @@ pub struct CombatInfo {
     pub hits: u32,
     /// Times the local player was hurt.
     pub hurts: u32,
-    /// The distance of the last confirmed hit, eye to the point hit, in
-    /// hundredths of a block (Reach Display).
-    pub last_reach_cm: Option<u16>,
 }
 
 /// An item shown by the armor status mod.
@@ -73,12 +70,20 @@ pub struct ModContext {
     pub frame_ms: f32,
     /// Position of the player's feet, in blocks.
     pub position: [f64; 3],
+    /// Whether to mask the local position in HUD elements.
+    pub hide_coordinates: bool,
+    /// Whether Toggle Sprint has latched the sprint key.
+    pub sprint_latched: bool,
+    /// Whether Info Bar or CPS is already showing click rates.
+    pub separate_click_readout: bool,
     /// Horizontal view angle, in degrees.
     pub yaw: f32,
     /// Vertical view angle, in degrees.
     pub pitch: f32,
     /// Whether the player is sprinting.
     pub sprinting: bool,
+    /// Walk, sneak, sprint and fly as reported by the simulation.
+    pub movement: [bool; 4],
     /// Left clicks since the previous frame.
     pub left_clicks: u32,
     /// Right clicks since the previous frame.
@@ -97,21 +102,28 @@ pub struct ModContext {
     pub effects: [Option<EffectInfo>; MAX_EFFECTS],
     /// The time of the computer: hour (0 to 23), minute and second.
     pub local_time: Option<[u8; 3]>,
-    /// The memory the client uses, in megabytes, when the platform says.
-    pub memory_mb: Option<u32>,
-    /// The PvP items left in the inventory.
-    pub items: ItemCounts,
+    /// Current hotbar selection and the matching inventory count.
+    pub ammo: AmmoContext,
 }
 
-/// How many of the items a PvP fight is decided on are in the inventory.
+/// The hotbar selection observed this frame.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub struct ItemCounts {
-    /// Splash potions of any kind.
-    pub splash_potions: u32,
-    /// Golden apples, normal and enchanted.
-    pub golden_apples: u32,
-    /// Ender pearls.
-    pub ender_pearls: u32,
-    /// Arrows.
-    pub arrows: u32,
+pub struct AmmoContext {
+    /// Index of the selected hotbar slot.
+    pub slot: u8,
+    /// The selected slot is now empty.
+    pub empty: bool,
+    /// The relevant item and its inventory count, when available.
+    pub stack: Option<AmmoStack>,
+}
+
+/// One selected consumable or ammunition for a selected bow.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AmmoStack {
+    /// The displayed item's protocol 47 id.
+    pub id: i16,
+    /// Its item damage or variant.
+    pub damage: i16,
+    /// How many are in the main inventory and hotbar.
+    pub count: u32,
 }

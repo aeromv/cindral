@@ -209,7 +209,11 @@ pub fn chat_run_at(
         line_count: (style.height_focused_px() / 9).max(0) as usize,
     };
     // LWJGL reports the pointer from the bottom-left.
-    let from_bottom = (pointer.0 as i32, viewport.1 as i32 - pointer.1 as i32);
+    let shift = state.chat_hud_clearance as i32 * geometry.scale_factor;
+    let from_bottom = (
+        pointer.0 as i32,
+        viewport.1 as i32 - pointer.1 as i32 - shift,
+    );
     let hit = wrap::hit_row(from_bottom, &geometry, rows.len(), scroll)?;
     let row = rows.get(rows.len() - 1 - hit.row)?;
     let index = wrap::piece_at(&row.pieces, hit.x, &|c| font.advance(c, 1.0))?;
@@ -257,7 +261,7 @@ fn draw_chat_log(list: &mut DrawList, state: &HudState, gh: f32, sf: f32, font: 
         .now
         .map_or(0, |now| (now.elapsed().as_millis() / 50) as u32);
 
-    let (ox, oy) = (2.0 * sf, (gh - 28.0) * sf);
+    let (ox, oy) = (2.0 * sf, (gh - 28.0 - state.chat_hud_clearance as f32) * sf);
     for (i, row) in visible.iter().rev().enumerate() {
         if row.alpha <= (3.0 / 255.0) {
             continue;
@@ -493,8 +497,14 @@ mod tests {
         let on_first = chat_run_at(&state, viewport, &font, (6.0, 330.0));
         assert_eq!(on_first.map(|run| run.text), Some("ab ".to_string()));
         assert!(chat_run_at(&state, viewport, &font, (600.0, 330.0)).is_none());
-        state.chat_open = false;
+        state.chat_hud_clearance = 30;
         assert!(chat_run_at(&state, viewport, &font, (6.0, 330.0)).is_none());
+        assert_eq!(
+            chat_run_at(&state, viewport, &font, (23.0, 300.0)).and_then(|run| run.insertion),
+            Some("Steve".to_string())
+        );
+        state.chat_open = false;
+        assert!(chat_run_at(&state, viewport, &font, (6.0, 300.0)).is_none());
     }
 
     #[test]

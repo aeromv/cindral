@@ -62,6 +62,8 @@ pub struct HitEmitter {
     /// The star it throws.
     pub star: HitStar,
     age: u8,
+    /// Whether this burst belongs to an outgoing Impact hit.
+    pub outgoing_hit: bool,
 }
 
 impl HitEmitter {
@@ -73,6 +75,7 @@ impl HitEmitter {
             target,
             star,
             age: 0,
+            outgoing_hit: false,
         }
     }
 
@@ -86,14 +89,24 @@ impl HitEmitter {
 /// The particles of one burst around a body of `width` by `height` standing
 /// at `feet` (`EntityParticleEmitter.onUpdate`): sixteen random points of the
 /// unit ball, kept when they fall in it, scaled to a quarter of the body.
-pub fn burst(rng: &mut JavaRandom, feet: DVec3, width: f64, height: f64) -> Vec<StarSpawn> {
-    let mut spawns = Vec::new();
-    for _ in 0..TRIES {
+pub fn burst(
+    rng: &mut JavaRandom,
+    feet: DVec3,
+    width: f64,
+    height: f64,
+    extra: u8,
+) -> impl Iterator<Item = StarSpawn> + use<> {
+    const MAX_EXTRA: usize = 8;
+    let mut spawns = [None; TRIES + MAX_EXTRA];
+    for slot in spawns
+        .iter_mut()
+        .take(TRIES + usize::from(extra).min(MAX_EXTRA))
+    {
         let x = f64::from(rng.next_float() * 2.0 - 1.0);
         let y = f64::from(rng.next_float() * 2.0 - 1.0);
         let z = f64::from(rng.next_float() * 2.0 - 1.0);
         if x * x + y * y + z * z <= 1.0 {
-            spawns.push(StarSpawn {
+            *slot = Some(StarSpawn {
                 position: DVec3::new(
                     feet.x + x * width / 4.0,
                     feet.y + height / 2.0 + y * height / 4.0,
@@ -103,7 +116,7 @@ pub fn burst(rng: &mut JavaRandom, feet: DVec3, width: f64, height: f64) -> Vec<
             });
         }
     }
-    spawns
+    spawns.into_iter().flatten()
 }
 
 /// What the local attacker sees of its own hit on `target`.
@@ -197,7 +210,7 @@ mod tests {
         let feet = DVec3::new(10.0, 64.0, -3.0);
         let mut seen = 0;
         for _ in 0..50 {
-            for star in burst(&mut rng, feet, 0.6, 1.8) {
+            for star in burst(&mut rng, feet, 0.6, 1.8, 0) {
                 seen += 1;
                 assert!((star.position.x - 10.0).abs() <= 0.15 + 1e-9);
                 assert!((star.position.z + 3.0).abs() <= 0.15 + 1e-9);

@@ -45,6 +45,8 @@ pub struct SkyTextures {
     pub snow: Option<SkyImage>,
     /// `textures/particle/particles.png`, the 16 x 16 sheet of the particles.
     pub particles: Option<SkyImage>,
+    /// The particle sheet was supplied by an active resource pack.
+    pub pack_particle_art: bool,
     /// `textures/particle/footprint.png`, the picture of a footprint.
     pub footprint: Option<SkyImage>,
     /// `textures/entity/explosion.png`, the 16 frames of the large explosion.

@@ -62,6 +62,9 @@ pub(super) struct Game {
     /// The ambient sources of the particles (blocks, rain, sprint dust).
     pub(super) ambient: crate::scene::particle_ambient::AmbientSpawner,
     /// How many particles are created (`GameSettings.particleSetting`).
+    pub(super) impact_extra: Option<u8>,
+    pub(super) cui: super::cui::Cui,
+    pub(super) clear_overworld_weather: bool,
     pub(super) particle_setting: cindral_game::particles::ParticleSetting,
     /// What the screen overlays need to know of the player (P8-f).
     pub(super) overlays: crate::scene::overlay_state::OverlayTracker,
@@ -184,6 +187,9 @@ impl Game {
             world: None,
             particles: cindral_game::particles::ParticleEngine::new(PARTICLE_SEED),
             ambient: crate::scene::particle_ambient::AmbientSpawner::default(),
+            impact_extra: None,
+            cui: Default::default(),
+            clear_overworld_weather: false,
             particle_setting: cindral_game::particles::ParticleSetting::default(),
             overlays: crate::scene::overlay_state::OverlayTracker::default(),
             dirty: BTreeSet::new(),
@@ -407,7 +413,6 @@ impl Game {
             effects: self.hud_view.views().effects.clone(),
             active_effects: self.server.effects().iter().copied().collect(),
             combat: self.combat_log.totals(),
-            last_reach_cm: self.combat_log.last_reach_cm(),
             ping_ms: self.local_ping_ms(),
             ..HudState::default()
         }

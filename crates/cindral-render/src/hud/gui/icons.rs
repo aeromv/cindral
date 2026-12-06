@@ -87,6 +87,26 @@ pub(super) fn draw_icons_layer(
         draw_bottom_bar(&mut canvas, state, font, icons);
         if let Some(vitals) = &state.vitals {
             draw_vitals(&mut canvas, vitals, icons);
+            if state.show_health_number {
+                let health = format!("{:.1}", state.health.max(0.0));
+                let x = (canvas.width / 2 - 94) as f32 - font.measure(&health, 1.0);
+                let y = (canvas.height - 39) as f32;
+                let runs = [crate::hud::ChatRunView {
+                    text: health,
+                    color: [255, 82, 69],
+                    ..Default::default()
+                }];
+                super::runs::draw_runs(
+                    canvas.list,
+                    font,
+                    state,
+                    [x * canvas.scale, y * canvas.scale],
+                    &runs,
+                    canvas.scale,
+                    1.0,
+                    true,
+                );
+            }
         }
     }
 }

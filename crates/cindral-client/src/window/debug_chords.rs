@@ -120,6 +120,11 @@ impl App {
             return Vec::new();
         }
         let mut lines = Vec::new();
+        if self.mods.enabled("worldedit_cui").is_some() {
+            if let Some(world) = self.world.as_ref() {
+                lines.extend_from_slice(world.region_lines());
+            }
+        }
         if self.show_hitboxes {
             lines.extend(hitbox_lines(&self.frame.entities));
         }

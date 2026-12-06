@@ -71,7 +71,7 @@ impl BuiltinMod for Keystrokes {
 
     fn hud(&self) -> Option<HudSpec> {
         Some(HudSpec {
-            default_placement: HudPlacement::at(Anchor::TopLeft, 4.0, 90.0),
+            default_placement: HudPlacement::at(Anchor::BottomLeft, 4.0, -4.0),
         })
     }
 
@@ -94,7 +94,7 @@ impl BuiltinMod for Keystrokes {
         let mut y = 2.0 * step;
         if settings.bool("mouse") {
             let half = (width - GAP) / 2.0;
-            let cps = settings.bool("cps");
+            let cps = settings.bool("cps") && !ctx.separate_click_readout;
             let buttons = [
                 (0.0, "LMB", keys.attack, self.left.total),
                 (half + GAP, "RMB", keys.use_item, self.right.total),

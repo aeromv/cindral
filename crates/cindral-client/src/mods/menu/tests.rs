@@ -80,10 +80,32 @@ fn every_mod_is_listed_with_translated_texts() {
 }
 
 #[test]
-fn cards_follow_the_order_of_their_categories() {
+fn visual_sections_begin_with_the_game_interface() {
     let view = build(&registry(), &lang());
-    let categories: Vec<_> = view.cards.iter().map(|c| c.category).collect();
-    assert!(categories.windows(2).all(|pair| pair[0] <= pair[1]));
+    let ids: Vec<_> = view.cards.iter().map(|card| card.id.as_str()).collect();
+    assert_eq!(
+        &ids[..13],
+        &[
+            "info_bar",
+            "status_bar",
+            "armor_status",
+            "potion_effects",
+            "item_counter",
+            "direction_hud",
+            "small_boss_bar",
+            "tablist",
+            "custom_environment",
+            "dynamic_lights",
+            "motion_blur",
+            "low_fire",
+            "clear_water",
+        ]
+    );
+    assert!(!ids
+        .iter()
+        .any(|id| matches!(*id, "memory" | "reach_display")));
+    assert_eq!(view.sections[0].0, 0);
+    assert!(view.sections.windows(2).all(|pair| pair[0].0 < pair[1].0));
     assert!(view
         .cards
         .iter()

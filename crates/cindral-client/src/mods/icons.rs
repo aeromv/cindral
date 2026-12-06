@@ -50,15 +50,34 @@ impl ModIcons<'_> {
             HudIcon::None => ModIcon::None,
             HudIcon::Armor(slot) => self.item(ARMOR_START + usize::from(slot)),
             HudIcon::Held => self.item(HOTBAR_START + usize::from(self.selected.min(8))),
+            HudIcon::Item { id, damage } => self.stack_icon(&ItemStack {
+                item_id: id,
+                stack_size: 1,
+                damage,
+                nbt: None,
+            }),
             HudIcon::Effect(id) => self.status(id),
+            HudIcon::Movement(state) => ModIcon::Pictogram(match state {
+                1 => [0x18, 0x18, 0x2c, 0x7a, 0x18, 0x3c, 0x64, 0x42],
+                2 => [0x00, 0x0c, 0x0c, 0x3c, 0x6e, 0x38, 0x24, 0x26],
+                3 => [0x18, 0x18, 0x5a, 0x7e, 0x18, 0x24, 0x24, 0x00],
+                _ => [0x18, 0x18, 0x3c, 0x5a, 0x18, 0x2c, 0x24, 0x42],
+            }),
         }
     }
 
     fn item(&self, slot: usize) -> ModIcon {
-        let (Some(slots), Some(items)) = (self.slots, self.items) else {
+        let Some(slots) = self.slots else {
             return ModIcon::None;
         };
         let Some(stack) = slots.get(slot).and_then(Option::as_ref) else {
+            return ModIcon::None;
+        };
+        self.stack_icon(stack)
+    }
+
+    fn stack_icon(&self, stack: &ItemStack) -> ModIcon {
+        let Some(items) = self.items else {
             return ModIcon::None;
         };
         let item = slot_item(items, stack);

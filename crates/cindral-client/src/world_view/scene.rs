@@ -53,6 +53,7 @@ impl WorldView {
         partial_ticks: f32,
         origin: glam::DVec3,
         items: Option<&crate::resources::item_icons::ItemResources>,
+        impact: Option<crate::scene::particles::ImpactStyle>,
     ) {
         let context = self.mesher.model_context();
         crate::scene::particles::sprites_into(
@@ -60,6 +61,7 @@ impl WorldView {
             &self.view.particles,
             partial_ticks,
             origin,
+            impact,
             &crate::scene::particles::Pictures {
                 blocks: |state| crate::scene::particles::block_sprite(context?, state),
                 items: |id, damage| items?.particle_layer(id, damage),

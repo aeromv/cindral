@@ -75,6 +75,7 @@ impl TabLayout {
         value: ValueColumn,
         heads: bool,
         screen_width: i32,
+        padding: Option<i32>,
     ) -> Self {
         let mut rows = count;
         let mut columns = 1;
@@ -84,7 +85,8 @@ impl TabLayout {
         }
         let value_width = value.width();
         let head = if heads { HEAD_WIDTH } else { 0 };
-        let wanted = columns * (head + name_width + value_width + COLUMN_PADDING);
+        let wanted =
+            columns * (head + name_width + value_width + padding.unwrap_or(COLUMN_PADDING));
         let column_width = wanted.min(screen_width - SCREEN_MARGIN) / columns;
         let total_width = column_width * columns + (columns - 1) * COLUMN_GAP;
         Self {
@@ -231,47 +233,47 @@ mod tests {
 
     #[test]
     fn twenty_players_fit_one_column() {
-        let layout = TabLayout::new(20, 50, ValueColumn::None, false, 320);
+        let layout = TabLayout::new(20, 50, ValueColumn::None, false, 320, None);
         assert_eq!((layout.rows, layout.columns), (20, 1));
     }
 
     #[test]
     fn twenty_one_players_split_into_two_columns_of_eleven() {
-        let layout = TabLayout::new(21, 50, ValueColumn::None, false, 320);
+        let layout = TabLayout::new(21, 50, ValueColumn::None, false, 320, None);
         assert_eq!((layout.rows, layout.columns), (11, 2));
     }
 
     #[test]
     fn eighty_players_make_four_columns_of_twenty() {
-        let layout = TabLayout::new(80, 50, ValueColumn::None, false, 640);
+        let layout = TabLayout::new(80, 50, ValueColumn::None, false, 640, None);
         assert_eq!((layout.rows, layout.columns), (20, 4));
     }
 
     #[test]
     fn a_column_is_name_plus_value_plus_thirteen_and_the_heads() {
-        let plain = TabLayout::new(3, 50, ValueColumn::None, false, 320);
+        let plain = TabLayout::new(3, 50, ValueColumn::None, false, 320, None);
         assert_eq!(plain.column_width, 63);
-        let with_heads = TabLayout::new(3, 50, ValueColumn::Integer(12), true, 320);
+        let with_heads = TabLayout::new(3, 50, ValueColumn::Integer(12), true, 320, None);
         assert_eq!(with_heads.column_width, 9 + 50 + 12 + 13);
     }
 
     #[test]
     fn a_hearts_objective_reserves_ninety_units() {
-        let layout = TabLayout::new(3, 50, ValueColumn::Hearts, false, 640);
+        let layout = TabLayout::new(3, 50, ValueColumn::Hearts, false, 640, None);
         assert_eq!(layout.value_width, 90);
         assert_eq!(layout.column_width, 50 + 90 + 13);
     }
 
     #[test]
     fn the_columns_never_exceed_the_screen_minus_fifty() {
-        let layout = TabLayout::new(40, 300, ValueColumn::None, true, 320);
+        let layout = TabLayout::new(40, 300, ValueColumn::None, true, 320, None);
         assert!(layout.total_width <= 320 - 50 + (layout.columns - 1) * COLUMN_GAP);
         assert_eq!(layout.column_width, (320 - 50) / 2);
     }
 
     #[test]
     fn the_block_is_centred() {
-        let layout = TabLayout::new(25, 40, ValueColumn::None, false, 320);
+        let layout = TabLayout::new(25, 40, ValueColumn::None, false, 320, None);
         assert_eq!(layout.left, 160 - layout.total_width / 2);
         assert_eq!(
             layout.column_x(1),

@@ -24,7 +24,7 @@ pub fn build(registry: &ModRegistry, lang: &Lang) -> ModsView {
         .iter()
         .map(|category| lang.tr(category.lang_key()).to_owned())
         .collect();
-    let cards = ModCategory::ALL
+    let mut cards: Vec<_> = ModCategory::ALL
         .iter()
         .enumerate()
         .flat_map(|(index, category)| {
@@ -35,11 +35,80 @@ pub fn build(registry: &ModRegistry, lang: &Lang) -> ModsView {
         })
         .map(|(category, view)| card(&view, category, lang))
         .collect();
+    cards.sort_by_key(|card| section_key(card).0);
+    let mut sections = Vec::new();
+    let mut previous = None;
+    for (index, card) in cards.iter().enumerate() {
+        let (_, group) = section_key(card);
+        if previous != Some(group) {
+            sections.push((index, lang.tr(group).to_owned()));
+            previous = Some(group);
+        }
+    }
     ModsView {
         categories,
         cards,
+        sections,
         ..ModsView::default()
     }
+}
+
+fn section_key(card: &ModCardView) -> (usize, &'static str) {
+    const GROUPS: &[(&str, &[&str])] = &[
+        (
+            "cindral.mods.group.interface",
+            &[
+                "info_bar",
+                "status_bar",
+                "armor_status",
+                "potion_effects",
+                "item_counter",
+                "direction_hud",
+                "small_boss_bar",
+                "tablist",
+            ],
+        ),
+        (
+            "cindral.mods.group.visual",
+            &[
+                "custom_environment",
+                "dynamic_lights",
+                "motion_blur",
+                "low_fire",
+                "clear_water",
+            ],
+        ),
+        (
+            "cindral.mods.group.combat",
+            &[
+                "impact",
+                "hit_color",
+                "no_hurt_cam",
+                "legacy_animations",
+                "combo_counter",
+            ],
+        ),
+        (
+            "cindral.mods.group.misc",
+            &[
+                "own_nickname",
+                "hide_scoreboard_scores",
+                "keystrokes",
+                "worldedit_cui",
+                "hide_coordinates",
+                "health_display",
+            ],
+        ),
+    ];
+    for (group, (name, ids)) in GROUPS.iter().enumerate() {
+        if let Some(rank) = ids.iter().position(|id| *id == card.id) {
+            return (group * 16 + rank, name);
+        }
+    }
+    (
+        GROUPS.len() * 16 + card.category,
+        ModCategory::ALL[card.category].lang_key(),
+    )
 }
 
 fn card(view: &ModView<'_>, category: usize, lang: &Lang) -> ModCardView {
@@ -106,7 +175,7 @@ pub fn apply(registry: &mut ModRegistry, outcome: &ModsOutcome) -> Result<bool, 
         }
         ModsOutcome::ResetSettings { id } => return registry.reset_settings(id),
         ModsOutcome::Hud(change) => return hud_editor::apply(registry, change),
-        ModsOutcome::Close => return Ok(false),
+        ModsOutcome::Close | ModsOutcome::Layout(_) => return Ok(false),
     }
     Ok(true)
 }

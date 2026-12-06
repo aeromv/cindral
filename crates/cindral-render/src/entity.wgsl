@@ -202,7 +202,19 @@ fn lit_colour(in: VertexOut, tex: vec4<f32>) -> vec3<f32> {
     // A hurt or dying entity is blended towards red before the light is
     // applied (MCP `RendererLivingEntity.setBrightness`: (1, 0, 0, 0.3); the
     // Hit Color mod picks its own colour and strength).
-    var base = mix(tex.rgb * in.dye, camera.hurt_color.rgb, camera.hurt_color.a * in.hurt);
+    let skin = tex.rgb * in.dye;
+    let hurt = camera.hurt_color;
+    var base = skin;
+    if (in.hurt > 0.0) {
+        if (hurt.a < 0.0) {
+            // The custom tint follows the skin's shading and keeps its contrast.
+            let value = dot(skin, vec3<f32>(0.2126, 0.7152, 0.0722));
+            let tinted = hurt.rgb * (0.28 + 0.72 * value);
+            base = mix(skin, tinted, -hurt.a * in.hurt);
+        } else {
+            base = mix(skin, hurt.rgb, hurt.a * in.hurt);
+        }
+    }
     // The creeper about to explode flashes white, at most 20 %
     // (MCP `RenderCreeper.getColorMultiplier`).
     base = mix(base, vec3<f32>(1.0), 0.2 * in.flash);

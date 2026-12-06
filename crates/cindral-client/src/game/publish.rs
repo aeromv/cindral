@@ -142,6 +142,14 @@ pub(super) fn publish_frame(game: &Game, frames: &SyncSender<RenderEvent>, tick_
         dimension: game.dimension,
         flat_world: game.flat_world,
         gamemode: game.gamemode,
+        movement: game.state.as_ref().map_or([false; 4], |state| {
+            let player = state.player();
+            let moving = game.controls.input.forward != 0.0 || game.controls.input.strafe != 0.0;
+            let speed_squared =
+                player.velocity.x * player.velocity.x + player.velocity.z * player.velocity.z;
+            let walking = moving && speed_squared > 0.015 * 0.015;
+            [walking, player.sneaking, player.sprinting, player.flying]
+        }),
         spawn: game.spawn,
         entities: entities.into(),
         local_body: Arc::new(game.body.frame_data()),

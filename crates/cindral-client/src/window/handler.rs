@@ -259,6 +259,7 @@ impl ApplicationHandler for App {
             // free as before.
             WindowEvent::Focused(true) => {
                 self.focused = true;
+                self.options_menu.pack_scan.due = None;
                 self.options_menu.video_applier.set_focused(
                     true,
                     &self.options.video,
@@ -331,6 +332,7 @@ impl ApplicationHandler for App {
             return;
         }
         let now = Instant::now();
+        self.poll_pack_catalog(now);
         if now + Duration::from_micros(500) >= self.clock.next_frame {
             if !self.window_shown && self.window.is_some() {
                 // A hidden window gets no paint message on Windows: the first

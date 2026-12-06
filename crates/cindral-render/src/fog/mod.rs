@@ -261,7 +261,7 @@ fn mode(environment: &RenderEnvironment, sky: bool) -> FogMode {
                 WATER_BREATHING_DENSITY
             } else {
                 WATER_DENSITY
-            },
+            } * if environment.clear_water { 0.35 } else { 1.0 },
         },
         FogMedium::Lava => FogMode::Exp {
             density: LAVA_DENSITY,

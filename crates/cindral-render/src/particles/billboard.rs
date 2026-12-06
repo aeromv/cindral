@@ -41,6 +41,8 @@ pub enum ParticleSheet {
     /// `textures/entity/explosion.png`, the 4 x 4 frames of the large
     /// explosion (`EntityLargeExplodeFX`).
     Explosion,
+    /// Two Cindral combat sprites, side by side.
+    Impact,
 }
 
 impl ParticleSheet {
@@ -50,6 +52,7 @@ impl ParticleSheet {
             Self::Particles => -1.0,
             Self::Footprint => -2.0,
             Self::Explosion => -3.0,
+            Self::Impact => -4.0,
         }
     }
 }

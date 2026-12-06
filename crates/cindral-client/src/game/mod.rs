@@ -41,6 +41,7 @@ mod combat;
 mod commands;
 mod container_events;
 mod creative_events;
+pub(crate) mod cui;
 mod game_loop;
 mod hud;
 mod inventory_events;

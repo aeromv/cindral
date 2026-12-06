@@ -99,6 +99,7 @@ pub struct WorldView {
     /// Monotonically incremented each time `hud` is updated or cleared, so the
     /// render thread can skip cloning `HudState` on unchanged frames.
     hud_revision: u64,
+    selection_lines: std::sync::Arc<[cindral_render::DebugLine]>,
     window_view: WindowView,
     /// The newest creative screen snapshot, once one was published.
     creative: Option<CreativeView>,
@@ -187,6 +188,7 @@ impl WorldView {
             block_entities: ChunkMap::default(),
             hud: HudState::default(),
             hud_revision: 1,
+            selection_lines: Default::default(),
             window_view: empty_window_view(),
             creative: None,
             status: GameStatus::default(),
@@ -289,6 +291,7 @@ impl WorldView {
             }
             RenderEvent::LookSlot(slot) => self.view.look_slot = Some(slot),
             RenderEvent::Sounds(cues) => self.sounds.extend(cues),
+            RenderEvent::Selection(lines) => self.selection_lines = lines,
             RenderEvent::Hud(hud) => {
                 self.hud = *hud;
                 self.hud_revision = self.hud_revision.wrapping_add(1);
@@ -325,6 +328,11 @@ impl WorldView {
         }
     }
 
+    /// WorldEdit regions from the active server.
+    pub fn region_lines(&self) -> &[cindral_render::DebugLine] {
+        &self.selection_lines
+    }
+
     /// Sets how long one frame uploads chunk meshes at most: the Chunk
     /// Updates option (ADR-0089, phase 3; a time since perf 3 P3-4c).
     pub fn set_upload_budget(&mut self, budget: Duration) {
@@ -347,6 +355,7 @@ impl WorldView {
         self.hud = HudState::default();
         self.hud_revision = self.hud_revision.wrapping_add(1);
         self.window_view = empty_window_view();
+        self.selection_lines = Default::default();
         self.creative = None;
         self.status = GameStatus::default();
         self.stats.clear();

@@ -58,11 +58,9 @@ fn is_spectator(game: &Game, entity: &EntityRecord) -> bool {
 }
 
 /// Applies what a hit on `target` does to the local player: the sprint
-/// reset of `EntityPlayer.attackTargetEntityWithCurrentItem`. `reach_cm` is
-/// the distance of the hit for the Reach Display mod.
-pub(super) fn after_attack(game: &mut Game, target: EntityId, reach_cm: Option<u16>) {
-    game.combat_log
-        .attacked(target.0, game.status_data.ticks, reach_cm);
+/// reset of `EntityPlayer.attackTargetEntityWithCurrentItem`.
+pub(super) fn after_attack(game: &mut Game, target: EntityId) {
+    game.combat_log.attacked(target.0, game.status_data.ticks);
     let struck = match game.entities.kind(target) {
         Some(kind) => Struck::Entity(kind),
         None if owner_of_part(target, game.entities.entities()).is_some() => Struck::DragonPart,
@@ -102,11 +100,15 @@ pub(super) fn after_attack(game: &mut Game, target: EntityId, reach_cm: Option<u
         riding,
     };
     let stars = local_stars(kind, critical, sharpness);
-    if stars.critical {
-        emit_stars(game, target, HitStar::Critical);
-    }
-    if stars.magic {
-        emit_stars(game, target, HitStar::Magic);
+    if game.impact_extra.is_some() {
+        game.combat_log.set_pending_stars(stars);
+    } else {
+        if stars.critical {
+            emit_stars(game, target, HitStar::Critical);
+        }
+        if stars.magic {
+            emit_stars(game, target, HitStar::Magic);
+        }
     }
 }
 
@@ -114,9 +116,36 @@ pub(super) fn after_attack(game: &mut Game, target: EntityId, reach_cm: Option<u
 /// `EffectRenderer.emitParticleAtEntity`): the first burst comes at once, two
 /// more on the next ticks.
 pub(super) fn emit_stars(game: &mut Game, target: EntityId, star: HitStar) {
+    if game.impact_extra.is_none() {
+        begin_stars(game, target, star, None);
+    }
+}
+
+/// The target of our pending attack reported damage. A regular strike has
+/// no vanilla star packet, so give it a short burst as well.
+pub(super) fn confirmed_impact(game: &mut Game, target: EntityId) {
+    let Some(extra) = game.impact_extra else {
+        return;
+    };
+    let stars = game.combat_log.hit_stars();
+    if stars.critical || !stars.magic {
+        begin_stars(game, target, HitStar::Critical, Some(extra));
+    }
+    if stars.magic {
+        begin_stars(game, target, HitStar::Magic, Some(extra));
+    }
+}
+
+fn begin_stars(game: &mut Game, target: EntityId, star: HitStar, impact: Option<u8>) {
     let mut emitter = HitEmitter::new(target, star);
+    emitter.outgoing_hit = impact.is_some();
     if emitter.tick() {
-        throw_stars(game, &emitter);
+        throw_stars(game, &emitter, impact.unwrap_or(0));
+        // Impact uses one quick flash for the crit shape. Vanilla and enchanted
+        // emitters keep their existing three-tick trail.
+        if emitter.outgoing_hit && star == HitStar::Critical {
+            return;
+        }
         game.hit_emitters.push(emitter);
     }
 }
@@ -127,7 +156,7 @@ pub(super) fn tick_emitters(game: &mut Game) {
     emitters.retain_mut(|emitter| {
         let alive = emitter.tick();
         if alive {
-            throw_stars(game, emitter);
+            throw_stars(game, emitter, 0);
         }
         alive
     });
@@ -148,7 +177,7 @@ fn body_of(game: &Game, id: EntityId) -> Option<(DVec3, f64, f64)> {
 }
 
 /// One burst of `EntityParticleEmitter.onUpdate`.
-fn throw_stars(game: &mut Game, emitter: &HitEmitter) {
+fn throw_stars(game: &mut Game, emitter: &HitEmitter, extra: u8) {
     let Some((feet, width, height)) = body_of(game, emitter.target) else {
         return;
     };
@@ -159,17 +188,24 @@ fn throw_stars(game: &mut Game, emitter: &HitEmitter) {
         HitStar::Critical => ParticleKind::Crit,
         HitStar::Magic => ParticleKind::MagicCrit,
     };
-    for star in burst(game.particles.rng(), feet, width, height) {
-        game.particles.spawn(
-            &SpawnRequest {
-                kind,
-                arguments: &[],
-                ignore_range: false,
-                position: star.position,
-                velocity: star.velocity,
-            },
-            &filter,
-        );
+    let extra = if filter.setting == cindral_game::particles::ParticleSetting::All {
+        extra
+    } else {
+        0
+    };
+    for star in burst(game.particles.rng(), feet, width, height, extra) {
+        let request = SpawnRequest {
+            kind,
+            arguments: &[],
+            ignore_range: false,
+            position: star.position,
+            velocity: star.velocity,
+        };
+        if emitter.outgoing_hit {
+            game.particles.spawn_outgoing_hit(&request, &filter);
+        } else {
+            game.particles.spawn(&request, &filter);
+        }
     }
 }
 

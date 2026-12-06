@@ -53,6 +53,8 @@ pub struct RenderEnvironment {
     /// Whether falling rain and snow are drawn (splashes and sounds are not
     /// part of this pass).
     pub draw_precipitation: bool,
+    /// Reduce visible underwater haze.
+    pub clear_water: bool,
     /// Colours the resource packs replace (Custom Colors).
     pub colors: ColorOverrides,
 }
@@ -123,6 +125,7 @@ impl RenderEnvironment {
         sky_details: SkyDetails::ALL,
         cloud_lift: 0.0,
         draw_precipitation: true,
+        clear_water: false,
         colors: ColorOverrides {
             sky_palette: None,
             fog_palette: None,

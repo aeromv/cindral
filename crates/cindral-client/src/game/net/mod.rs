@@ -114,7 +114,10 @@ fn apply_net_event(
 ) {
     game.hud_view.observe(&event, game.entity_id);
     match event {
-        PlayEvent::JoinGame(info) => player::join_game(game, &info, frames),
+        PlayEvent::JoinGame(info) => {
+            player::join_game(game, &info, frames);
+            game.cui.join(queue);
+        }
         PlayEvent::Placement(placement) => {
             let first = !game.status_data.placed;
             player::apply_placement(game, &placement, queue, frames);
@@ -235,6 +238,11 @@ fn apply_net_event(
         PlayEvent::BlockAction(packet) => world::start_block_action(game, &packet),
         PlayEvent::PluginMessage(packet) if packet.channel == payload::TRADE_LIST => {
             apply_trade_list(game, &packet.data, frames);
+        }
+        PlayEvent::PluginMessage(packet)
+            if packet.channel == cindral_game::worldedit_cui::CHANNEL =>
+        {
+            game.cui.receive(&packet.data);
         }
         other => {
             if let PlayEvent::EntityProperties(packet) = &other {

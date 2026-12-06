@@ -32,6 +32,7 @@ struct Camera {
 @group(1) @binding(1) var sheet_sampler: sampler;
 @group(1) @binding(2) var footprint_texture: texture_2d<f32>;
 @group(1) @binding(3) var explosion_texture: texture_2d<f32>;
+@group(1) @binding(4) var impact_texture: texture_2d<f32>;
 
 struct VertexIn {
     @location(0) position: vec3<f32>,
@@ -67,21 +68,23 @@ fn vs_main(in: VertexIn) -> VertexOut {
 
 @fragment
 fn fs_main(in: VertexOut) -> @location(0) vec4<f32> {
-    // Both samples are taken outside any branch: the derivatives need
-    // uniform control flow.
-    var sheet = textureSample(sheet_texture, sheet_sampler, in.uv);
-    let footprint = textureSample(footprint_texture, sheet_sampler, in.uv);
-    let explosion = textureSample(explosion_texture, sheet_sampler, in.uv);
-    if (in.layer < -2.5) {
-        sheet = explosion;
-    } else if (in.layer < -1.5) {
-        sheet = footprint;
-    }
-    let layer = u32(max(in.layer, 0.0));
-    let atlas = textureSample(block_textures, block_sampler, in.uv, layer);
-    var texel = sheet;
+    // Derivatives must be evaluated before branching. The block atlas has
+    // mips; the other sheets have exactly one level.
+    let dx = dpdx(in.uv);
+    let dy = dpdy(in.uv);
+    var texel: vec4<f32>;
     if (in.layer >= 0.0) {
-        texel = atlas;
+        texel = textureSampleGrad(block_textures, block_sampler, in.uv, u32(in.layer), dx, dy);
+    } else if (in.layer < -3.5) {
+        // Exact texels retain the original pixel silhouette.
+        let point = clamp(vec2<i32>(in.uv * vec2<f32>(16.0, 8.0)), vec2<i32>(0), vec2<i32>(15, 7));
+        texel = textureLoad(impact_texture, point, 0);
+    } else if (in.layer < -2.5) {
+        texel = textureSampleLevel(explosion_texture, sheet_sampler, in.uv, 0.0);
+    } else if (in.layer < -1.5) {
+        texel = textureSampleLevel(footprint_texture, sheet_sampler, in.uv, 0.0);
+    } else {
+        texel = textureSampleLevel(sheet_texture, sheet_sampler, in.uv, 0.0);
     }
     let alpha = texel.a * in.color.a;
     // The reference's alpha test (`alphaFunc(GL_GREATER, 1/255)`).

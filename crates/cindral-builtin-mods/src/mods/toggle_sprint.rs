@@ -59,6 +59,10 @@ pub(super) struct ToggleSprint {
 }
 
 impl BuiltinMod for ToggleSprint {
+    fn sprint_latched(&self) -> bool {
+        self.toggled
+    }
+
     fn meta(&self) -> &'static ModMeta {
         &META
     }

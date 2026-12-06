@@ -180,7 +180,12 @@ impl App {
             self.frame.hud.lagometer = None;
             return;
         };
-        self.frame.hud.fps_line = other.show_fps.then(|| {
+        let fps_widget = self.mods.enabled("fps").is_some()
+            || self
+                .mods
+                .enabled("info_bar")
+                .is_some_and(|settings| settings.bool("fps"));
+        self.frame.hud.fps_line = (other.show_fps && !fps_widget).then(|| {
             let chunks = self
                 .renderer
                 .as_ref()
@@ -280,6 +285,22 @@ impl App {
             .unwrap_or_default();
         environment.gamma = self.options.video.gamma;
         apply_details(&mut environment, &self.options.video);
+        environment.clear_water = self.mods.enabled("clear_water").is_some();
+        if self.world.is_some() && environment.dimension == 0 {
+            if let Some(settings) = self.mods.enabled("custom_environment") {
+                environment.world_time = match settings.text("time") {
+                    "day" => -6_000,
+                    "sunset" => -12_500,
+                    "night" => -18_000,
+                    _ => environment.world_time,
+                };
+                if settings.text("weather") == "clear" {
+                    environment.rain_strength = 0.0;
+                    environment.thunder_strength = 0.0;
+                    environment.draw_precipitation = false;
+                }
+            }
+        }
         environment.colors = self.assets.world_colors.overrides(
             self.world.is_some(),
             self.world.as_ref().and_then(WorldView::sky_biome),
@@ -467,6 +488,20 @@ impl App {
                 environment.partial_tick,
                 self.camera.render_origin(),
                 self.assets.items.as_deref(),
+                self.mods.enabled("impact").map(|settings| {
+                    let color = |key| {
+                        let value =
+                            u32::from_str_radix(settings.text(key).trim_start_matches('#'), 16)
+                                .unwrap_or(0xffffff);
+                        [16, 8, 0].map(|shift| ((value >> shift) & 255) as f32 / 255.0)
+                    };
+                    crate::scene::particles::ImpactStyle {
+                        custom_art: settings.text("source") == "cindral"
+                            || !renderer.has_pack_particle_art(),
+                        size: [settings.number("crit_size"), settings.number("magic_size")],
+                        tint: [color("crit_color"), color("magic_color")],
+                    }
+                }),
             );
             renderer.set_particles(&self.frame.particle_sprites);
         }
@@ -474,7 +509,11 @@ impl App {
             ScreenOverlays::default,
             |world| {
                 let video = &self.options.video;
-                world.screen_overlays(now, video.details.vignette.is_fancy(video.fancy_graphics))
+                let mut overlays = world
+                    .screen_overlays(now, video.details.vignette.is_fancy(video.fancy_graphics));
+                overlays.low_fire =
+                    overlays.fire.is_some() && self.mods.enabled("low_fire").is_some();
+                overlays
             },
         ));
         renderer.set_world_border(

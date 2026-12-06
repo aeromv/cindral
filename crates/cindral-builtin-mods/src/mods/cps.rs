@@ -114,7 +114,7 @@ impl BuiltinMod for Cps {
 
     fn hud(&self) -> Option<HudSpec> {
         Some(HudSpec {
-            default_placement: HudPlacement::at(Anchor::TopLeft, 4.0, 76.0),
+            default_placement: HudPlacement::at(Anchor::BottomRight, -4.0, -4.0),
         })
     }
 

@@ -6,7 +6,7 @@
 //!
 //! [`ModContext`]: cindral_builtin_mods::ModContext
 
-use cindral_builtin_mods::{ArmorPiece, EffectInfo, ItemCounts, MAX_EFFECTS};
+use cindral_builtin_mods::{AmmoContext, AmmoStack, ArmorPiece, EffectInfo, MAX_EFFECTS};
 use cindral_game::inventory::HOTBAR_START;
 use cindral_game::items;
 use cindral_game::server::effects::ActiveEffect;
@@ -48,24 +48,34 @@ const POTION: i16 = 373;
 const GOLDEN_APPLE: i16 = 322;
 const ENDER_PEARL: i16 = 368;
 const ARROW: i16 = 262;
-/// The damage bit of a splash potion (`ItemPotion.isSplash`).
-const SPLASH_BIT: i16 = 0x4000;
-
-/// The PvP items in the 45 slots of the player window.
-#[must_use]
-pub fn item_counts(slots: &[Option<ItemStack>]) -> ItemCounts {
-    let mut counts = ItemCounts::default();
-    for stack in slots.iter().flatten() {
-        let count = u32::from(stack.stack_size.max(0).unsigned_abs());
-        match stack.item_id {
-            POTION if stack.damage & SPLASH_BIT != 0 => counts.splash_potions += count,
-            GOLDEN_APPLE => counts.golden_apples += count,
-            ENDER_PEARL => counts.ender_pearls += count,
-            ARROW => counts.arrows += count,
-            _ => {}
-        }
+/// Counts just the selected consumable, or arrows while a bow is selected.
+pub fn ammo_context(slots: &[Option<ItemStack>], slot: u8) -> AmmoContext {
+    let slot = slot.min(8);
+    let held = slots
+        .get(HOTBAR_START + usize::from(slot))
+        .and_then(Option::as_ref);
+    let stack = held.and_then(|held| {
+        let (id, damage) = match held.item_id {
+            261 => (ARROW, 0),
+            POTION | GOLDEN_APPLE | ENDER_PEARL | 1..=255 => (held.item_id, held.damage),
+            id if items::food_value(i32::from(id), held.damage).is_some() => (id, held.damage),
+            _ => return None,
+        };
+        let count = slots
+            .iter()
+            .skip(9)
+            .take(36)
+            .flatten()
+            .filter(|stack| stack.item_id == id && stack.damage == damage)
+            .map(|stack| u32::from(stack.stack_size.max(0).unsigned_abs()))
+            .sum();
+        Some(AmmoStack { id, damage, count })
+    });
+    AmmoContext {
+        slot,
+        empty: held.is_none(),
+        stack,
     }
-    counts
 }
 
 /// The time of the computer as hour, minute and second; UTC where the local

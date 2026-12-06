@@ -44,7 +44,13 @@ pub(super) fn mod_icon(id: &str) -> Icon {
         "motion_blur" => Icon::Blur,
         "color_enhancement" => Icon::Sliders,
         "fullbright" => Icon::Lightbulb,
-        "hit_color" => Icon::Sword,
+        "hit_color" | "impact" => Icon::Sword,
+        "info_bar" => Icon::Gauge,
+        "status_bar" => Icon::Run,
+        "small_boss_bar" => Icon::Shield,
+        "tablist" => Icon::Keyboard,
+        "custom_environment" | "dynamic_lights" => Icon::Lightbulb,
+        "low_fire" => Icon::Lightning,
         "no_enchants" => Icon::Blur,
         "zoom" => Icon::Binoculars,
         "no_hurt_cam" => Icon::Camera,
@@ -55,10 +61,8 @@ pub(super) fn mod_icon(id: &str) -> Icon {
         "legacy_animations" => Icon::Sword,
         "direction_hud" => Icon::Compass,
         "capes" => Icon::Cape,
-        "reach_display" => Icon::Target,
         "item_counter" => Icon::Flask,
         "clock" => Icon::Compass,
-        "memory" => Icon::Sliders,
         _ => Icon::Grid,
     }
 }
@@ -137,6 +141,72 @@ pub(super) fn card(
         (DESC_SIZE, theme::TEXT_MUTED),
     );
 
+    card_controls(ui, paint, card, states, (track, gear))
+}
+
+/// Draws a dense row with reserved space for every control.
+pub(super) fn compact_card(
+    ui: &mut Ui,
+    paint: Paint<'_>,
+    rect: Rect,
+    card: &ModCardView,
+    states: [&str; 2],
+) -> Option<CardAction> {
+    let s = paint.scale;
+    let middle = rect.y + rect.height * 0.5;
+    let on = f32::from(u8::from(card.enabled));
+    let base = mix(SURFACE_1, ACCENT_TINT, on);
+    let fill = mix(base, [1.0, 1.0, 1.0, 0.085], hover_level(ui, rect) * 0.55);
+    ui.draw().rounded_rect(rect, 2.0 * s, fill);
+    let tile = Rect::new(
+        rect.x + PAD * s,
+        middle - ICON * s * 0.5,
+        ICON * s,
+        ICON * s,
+    );
+    icon_tile(ui, paint, tile, (&card.id, on));
+    let gear = Rect::new(
+        rect.right() - (PAD + GEAR) * s,
+        middle - GEAR * s * 0.5,
+        GEAR * s,
+        GEAR * s,
+    );
+    let width = TOGGLE_WIDTH * SWITCH_SCALE;
+    let height = TOGGLE_HEIGHT * SWITCH_SCALE;
+    let track = Rect::new(
+        gear.x - (width + 26.0) * s,
+        middle - height * s * 0.5,
+        width * s,
+        height * s,
+    );
+    let left = tile.right() + 5.0 * s;
+    let room = (track.x - 5.0 * s - left).max(0.0);
+    if room > 0.0 {
+        paint.fitted(
+            ui,
+            &card.name,
+            (left, middle - 4.0 * s, room),
+            (MOD_NAME_SIZE, theme::TEXT),
+        );
+        paint.fitted(
+            ui,
+            &card.description,
+            (left, middle + 5.0 * s, room),
+            (DESC_SIZE, theme::TEXT_MUTED),
+        );
+    }
+    card_controls(ui, paint, card, states, (track, gear))
+}
+
+fn card_controls(
+    ui: &mut Ui,
+    paint: Paint<'_>,
+    card: &ModCardView,
+    states: [&str; 2],
+    (track, gear): (Rect, Rect),
+) -> Option<CardAction> {
+    let scale = paint.scale;
+    let on = f32::from(u8::from(card.enabled));
     let label_x = track.right() + 4.0 * scale;
     let state_color = if card.enabled {
         theme::ACCENT_BRIGHT

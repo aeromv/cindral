@@ -39,6 +39,19 @@ const SETTINGS: &[SettingDef] = hud_settings_bare![
         kind: SettingKind::Toggle { default: true },
     },
     SettingDef {
+        key: "timer",
+        label_key: "cindral.mods.potion_effects.timer",
+        kind: SettingKind::Toggle { default: true },
+    },
+    SettingDef {
+        key: "name_mode",
+        label_key: "cindral.mods.potion_effects.name_mode",
+        kind: SettingKind::Choice {
+            options: &["full", "short", "hidden"],
+            default: 0
+        },
+    },
+    SettingDef {
         key: "colors",
         label_key: "cindral.mods.potion_effects.colors",
         kind: SettingKind::Toggle { default: false },
@@ -51,7 +64,7 @@ const SETTINGS: &[SettingDef] = hud_settings_bare![
     SettingDef {
         key: "duration_color",
         label_key: "cindral.mods.potion_effects.duration_color",
-        kind: SettingKind::Color { default: "#aaaaaa" },
+        kind: SettingKind::Color { default: "#ffffff" },
     },
     SettingDef {
         key: "blink",
@@ -123,14 +136,16 @@ impl BuiltinMod for PotionEffects {
 
     fn hud(&self) -> Option<HudSpec> {
         Some(HudSpec {
-            default_placement: HudPlacement::at(Anchor::TopRight, -4.0, 4.0),
+            default_placement: HudPlacement::at(Anchor::TopLeft, 4.0, 29.0),
         })
     }
 
     fn draw(&self, ctx: &ModContext, settings: &ModSettings, out: &mut HudContent) {
         out.invert = settings.bool("invert");
         let icons = settings.bool("icons");
-        let names = settings.bool("names");
+        let mode = settings.text("name_mode");
+        let names = settings.bool("names") && mode != "hidden";
+        let timer = settings.bool("timer");
         let colors = settings.bool("colors");
         let name_color = parse_color(settings.text("name_color"));
         let duration_color = parse_color(settings.text("duration_color"));
@@ -151,14 +166,33 @@ impl BuiltinMod for PotionEffects {
             } else {
                 HudIcon::None
             };
+            if !icons && !names && !timer {
+                continue;
+            }
             let line = out.icon_line(icon, color);
+            line.inline_detail = true;
             if names {
+                let name = if mode == "short" {
+                    match name {
+                        "Regeneration" => "Regen",
+                        "Fire Resistance" => "Fire Res.",
+                        "Water Breathing" => "Water Breath.",
+                        "Mining Fatigue" => "Fatigue",
+                        "Night Vision" => "Night Vis.",
+                        other => other,
+                    }
+                } else {
+                    name
+                };
                 line.text.push_str(name);
                 let level = i32::from(effect.amplifier) + 1;
                 if level > 1 {
                     line.text.push(' ');
                     roman(level, &mut line.text);
                 }
+            }
+            if !timer {
+                continue;
             }
             line.detail_color = if dim { DIM } else { duration_color };
             // Writing into a `String` cannot fail.
@@ -217,20 +251,20 @@ mod tests {
     }
 
     #[test]
-    fn each_effect_is_an_icon_a_name_and_the_time_under_it() {
+    fn each_effect_has_an_icon_name_and_timer() {
         let settings = ModSettings::defaults(SETTINGS);
-        let grey = 0xaa_aaaa;
+        let white = 0xff_ffff;
         assert_eq!(
             lines(0, &settings),
             [
-                (HudIcon::Effect(1), "Speed II".into(), "1:23".into(), grey),
+                (HudIcon::Effect(1), "Speed II".into(), "1:23".into(), white),
                 (
                     HudIcon::Effect(12),
                     "Fire Resistance".into(),
                     "**:**".into(),
-                    grey
+                    white
                 ),
-                (HudIcon::Effect(5), "Strength".into(), "0:03".into(), grey),
+                (HudIcon::Effect(5), "Strength".into(), "0:03".into(), white),
             ]
         );
     }
@@ -239,7 +273,7 @@ mod tests {
     fn an_ending_effect_blinks() {
         let settings = ModSettings::defaults(SETTINGS);
         assert_eq!(lines(250, &settings)[2].3, DIM);
-        assert_eq!(lines(250, &settings)[0].3, 0xaa_aaaa, "not ending");
+        assert_eq!(lines(250, &settings)[0].3, 0xff_ffff, "not ending");
     }
 
     #[test]

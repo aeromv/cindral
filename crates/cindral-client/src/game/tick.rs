@@ -327,6 +327,7 @@ pub(super) fn tick(
         }
     }
 
+    game.cui.publish(frames);
     publish_frame(game, frames, tick_time);
     publish_sounds(game, frames);
     tick_hud_view(game);

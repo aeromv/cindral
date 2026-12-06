@@ -60,6 +60,7 @@ impl Renderer {
         self.clouds
             .set_texture(&self.device, &self.queue, textures.clouds.as_ref());
         self.set_weather_textures(textures);
+        self.particles.pack_particle_art = textures.pack_particle_art;
         self.particles.set_sheets(
             &self.device,
             &self.queue,
@@ -105,6 +106,11 @@ impl Renderer {
             textures.rain.as_ref(),
             textures.snow.as_ref(),
         );
+    }
+
+    /// Whether an active pack provides the rendered particle art.
+    pub fn has_pack_particle_art(&self) -> bool {
+        self.particles.pack_particle_art
     }
 
     /// Sets the particles to draw this frame, already resolved by the client
@@ -283,7 +289,7 @@ impl Renderer {
                 channel(16),
                 channel(8),
                 channel(0),
-                strength.clamp(0.0, 1.0),
+                -strength.clamp(0.0, 1.0),
             ]
         });
     }

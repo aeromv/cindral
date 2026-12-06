@@ -157,6 +157,7 @@ fn frame(position: glam::Vec3, tick_time: Instant, world_time: i64) -> Box<Frame
         dimension: -1,
         flat_world: true,
         gamemode: GameMode::default(),
+        movement: [false; 4],
         spawn: None,
         entities: Arc::from([]),
         local_body: Arc::new(

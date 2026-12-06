@@ -133,6 +133,7 @@ pub fn compose(
             pitch_degrees: view.pitch_degrees,
         }),
         fire: layers.fire.filter(|_| player && inputs.on_fire),
+        low_fire: false,
         pumpkin: eyes && inputs.pumpkin,
         portal: layers
             .portal

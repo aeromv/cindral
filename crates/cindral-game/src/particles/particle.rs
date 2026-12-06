@@ -162,6 +162,8 @@ pub struct Particle {
     pub on_ground: bool,
     /// Whether the particle has died and can be dropped.
     pub dead: bool,
+    /// This combat particle came from a hit made by the local player.
+    pub outgoing_hit: bool,
     /// Whether the particle ignores the blocks (`Entity.noClip`).
     pub no_clip: bool,
     /// How the particle is lit.
@@ -197,6 +199,7 @@ impl Particle {
             size: BOX_SIZE,
             on_ground: false,
             dead: false,
+            outgoing_hit: false,
             no_clip: false,
             lighting: Lighting::World,
             behaviour: Behaviour::Plain,

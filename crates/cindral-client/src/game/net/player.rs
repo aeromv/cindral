@@ -336,6 +336,7 @@ pub(super) fn respawn(game: &mut Game, packet: &Respawn, frames: &SyncSender<Ren
         game.dirty.clear();
         game.entities.clear();
         game.particles.clear();
+        game.cui.clear();
         // The tab list belongs to the connection and stays, and the
         // scoreboard is carried over to the new world (`handleRespawn`:
         // `setWorldScoreboard(oldScoreboard)`): the server does not send it

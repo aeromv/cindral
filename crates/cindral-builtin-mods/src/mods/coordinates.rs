@@ -43,7 +43,7 @@ pub(super) struct Coordinates;
 
 /// The cardinal direction a yaw faces. Yaw 0 looks south (+Z) and grows clockwise
 /// seen from above (90 is west), as in the game's own F3 screen.
-fn cardinal(yaw: f32) -> &'static str {
+pub(super) fn cardinal(yaw: f32) -> &'static str {
     // Sectors of 90 degrees centered on the four directions.
     let sector = ((yaw + 45.0).rem_euclid(360.0) / 90.0) as usize;
     match sector {

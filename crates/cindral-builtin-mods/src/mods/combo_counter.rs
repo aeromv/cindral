@@ -99,11 +99,7 @@ mod tests {
     fn frame(m: &mut ComboCounter, now_ms: u64, hits: u32, hurts: u32) -> String {
         let ctx = ModContext {
             now_ms,
-            combat: CombatInfo {
-                hits,
-                hurts,
-                ..CombatInfo::default()
-            },
+            combat: CombatInfo { hits, hurts },
             ..ModContext::default()
         };
         let settings = ModSettings::defaults(SETTINGS);

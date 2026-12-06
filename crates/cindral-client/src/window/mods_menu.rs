@@ -133,18 +133,13 @@ impl App {
             let selected = hud.map_or(0, |hud| hud.selected_slot);
             crate::mods::facts::equipment(slots, selected)
         });
-        let items = slots.map_or(Default::default(), |slots| {
-            crate::mods::facts::item_counts(slots)
-        });
-        // The memory is read twice a second, not every frame.
-        let since = now.duration_since(self.clock.started).as_millis();
-        if self.mods_memory.0 == 0 || since.saturating_sub(self.mods_memory.0) >= 500 {
-            let used = crate::debug::process_memory::read().used;
-            self.mods_memory = (
-                since.max(1),
-                u32::try_from(used >> 20).ok().filter(|mb| *mb > 0),
-            );
-        }
+        let ammo = if self.mods.enabled("item_counter").is_some() {
+            slots.map_or(Default::default(), |slots| {
+                crate::mods::facts::ammo_context(slots, hud.map_or(0, |hud| hud.selected_slot))
+            })
+        } else {
+            Default::default()
+        };
         self.mods.update(&FrameInput {
             now_ms: u64::try_from(now.duration_since(self.clock.started).as_millis())
                 .unwrap_or(u64::MAX),
@@ -154,6 +149,10 @@ impl App {
             yaw_radians: self.camera.yaw,
             pitch_radians: self.camera.pitch,
             sprinting: self.held(Action::Sprint),
+            movement: self
+                .world
+                .as_ref()
+                .map_or([false; 4], |world| world.movement()),
             ping_ms: hud.and_then(|hud| hud.ping_ms),
             keys: KeyState {
                 forward: self.held(Action::Forward),
@@ -167,7 +166,6 @@ impl App {
             combat: hud.map_or(CombatInfo::default(), |hud| CombatInfo {
                 hits: hud.combat.0,
                 hurts: hud.combat.1,
-                last_reach_cm: hud.last_reach_cm,
             }),
             armor,
             held,
@@ -175,8 +173,7 @@ impl App {
                 crate::mods::facts::effects(&hud.active_effects)
             }),
             local_time: Some(crate::mods::facts::local_time()),
-            memory_mb: self.mods_memory.1,
-            items,
+            ammo,
         });
     }
 
@@ -197,15 +194,68 @@ impl App {
     /// went through, never for the frames of a drag. A change the registry
     /// refuses (a mod or setting that does not exist) is logged and dropped.
     pub(super) fn apply_mods_change(&mut self, change: &ModsOutcome) {
+        use crate::options::video_sections::OffFastFancy;
+        use cindral_ui::menus::ModValue;
+        // Video preferences own this value. The menu card mirrors it, including
+        // edits made in Video Settings after the Mods menu was last open.
+        let current = self.options.video.dynamic_lights;
+        let lights = match change {
+            ModsOutcome::Toggle { id, enabled } if id == "dynamic_lights" => Some(if *enabled {
+                OffFastFancy::Fast
+            } else {
+                OffFastFancy::Off
+            }),
+            ModsOutcome::Set {
+                id,
+                key,
+                value: ModValue::Text(value),
+            } if id == "dynamic_lights" && key == "quality" => match value.as_str() {
+                "off" => Some(OffFastFancy::Off),
+                "fast" => Some(OffFastFancy::Fast),
+                "fancy" => Some(OffFastFancy::Fancy),
+                _ => None,
+            },
+            ModsOutcome::ResetSettings { id } if id == "dynamic_lights" => Some(OffFastFancy::Off),
+            _ => None,
+        };
+        if let Some(lights) = lights {
+            if current != lights {
+                self.options.video.dynamic_lights = lights;
+                self.save_options();
+            }
+            return;
+        }
         match self.mods.apply_change(change) {
             Ok(true) => {
                 self.options.mods = self.mods.config();
                 self.save_options();
                 self.send_legacy_animations();
+                self.send_scene_mods();
             }
             Ok(false) => {}
             Err(error) => tracing::warn!(%error, "ignored a change of the mods menu"),
         }
+    }
+
+    pub(super) fn send_scene_mods(&self) {
+        let extra = self
+            .mods
+            .enabled("impact")
+            .map(|settings| ((settings.number("density") - 1.0) * 16.0).round() as u8);
+        self.send_event(GameEvent::ImpactDensity(extra));
+        let clear = self
+            .mods
+            .enabled("custom_environment")
+            .is_some_and(|settings| settings.text("weather") == "clear");
+        self.send_event(GameEvent::ClearOverworldWeather(clear));
+        self.send_event(GameEvent::WorldEditCui(
+            self.mods
+                .enabled("worldedit_cui")
+                .map(|_| crate::game::cui::CuiPaint {
+                    colors: [0xff8a4b, 0xe89b70, 0x54dcdb, 0xf5b25c, 0xd09afc],
+                    grid: None,
+                }),
+        ));
     }
 
     /// Tells the game thread which 1.7 animations to run (ADR-0079).

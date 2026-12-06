@@ -18,7 +18,7 @@ use crate::text::FontAtlas;
 use super::button::icon_button;
 use super::card::{icon_tile, CardAction};
 use super::layout::{mods_layout, ModsLayout};
-use super::list::{list, wheel_scrolled};
+use super::list::{layout_scroll, list, wheel_scrolled};
 use super::scrollbar::{draw_scroll_bar, scroll_input, BarGrab};
 use super::search::{visible, ALL_TAB};
 use super::segmented::segmented;
@@ -166,18 +166,51 @@ impl ModsScreen {
         }
 
         let shown = visible(view, (&self.query, self.tab), self.only_enabled);
+        let modes = [
+            lang.tr("cindral.mods.layout.list"),
+            lang.tr("cindral.mods.layout.cards"),
+        ];
+        if let Some(chosen) = segmented(
+            ui,
+            paint,
+            layout.mode,
+            &modes,
+            usize::from(view.cards_layout),
+        ) {
+            if (chosen == 1) != view.cards_layout {
+                self.scroll = layout_scroll(
+                    view,
+                    &shown,
+                    self.tab == ALL_TAB,
+                    layout.list.width / paint.scale,
+                    self.motion.position("scroll").unwrap_or(self.scroll),
+                );
+                self.motion.settle("scroll");
+                self.bar = BarGrab::default();
+                return Some(ModsOutcome::Layout(chosen == 1));
+            }
+        }
+
         let empty = lang.tr("cindral.mods.empty");
         let clicked = list(
             ui,
             paint,
             layout.list,
-            (view, &shown),
+            (view, &shown, self.tab == ALL_TAB),
             (
                 &mut self.scroll,
                 empty,
                 [
-                    lang.tr("cindral.mods.state.disabled"),
-                    lang.tr("cindral.mods.state.enabled"),
+                    lang.tr(if view.cards_layout {
+                        "cindral.mods.state.disabled"
+                    } else {
+                        "cindral.mods.state.off"
+                    }),
+                    lang.tr(if view.cards_layout {
+                        "cindral.mods.state.enabled"
+                    } else {
+                        "cindral.mods.state.on"
+                    }),
                 ],
             ),
             (&mut self.motion, &mut self.bar),

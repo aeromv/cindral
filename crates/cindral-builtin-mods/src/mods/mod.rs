@@ -12,6 +12,7 @@ mod armor_status;
 mod capes;
 mod clock;
 mod color_enhancement;
+mod combat_visuals;
 mod combo_counter;
 mod coordinates;
 mod cps;
@@ -19,16 +20,16 @@ mod direction_hud;
 mod fps;
 mod fullbright;
 mod hit_color;
+mod info_bar;
 mod item_counter;
 mod keystrokes;
 mod legacy_animations;
-mod memory;
 mod motion_blur;
 mod no_enchants;
 mod no_hurt_cam;
 mod ping;
 mod potion_effects;
-mod reach_display;
+mod status_bar;
 mod toggle_sprint;
 mod zoom;
 
@@ -41,18 +42,30 @@ const WHITE: u32 = 0xff_ffff;
 #[must_use]
 pub fn all() -> Vec<Box<dyn BuiltinMod>> {
     vec![
+        Box::new(info_bar::InfoBar::default()),
+        Box::new(status_bar::StatusBar),
+        Box::new(combat_visuals::IMPACT),
+        Box::new(combat_visuals::CLEAR_WATER),
+        Box::new(combat_visuals::OWN_NICKNAME),
+        Box::new(combat_visuals::HIDE_SCOREBOARD_SCORES),
+        Box::new(combat_visuals::HIDE_COORDINATES),
+        Box::new(combat_visuals::HEALTH_DISPLAY),
+        Box::new(combat_visuals::WORLDEDIT_CUI),
+        Box::new(combat_visuals::TABLIST),
+        Box::new(combat_visuals::ENVIRONMENT),
+        Box::new(combat_visuals::DYNAMIC_LIGHTS),
+        Box::new(combat_visuals::LOW_FIRE),
+        Box::new(combat_visuals::SMALL_BOSS_BAR),
         Box::new(fps::Fps),
         Box::new(coordinates::Coordinates),
         Box::new(cps::Cps::default()),
         Box::new(ping::Ping),
         Box::new(keystrokes::Keystrokes::default()),
         Box::new(combo_counter::ComboCounter::default()),
-        Box::new(reach_display::ReachDisplay::default()),
-        Box::new(item_counter::ItemCounter),
+        Box::new(item_counter::ItemCounter::default()),
         Box::new(clock::Clock),
-        Box::new(memory::Memory),
-        Box::new(armor_status::ArmorStatus),
         Box::new(potion_effects::PotionEffects),
+        Box::new(armor_status::ArmorStatus),
         Box::new(direction_hud::DirectionHud),
         Box::new(color_enhancement::ColorEnhancement),
         Box::new(motion_blur::MotionBlur),

@@ -56,7 +56,14 @@ pub(super) fn draw_sidebar(
     let widest = sidebar
         .lines
         .iter()
-        .map(|line| width(font, &line.name) + colon + width(font, &score_runs(line.score)))
+        .map(|line| {
+            let name = width(font, &line.name);
+            if state.hide_sidebar_scores {
+                name
+            } else {
+                name + colon + width(font, &score_runs(line.score))
+            }
+        })
         .fold(width(font, &sidebar.title), f32::max)
         .ceil() as i32;
 
@@ -80,9 +87,11 @@ pub(super) fn draw_sidebar(
         band(list, top, ROW_HEIGHT, ROW_BAND);
         let at = |x: i32| [unit(x), unit(top)];
         draw_runs(list, font, state, at(left), &line.name, sf, 1.0, false);
-        let score = score_runs(line.score);
-        let score_x = right - width(font, &score).ceil() as i32;
-        draw_runs(list, font, state, at(score_x), &score, sf, 1.0, false);
+        if !state.hide_sidebar_scores {
+            let score = score_runs(line.score);
+            let score_x = right - width(font, &score).ceil() as i32;
+            draw_runs(list, font, state, at(score_x), &score, sf, 1.0, false);
+        }
 
         if index == 0 {
             band(list, top - ROW_HEIGHT - 1, ROW_HEIGHT, TITLE_BAND);

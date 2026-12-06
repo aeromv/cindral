@@ -68,6 +68,17 @@ const VIGNETTE: &str = "assets/minecraft/textures/misc/vignette.png";
 #[must_use]
 pub fn load_sky_textures(files: &GameFiles) -> SkyTextures {
     let read = |path: &str| read_image(files, path);
+    let pack_particles = files.read_pack_png(PARTICLES).filter(|(_, width, height)| {
+        *width >= 16 && *height >= 16 && width % 16 == 0 && height % 16 == 0
+    });
+    let pack_particle_art = pack_particles.is_some();
+    let particles = pack_particles
+        .or_else(|| files.read_jar_png(PARTICLES))
+        .map(|(rgba, width, height)| SkyImage {
+            rgba,
+            width,
+            height,
+        });
     SkyTextures {
         sun: read(SUN),
         moon_phases: read(MOON_PHASES),
@@ -75,7 +86,8 @@ pub fn load_sky_textures(files: &GameFiles) -> SkyTextures {
         clouds: read(CLOUDS),
         rain: read(RAIN),
         snow: read(SNOW),
-        particles: read(PARTICLES),
+        particles,
+        pack_particle_art,
         footprint: read(FOOTPRINT),
         explosion: read(EXPLOSION),
         underwater: read(UNDERWATER),
@@ -226,6 +238,15 @@ mod tests {
         assert!(textures.pumpkin_blur.is_none());
         assert!(textures.vignette.is_none());
         assert!(load_border_texture(&GameFiles::default()).is_none());
+    }
+
+    #[test]
+    fn impact_only_defers_to_a_valid_pack_atlas() {
+        use crate::resources::game_files::test_support::files_with;
+        let valid = files_with(PARTICLES, png(128, 128));
+        let malformed = files_with(PARTICLES, png(17, 17));
+        assert!(load_sky_textures(&valid).pack_particle_art);
+        assert!(!load_sky_textures(&malformed).pack_particle_art);
     }
 
     /// Regression: the sky pictures were read from the jar alone, so a pack's

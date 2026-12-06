@@ -71,19 +71,11 @@ pub(in crate::game) fn run_attack(game: &mut Game, queue: &mut CommandQueue) {
     }
     let target = pointed.block();
     let entity = pointed.entity().map(|hit| hit.id);
-    let entity_point = pointed.entity().map(|hit| hit.point);
     let (Some(state), Some(world)) = (game.state.as_ref(), game.world.as_ref()) else {
         return;
     };
     let player = state.player();
     let eye = player.eye_position();
-    // The reach of this attack for the Reach Display mod: from the eye to the
-    // point the ray entered the target's box, in hundredths of a block.
-    let reach_cm = entity_point.map(|point| {
-        (eye.distance(point) * 100.0)
-            .round()
-            .clamp(0.0, f64::from(u16::MAX)) as u16
-    });
     let water = world.block(BlockPos::new(
         eye.x.floor() as i32,
         eye.y.floor() as i32,
@@ -125,7 +117,7 @@ pub(in crate::game) fn run_attack(game: &mut Game, queue: &mut CommandQueue) {
                 game.hand.swing(effects);
                 game.body.animation.swing_item();
             }
-            Outgoing::Attack { entity } => combat::after_attack(game, EntityId(entity), reach_cm),
+            Outgoing::Attack { entity } => combat::after_attack(game, EntityId(entity)),
             _ => {}
         }
         queue.push(command_of(outgoing));

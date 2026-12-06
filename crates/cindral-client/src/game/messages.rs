@@ -77,6 +77,12 @@ pub enum GameEvent {
     ParticleSetting(u8),
     /// The player changed which particle categories may be created.
     ParticleCategories(cindral_game::particles::ParticleFilter),
+    /// Extra attempts in the first local combat burst.
+    ImpactDensity(Option<u8>),
+    /// Hide visible rain in the Overworld without changing the server weather.
+    ClearOverworldWeather(bool),
+    /// Local drawing settings for the server’s WorldEdit selection.
+    WorldEditCui(Option<super::cui::CuiPaint>),
     /// The 1.7 animations the built-in mod selects (ADR-0079).
     LegacyAnimations(cindral_game::legacy::LegacyAnimations),
     /// A line the client shows in its own chat (the completion list).
@@ -168,6 +174,8 @@ pub struct Frame {
     pub flat_world: bool,
     /// The game mode of the local player; the music depends on it.
     pub gamemode: GameMode,
+    /// Walk, sneak, sprint and fly, in that order.
+    pub movement: [bool; 4],
     /// The world spawn point the server announced, which the compass shows.
     pub spawn: Option<(i32, i32, i32)>,
     /// Per-entity interpolation data for the render thread.
@@ -253,6 +261,8 @@ pub struct GameStatus {
 /// A message the game thread sends to the render thread.
 #[derive(Debug)]
 pub enum RenderEvent {
+    /// Updated WorldEdit preview geometry.
+    Selection(std::sync::Arc<[cindral_render::DebugLine]>),
     /// A simulation frame.
     Frame(Box<Frame>),
     /// The slot the mouse look goes to, sent once at the start of the session.

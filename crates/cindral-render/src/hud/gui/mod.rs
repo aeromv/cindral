@@ -116,7 +116,7 @@ fn draw_social_overlays(
         draw_title(list, state, title, size, sf, font);
     }
     if let (true, Some(tab)) = (state.show_tab_list, &state.tab_list) {
-        draw_tab_list(list, state, tab, size.0, sf, (font, icons));
+        draw_tab_list(list, state, tab, size, sf, (font, icons));
     }
     if let Some((fps, low)) = state.match_f3 {
         debug_f3::draw_match_f3(

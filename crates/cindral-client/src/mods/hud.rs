@@ -49,7 +49,7 @@ pub fn mod_widget_views<'a>(
 ) -> Vec<ModWidgetView> {
     let scale = gui_scale(display.0, display.1) as f32;
     let screen = (display.0 as f32 / scale, display.1 as f32 / scale);
-    widgets
+    let mut views: Vec<_> = widgets
         .filter(|widget| !widget.content.is_empty())
         .map(|widget| {
             let lines: Vec<ModLine> = widget
@@ -60,6 +60,8 @@ pub fn mod_widget_views<'a>(
                     icon: icons.resolve(line.icon),
                     detail: line.detail.clone(),
                     detail_color: line.detail_color,
+                    inline_detail: line.inline_detail,
+                    stacked_icon: line.stacked_icon,
                     ..ModLine::new(line.text.as_str(), line.color)
                 })
                 .collect();
@@ -112,9 +114,52 @@ pub fn mod_widget_views<'a>(
             view.mirrored = (rect.x + rect.w / 2.0 > screen.0 / 2.0) != widget.content.invert;
             view.position = [rect.x, rect.y];
             view.scale = widget.placement.scale;
-            view
+            (
+                view,
+                rect,
+                widget.automatic,
+                widget.placement.offset_y < 0.0,
+            )
         })
-        .collect()
+        .collect();
+    let mut occupied = [None; 32];
+    for ((_, rect, automatic, _), reserved) in views.iter().zip(&mut occupied) {
+        if !automatic {
+            *reserved = Some(*rect);
+        }
+    }
+    for (index, (view, rect, automatic, from_bottom)) in views.iter_mut().enumerate() {
+        if !*automatic || index >= occupied.len() {
+            continue;
+        }
+        let original = *rect;
+        let overlaps = |a: &cindral_builtin_mods::HudRect, b: &cindral_builtin_mods::HudRect| {
+            a.x < b.x + b.w + 2.0
+                && a.x + a.w + 2.0 > b.x
+                && a.y < b.y + b.h + 2.0
+                && a.y + a.h + 2.0 > b.y
+        };
+        for _ in 0..occupied.len() {
+            let Some(other) = occupied
+                .iter()
+                .flatten()
+                .find(|other| overlaps(rect, other))
+            else {
+                break;
+            };
+            rect.y = if *from_bottom {
+                other.y - rect.h - 2.0
+            } else {
+                other.y + other.h + 2.0
+            };
+        }
+        if rect.y < 0.0 || rect.y + rect.h > screen.1 {
+            *rect = original;
+        }
+        view.position = [rect.x, rect.y];
+        occupied[index] = Some(*rect);
+    }
+    views.into_iter().map(|(view, _, _, _)| view).collect()
 }
 
 #[cfg(test)]
@@ -146,6 +191,60 @@ mod tests {
         let views = views(HudPlacement::default());
         assert_eq!(views.len(), 1, "only the fps mod is on by default");
         assert_eq!(views[0].lines[0].text, "60 FPS");
+    }
+
+    #[test]
+    fn enabled_info_fields_remove_duplicate_hud_widgets_and_stack_potions() {
+        let mut registry = ModRegistry::new(mods::all()).unwrap();
+        for id in [
+            "info_bar",
+            "status_bar",
+            "cps",
+            "coordinates",
+            "potion_effects",
+            "armor_status",
+        ] {
+            registry.set_enabled(id, true).unwrap();
+        }
+        let mut ctx = ModContext {
+            movement: [true, false, false, false],
+            held: Some(cindral_builtin_mods::ArmorPiece {
+                name: "diamond_sword",
+                damage: 0,
+                max_damage: 1561,
+            }),
+            ..Default::default()
+        };
+        ctx.effects[0] = Some(cindral_builtin_mods::EffectInfo {
+            id: 5,
+            amplifier: 1,
+            ticks: 200,
+        });
+        ctx.effects[1] = Some(cindral_builtin_mods::EffectInfo {
+            id: 10,
+            amplifier: 0,
+            ticks: 1800,
+        });
+        registry.update(&ctx);
+        let ids: Vec<_> = registry
+            .hud_widgets()
+            .map(|widget| widget.id.as_str())
+            .collect();
+        assert_eq!(
+            ids,
+            ["info_bar", "status_bar", "potion_effects", "armor_status"]
+        );
+        let font = FontAtlas::fallback();
+        let views = mod_widget_views(
+            registry.hud_widgets(),
+            &font,
+            (640, 360),
+            &ModIcons::default(),
+        );
+        for pair in views.windows(2) {
+            let height = measure_mod_widget_view(&font, &pair[0]).1 * pair[0].scale;
+            assert!(pair[0].position[1] + height <= pair[1].position[1]);
+        }
     }
 
     #[test]

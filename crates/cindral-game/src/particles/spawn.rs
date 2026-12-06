@@ -91,6 +91,14 @@ impl ParticleEngine {
         self.spawn_with(request, filter, |particle, _| particle)
     }
 
+    /// Spawns a particle associated with the local player's outgoing hit.
+    pub fn spawn_outgoing_hit(&mut self, request: &SpawnRequest<'_>, filter: &SpawnFilter) -> bool {
+        self.spawn_with(request, filter, |mut particle, _| {
+            particle.outgoing_hit = true;
+            particle
+        })
+    }
+
     /// [`spawn`](Self::spawn) for the callers that adjust the new particle
     /// (colour, velocity) before it is added, as the ones of `playAuxSFX` do
     /// with the `EntityFX` that `spawnEntityFX` returns. `adjust` also gets

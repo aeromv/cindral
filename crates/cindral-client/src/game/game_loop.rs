@@ -431,6 +431,18 @@ pub(super) fn handle_event(
             game.particles.set_categories(categories);
             false
         }
+        GameEvent::ImpactDensity(extra) => {
+            game.impact_extra = extra.map(|extra| extra.min(8));
+            false
+        }
+        GameEvent::WorldEditCui(paint) => {
+            game.cui.set_paint(paint, game.playing, queue);
+            false
+        }
+        GameEvent::ClearOverworldWeather(clear) => {
+            game.clear_overworld_weather = clear;
+            false
+        }
         GameEvent::LegacyAnimations(legacy) => {
             game.legacy = legacy;
             game.hand.set_legacy(legacy);

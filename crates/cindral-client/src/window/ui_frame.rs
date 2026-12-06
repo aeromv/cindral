@@ -102,10 +102,11 @@ impl App {
         }
         if self.world.is_some() && in_game {
             // The world keeps drawing behind an inventory screen, name tags included.
-            let show_own = self
-                .world
-                .as_ref()
-                .is_some_and(|world| world.third_person_body(Instant::now()).is_some());
+            let show_own = self.mods.enabled("own_nickname").is_some()
+                && self
+                    .world
+                    .as_ref()
+                    .is_some_and(|world| world.third_person_body(Instant::now()).is_some());
             place_tags_into(
                 &self.frame.entities,
                 &self.camera,
@@ -247,7 +248,7 @@ impl App {
         };
         let debug_f3 = full_f3.then(|| {
             let (mean_allocs, mean_bytes) = self.clock.metrics_window.mean_allocs_per_frame();
-            crate::debug::f3::build_live(
+            let mut debug = crate::debug::f3::build_live(
                 self.renderer.as_ref(),
                 self.world.as_ref(),
                 &crate::debug::f3::Live {
@@ -262,7 +263,24 @@ impl App {
                     input_latency: self.clock.metrics_window.input_latency(),
                     hidden_entities,
                 },
-            )
+            );
+            if self.mods.enabled("hide_coordinates").is_some() {
+                // These F3 fields can disclose a location even without XYZ.
+                const PRIVATE_PREFIXES: &[&str] = &[
+                    "XYZ:",
+                    "Block:",
+                    "Chunk:",
+                    "Looking at:",
+                    "Targeted Block:",
+                    "Targeted Fluid:",
+                ];
+                debug.left.retain(|line| {
+                    !PRIVATE_PREFIXES
+                        .iter()
+                        .any(|prefix| line.starts_with(prefix))
+                });
+            }
+            debug
         });
         let items = ItemView::new(self.assets.items.as_deref(), self.dials.frames());
         self.frame.hud.hotbar_items = self.world.as_ref().map_or_else(Default::default, |world| {
@@ -288,6 +306,24 @@ impl App {
         // HUD compares equal and is not built again (perf 2, B2).
         self.frame.hud.now = Some(self.hud_cache.clock(Instant::now()));
         self.frame.hud.show_tab_list = show_tab_list;
+        self.frame.hud.show_health_number = self.mods.enabled("health_display").is_some();
+        self.frame.hud.hide_sidebar_scores = self.mods.enabled("hide_scoreboard_scores").is_some();
+        self.frame.hud.small_boss_bar = self.mods.enabled("small_boss_bar").is_some();
+        self.frame.hud.tab_style =
+            self.mods
+                .enabled("tablist")
+                .map_or(Default::default(), |settings| {
+                    cindral_render::hud::TabStyle {
+                        heads: settings.bool("heads"),
+                        ping: match settings.text("ping") {
+                            "number" => cindral_render::hud::TabPing::Number,
+                            "hidden" => cindral_render::hud::TabPing::Hidden,
+                            _ => cindral_render::hud::TabPing::Bars,
+                        },
+                        opacity: settings.number("opacity"),
+                        count: settings.bool("count"),
+                    }
+                });
         // The mod widgets change with the frame (the fps, the position):
         // they are drawn after the cached HUD, in the same place of the order.
         self.frame.hud.mod_widgets.clear();
@@ -298,6 +334,26 @@ impl App {
             (width, height),
             &self.mod_icons(),
         );
+        let gui_height = height as f32 / gui_scale(width, height) as f32;
+        let chat_bottom = gui_height - 28.0;
+        let chat_right = self.frame.hud.chat_style.width_px() as f32 + 6.0;
+        self.frame.hud.chat_hud_clearance = widgets
+            .iter()
+            .filter(|widget| {
+                widget.position[0] < chat_right
+                    && widget.position[1] < chat_bottom
+                    && widget.position[1] + widget.size(atlas).1 > chat_bottom - 12.0
+            })
+            .map(|widget| {
+                (chat_bottom - widget.position[1] + 3.0)
+                    .min(gui_height / 3.0)
+                    .ceil() as u32
+            })
+            .max()
+            .unwrap_or(0);
+        if self.frame.hud.show_health_number {
+            self.frame.hud.chat_hud_clearance = self.frame.hud.chat_hud_clearance.max(14);
+        }
         if self.frame.hud.match_f3.is_some() {
             // The widget positions already include the player's HUD layout.
             // Stack below any widgets covering the readout's left-hand lane.
@@ -454,12 +510,32 @@ impl App {
             | Screen::Achievements
             | Screen::Mods => {
                 let stats = self.world.as_ref().map_or(&[][..], WorldView::stats);
-                let mods_view = mods_menu::view_for(
+                let mut mods_view = mods_menu::view_for(
                     screen,
                     (&self.mods, &self.lang),
                     (atlas, (width, height)),
                     &self.mod_icons(),
                 );
+                mods_view.cards_layout = self.options.menu.mods_cards;
+                if let Some(card) = mods_view
+                    .cards
+                    .iter_mut()
+                    .find(|card| card.id == "dynamic_lights")
+                {
+                    use crate::options::video_sections::OffFastFancy;
+                    let choice = self.options.video.dynamic_lights;
+                    card.enabled = choice != OffFastFancy::Off;
+                    if let Some(cindral_ui::menus::SettingView {
+                        control: cindral_ui::menus::SettingControl::Choice { selected, .. },
+                        ..
+                    }) = card.settings.first_mut()
+                    {
+                        *selected = OffFastFancy::ALL
+                            .iter()
+                            .position(|value| *value == choice)
+                            .unwrap_or(0);
+                    }
+                }
                 let inventory_key = self.options.keys.get(Action::Inventory).label(&self.lang);
                 let version_line = self.version_line();
                 let now = std::time::Instant::now();

@@ -149,6 +149,64 @@ impl App {
         self.set_screen(Screen::Options);
     }
 
+    /// Discovers changes while the resource packs page stays open.
+    pub(super) fn poll_pack_catalog(&mut self, now: std::time::Instant) {
+        // Keep a disconnected job in flight until it exits to avoid parallel scans.
+        let active = self.screen == Screen::Options
+            && self.options_menu.screen.page() == Page::ResourcePacks;
+        let scan = &mut self.options_menu.pack_scan;
+        if scan.active != active {
+            scan.active = active;
+            scan.due = None;
+            scan.stamp = None;
+        }
+        if let Some(receiver) = &scan.pending {
+            match receiver.try_recv() {
+                Ok((folder, stamp, packs)) => {
+                    scan.pending = None;
+                    if active && scan.due.is_some() {
+                        scan.stamp = Some(stamp);
+                        if let Some(packs) = packs {
+                            if self
+                                .options_menu
+                                .screen
+                                .refresh_pack_catalog(packs, &folder)
+                            {
+                                self.sync_pack_icons();
+                            }
+                        }
+                    }
+                }
+                Err(std::sync::mpsc::TryRecvError::Empty) => return,
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => scan.pending = None,
+            }
+        }
+        let scan = &mut self.options_menu.pack_scan;
+        if !active || scan.due.is_some_and(|due| now < due) {
+            return;
+        }
+        scan.due = Some(now + std::time::Duration::from_secs(1));
+        let Some(folder) =
+            cindral_assets::cache::data_dir().map(|dir| dir.join(crate::options::PACKS_FOLDER))
+        else {
+            return;
+        };
+        let stamp = scan.stamp;
+        let (send, receive) = std::sync::mpsc::channel();
+        if std::thread::Builder::new()
+            .name("pack-catalog".into())
+            .spawn(move || {
+                use cindral_assets::pack_discovery::{discover_packs, discovery_stamp};
+                let next = discovery_stamp(&folder);
+                let packs = (stamp != Some(next)).then(|| discover_packs(&folder));
+                let _ = send.send((folder, next, packs));
+            })
+            .is_ok()
+        {
+            scan.pending = Some(receive);
+        }
+    }
+
     /// Puts the `pack.png` of the listed resource packs into the GUI atlas
     /// and points the packs page at them. The atlas keeps one set of runtime
     /// images, so the favicons of the server list are put back on its next

@@ -27,6 +27,7 @@ pub(super) fn spawn_ambient_particles(game: &mut Game) {
     let player = state.player();
     let viewer = crate::scene::particle_ambient::Viewer {
         position: player.position,
+        hide_rain: game.clear_overworld_weather && game.dimension == 0,
         motion: player.velocity,
         running: player.sprinting && !player.in_water && player.on_ground,
         sees_barriers: game.gamemode == GameMode::Creative

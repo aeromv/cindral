@@ -362,6 +362,7 @@ impl App {
         Ok(Self {
             args,
             options_menu: OptionsMenu {
+                pack_scan: Default::default(),
                 path: options_path,
                 saved: options.clone(),
                 screen: OptionsScreen::new(),
@@ -378,7 +379,6 @@ impl App {
             hitches: crate::debug::stutter::HitchLog::default(),
             lang,
             mods: ModsRuntime::new(&options.mods),
-            mods_memory: (0, None),
             options,
             audio,
             window: None,

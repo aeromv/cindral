@@ -46,6 +46,7 @@ pub(crate) struct ParticleRenderer {
     /// The pictures the sheet group holds, kept to rebuild it when one of
     /// them is replaced.
     pictures: SheetImages,
+    pub(crate) pack_particle_art: bool,
     vertex_buffer: wgpu::Buffer,
     vertices: Vec<ParticleVertex>,
 }
@@ -88,6 +89,7 @@ impl ParticleRenderer {
                 &SheetImages::default(),
             ),
             pictures: SheetImages::default(),
+            pack_particle_art: false,
             sheet_layout,
             sampler,
             vertex_buffer,
@@ -206,6 +208,7 @@ fn sheet_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
             },
             texture(2),
             texture(3),
+            texture(4),
         ],
     })
 }
@@ -221,6 +224,7 @@ fn sheet(
         .0
         .each_ref()
         .map(|image| sky::upload(device, queue, image));
+    let impact = sky::upload(device, queue, &texture::impact_sheet());
     device.create_bind_group(&wgpu::BindGroupDescriptor {
         label: Some("particle sheet"),
         layout,
@@ -240,6 +244,10 @@ fn sheet(
             wgpu::BindGroupEntry {
                 binding: 3,
                 resource: wgpu::BindingResource::TextureView(&explosion),
+            },
+            wgpu::BindGroupEntry {
+                binding: 4,
+                resource: wgpu::BindingResource::TextureView(&impact),
             },
         ],
     })

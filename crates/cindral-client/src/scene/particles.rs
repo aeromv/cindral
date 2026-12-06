@@ -250,6 +250,37 @@ pub fn mob_appearance(draws: &[ParticleDraw], partial_ticks: f32) -> Option<f32>
     Some(((particle.age as f32 + partial_ticks) / particle.max_age as f32).min(1.0))
 }
 
+/// Render-only modifiers for the two combat particle cells.
+#[derive(Clone, Copy)]
+pub struct ImpactStyle {
+    pub custom_art: bool,
+    pub size: [f32; 2],
+    pub tint: [[f32; 3]; 2],
+}
+
+impl ImpactStyle {
+    fn apply(self, particle: &Particle, sprite: &mut ParticleSprite) {
+        if particle.behaviour != cindral_game::particles::Behaviour::Crit {
+            return;
+        }
+        let index = match particle.texture {
+            Texture::Cell { index: 65 } => 0,
+            Texture::Cell { index: 66 } => 1,
+            _ => return,
+        };
+        sprite.half_size *= self.size[index];
+        if self.custom_art {
+            let left = index as f32 * 0.5;
+            sprite.sheet = ParticleSheet::Impact;
+            sprite.uv_min = [left, 0.0];
+            // Keep the last sample on its own side of the two-cell texture.
+            sprite.uv_max = [left + 0.5 - 0.001, 1.0];
+            let tint = self.tint[index];
+            sprite.color[..3].copy_from_slice(&tint);
+        }
+    }
+}
+
 /// Fills `out` with the quads of every particle that can be drawn, for
 /// `Renderer::set_particles`. `out` keeps its capacity from frame to frame
 /// (F2-5c), so a steady scene allocates nothing here.
@@ -258,17 +289,26 @@ pub fn sprites_into(
     draws: &[ParticleDraw],
     partial_ticks: f32,
     origin: DVec3,
+    impact: Option<ImpactStyle>,
     pictures: &Pictures<
         impl Fn(BlockState) -> Option<BlockSprite>,
         impl Fn(u16, u16) -> Option<u32>,
     >,
 ) {
     out.clear();
-    out.extend(
-        draws
-            .iter()
-            .filter_map(|draw| sprite(draw, partial_ticks, origin, pictures)),
-    );
+    out.extend(draws.iter().filter_map(|draw| {
+        if impact.is_some()
+            && draw.particle.behaviour == cindral_game::particles::Behaviour::Crit
+            && !draw.particle.outgoing_hit
+        {
+            return None;
+        }
+        let mut quad = sprite(draw, partial_ticks, origin, pictures)?;
+        if let Some(impact) = impact {
+            impact.apply(&draw.particle, &mut quad);
+        }
+        Some(quad)
+    }));
 }
 
 #[cfg(test)]
@@ -302,6 +342,44 @@ mod tests {
             engine.rng(),
         )
         .expect("flame is ported")
+    }
+
+    #[test]
+    fn impact_preserves_pack_color_and_can_select_the_cindral_sheet() {
+        let mut engine = ParticleEngine::new(1);
+        let particle = create(
+            ParticleKind::MagicCrit,
+            DVec3::ZERO,
+            DVec3::ZERO,
+            engine.rng(),
+        )
+        .expect("enchanted particles exist");
+        let draw = ParticleDraw {
+            particle,
+            block_light: 0,
+            sky_light: 15,
+        };
+        let original = sprite(&draw, 0.5, DVec3::ZERO, &no_pictures()).unwrap();
+        let pack_first = ImpactStyle {
+            custom_art: false,
+            size: [1.0, 1.5],
+            tint: [[1.0, 0.5, 0.0], [0.6, 0.3, 1.0]],
+        };
+        let mut resized = original;
+        pack_first.apply(&draw.particle, &mut resized);
+        assert_eq!(resized.color, original.color);
+        assert_eq!(resized.sheet, ParticleSheet::Particles);
+        assert_eq!(resized.half_size, original.half_size * 1.5);
+
+        let mut custom = original;
+        ImpactStyle {
+            custom_art: true,
+            ..pack_first
+        }
+        .apply(&draw.particle, &mut custom);
+        assert_eq!(custom.sheet, ParticleSheet::Impact);
+        assert_eq!(&custom.color[..3], &pack_first.tint[1]);
+        assert_eq!(custom.color[3], original.color[3]);
     }
 
     #[test]

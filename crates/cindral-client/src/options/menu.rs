@@ -86,6 +86,8 @@ pub struct MenuOptions {
     pub title_style: TitleStyleSetting,
     /// The look of buttons, sliders and menu backgrounds (ADR-0078).
     pub theme: ThemeSetting,
+    /// Show cards instead of compact rows in the mods menu.
+    pub mods_cards: bool,
 }
 
 impl MenuOptions {
@@ -162,11 +164,12 @@ mod tests {
         let options = MenuOptions {
             title_style: TitleStyleSetting::Classic,
             theme: ThemeSetting::Vanilla,
+            mods_cards: false,
         };
         let text = toml::to_string(&options).expect("serializes");
         assert_eq!(
             text.trim(),
-            "title_style = \"classic\"\ntheme = \"vanilla\""
+            "title_style = \"classic\"\ntheme = \"vanilla\"\nmods_cards = false"
         );
         assert_eq!(toml::from_str::<MenuOptions>(&text), Ok(options));
     }

@@ -65,6 +65,8 @@ pub struct FrameInput {
     pub pitch_radians: f32,
     /// Whether the sprint key is held.
     pub sprinting: bool,
+    /// Walk, sneak, sprint and fly, in that order.
+    pub movement: [bool; 4],
     /// The round trip to the server, when measured.
     pub ping_ms: Option<u32>,
     /// The movement keys and mouse buttons held.
@@ -79,10 +81,8 @@ pub struct FrameInput {
     pub effects: [Option<EffectInfo>; MAX_EFFECTS],
     /// The time of the computer: hour, minute, second.
     pub local_time: Option<[u8; 3]>,
-    /// The memory the client uses, in megabytes.
-    pub memory_mb: Option<u32>,
-    /// The PvP items left in the inventory.
-    pub items: cindral_builtin_mods::ItemCounts,
+    /// Selected consumable and the count in the inventory.
+    pub ammo: cindral_builtin_mods::AmmoContext,
 }
 
 /// The registry of the built-in mods and the per-frame data it needs.
@@ -305,6 +305,15 @@ impl ModsRuntime {
 
     /// The registry, for the mods menu to list the mods.
     #[must_use]
+    pub fn enabled(&self, id: &str) -> Option<&cindral_builtin_mods::settings::ModSettings> {
+        self.registry
+            .mods()
+            .find(|view| view.enabled && view.meta.id.as_str() == id)
+            .map(|view| view.settings)
+    }
+
+    /// The registered mods and their settings.
+    #[must_use]
     pub fn registry(&self) -> &ModRegistry {
         &self.registry
     }
@@ -373,9 +382,14 @@ impl ModsRuntime {
             fps: frame.fps,
             frame_ms: frame.frame_ms,
             position: [x, y - EYE_HEIGHT, z],
+            hide_coordinates: self.enabled("hide_coordinates").is_some(),
+            sprint_latched: self.registry.sprint_latched(),
+            separate_click_readout: self.enabled("cps").is_some()
+                || self.enabled("info_bar").is_some_and(|bar| bar.bool("cps")),
             yaw: frame.yaw_radians.to_degrees(),
             pitch: frame.pitch_radians.to_degrees(),
             sprinting: frame.sprinting,
+            movement: frame.movement,
             left_clicks: self.left_clicks,
             right_clicks: self.right_clicks,
             ping_ms: frame.ping_ms,
@@ -385,8 +399,7 @@ impl ModsRuntime {
             held: frame.held,
             effects: frame.effects,
             local_time: frame.local_time,
-            memory_mb: frame.memory_mb,
-            items: frame.items,
+            ammo: frame.ammo,
         }
     }
 }

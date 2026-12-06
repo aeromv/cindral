@@ -36,6 +36,11 @@ pub struct ModInput {
 /// `draw` and `modify_input` run on the render thread every frame: they must not
 /// allocate (write into the given [`HudContent`], which reuses its buffers).
 pub trait BuiltinMod: Send {
+    /// Whether this mod has latched sprint on.
+    fn sprint_latched(&self) -> bool {
+        false
+    }
+
     /// The static description shown in the menu.
     fn meta(&self) -> &'static ModMeta;
 

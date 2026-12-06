@@ -135,15 +135,22 @@ impl GameFiles {
     /// gives way to the one beneath it in `ClientResources::apply_packs`.
     #[must_use]
     pub fn read_png(&self, path: &str) -> Option<(Vec<u8>, u32, u32)> {
-        let from_pack = self.packs.get(path).and_then(|bytes| {
+        self.read_pack_png(path).or_else(|| self.read_jar_png(path))
+    }
+
+    /// Decodes a PNG from the active pack without using the client jar.
+    pub fn read_pack_png(&self, path: &str) -> Option<(Vec<u8>, u32, u32)> {
+        self.packs.get(path).and_then(|bytes| {
             decode_png_bytes(bytes)
                 .map_err(|error| tracing::warn!(%path, %error, "pack picture does not decode"))
                 .ok()
-        });
-        from_pack.or_else(|| {
-            let bytes = self.jar.as_ref()?.read_entry(path).ok()?;
-            decode_png_bytes(&bytes).ok()
         })
+    }
+
+    /// Decodes a default PNG from the client jar.
+    pub fn read_jar_png(&self, path: &str) -> Option<(Vec<u8>, u32, u32)> {
+        let bytes = self.jar.as_ref()?.read_entry(path).ok()?;
+        decode_png_bytes(&bytes).ok()
     }
 
     /// Whether the verified jar is below the packs.

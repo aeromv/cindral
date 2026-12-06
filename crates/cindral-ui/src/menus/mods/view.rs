@@ -81,6 +81,10 @@ pub struct ModsView {
     pub categories: Vec<String>,
     /// The mods, in the order of their category then of their registration.
     pub cards: Vec<ModCardView>,
+    /// Start index and title of each section in the All view.
+    pub sections: Vec<(usize, String)>,
+    /// The player's saved presentation preference.
+    pub cards_layout: bool,
     /// The widgets of the enabled HUD mods, which the menu lets the player move.
     pub hud: HudEditorView,
 }
@@ -91,6 +95,8 @@ pub struct ModsView {
 pub enum ModsOutcome {
     /// The Mods menu was closed.
     Close,
+    /// The player changed the list presentation.
+    Layout(bool),
     /// A mod was switched on or off.
     Toggle {
         /// The mod.
