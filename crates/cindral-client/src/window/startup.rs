@@ -394,6 +394,7 @@ impl App {
                 ctrl_held: false,
                 shift_held: false,
                 mods_close_pending: false,
+                back_view_on: false,
                 pointer: (0.0, 0.0),
                 mouse: crate::input::mouse_look::MouseSteps::default(),
                 last: InputState::default(),

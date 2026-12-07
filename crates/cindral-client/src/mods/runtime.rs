@@ -31,6 +31,7 @@ const FULLBRIGHT_ID: &str = "fullbright";
 
 /// The id of the Zoom mod, whose settings the window is given.
 const ZOOM_ID: &str = "zoom";
+const BACK_VIEW_ID: &str = "back_view";
 
 /// The id of the No Hurt Cam mod.
 const NO_HURT_CAM_ID: &str = "no_hurt_cam";
@@ -219,6 +220,17 @@ impl ModsRuntime {
             scroll: zoom.settings.bool("scroll"),
             slow_mouse: zoom.settings.bool("slow_mouse"),
         })
+    }
+
+    /// The Back View mod while it is on: `Some(true)` when its key toggles
+    /// the view, `Some(false)` when the view lasts while the key is held.
+    #[must_use]
+    pub fn back_view(&self) -> Option<bool> {
+        let back = self
+            .registry
+            .mods()
+            .find(|view| view.meta.id.as_str() == BACK_VIEW_ID)?;
+        back.enabled.then(|| back.settings.text("mode") == "toggle")
     }
 
     /// Whether the No Hurt Cam mod is on: a hit does not tilt the view.

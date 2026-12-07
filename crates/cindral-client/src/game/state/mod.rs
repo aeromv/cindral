@@ -152,6 +152,8 @@ pub(super) struct Game {
     pub(super) item_use: ItemUse,
     /// Where the camera sits (`F5`).
     pub(super) perspective: Perspective,
+    /// The Back View key turns the camera round, over `perspective`.
+    pub(super) back_view: bool,
     /// The animation state of the first-person hand.
     pub(super) hand: HandState,
     /// The 1.7 animations the built-in mod selects (ADR-0079).
@@ -246,6 +248,7 @@ impl Game {
             interaction: Interaction::new(),
             item_use: ItemUse::new(),
             perspective: Perspective::default(),
+            back_view: false,
             hand: HandState::new(),
             legacy: LegacyAnimations::default(),
             sneak_camera: SneakCamera::default(),
@@ -275,6 +278,16 @@ impl Game {
     ///
     /// MCP `PlayerControllerMP.java:340-343`: 4.5 blocks in survival and 5.0
     /// in creative.
+    /// The perspective the camera shows: the front view while the Back View
+    /// key is in use, else the one `F5` chose.
+    pub(super) fn view_perspective(&self) -> Perspective {
+        if self.back_view {
+            Perspective::ThirdPersonFront
+        } else {
+            self.perspective
+        }
+    }
+
     pub(super) fn reach(&self) -> f64 {
         self.gamemode.reach()
     }

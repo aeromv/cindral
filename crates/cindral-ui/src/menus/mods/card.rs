@@ -53,7 +53,7 @@ pub(super) fn mod_icon(id: &str) -> Icon {
         "low_fire" => Icon::Lightning,
         "no_enchants" => Icon::Blur,
         "zoom" => Icon::Binoculars,
-        "no_hurt_cam" => Icon::Camera,
+        "no_hurt_cam" | "back_view" => Icon::Camera,
         "keystrokes" => Icon::Keyboard,
         "combo_counter" => Icon::Lightning,
         "armor_status" => Icon::Shield,

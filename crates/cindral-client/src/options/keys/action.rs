@@ -53,6 +53,8 @@ pub enum Action {
     Mods,
     /// Zoom while held (the Zoom mod).
     Zoom,
+    /// Look behind the player (the Back View mod).
+    BackView,
     /// Select hotbar slot 1.
     Hotbar1,
     /// Select hotbar slot 2.
@@ -75,7 +77,7 @@ pub enum Action {
 
 impl Action {
     /// Every action, in the order of `GameSettings.keyBindings`.
-    pub const ALL: [Self; 29] = [
+    pub const ALL: [Self; 30] = [
         Self::Attack,
         Self::Use,
         Self::Forward,
@@ -96,6 +98,7 @@ impl Action {
         Self::Fullscreen,
         Self::Mods,
         Self::Zoom,
+        Self::BackView,
         Self::Hotbar1,
         Self::Hotbar2,
         Self::Hotbar3,
@@ -131,6 +134,7 @@ impl Action {
             Self::Fullscreen => "fullscreen",
             Self::Mods => "mods",
             Self::Zoom => "zoom",
+            Self::BackView => "back_view",
             Self::Hotbar1 => "hotbar1",
             Self::Hotbar2 => "hotbar2",
             Self::Hotbar3 => "hotbar3",
@@ -167,6 +171,7 @@ impl Action {
             Self::Fullscreen => "key.fullscreen",
             Self::Mods => "cindral.key.mods",
             Self::Zoom => "cindral.key.zoom",
+            Self::BackView => "cindral.key.back_view",
             Self::Hotbar1 => "key.hotbar.1",
             Self::Hotbar2 => "key.hotbar.2",
             Self::Hotbar3 => "key.hotbar.3",
@@ -203,6 +208,7 @@ impl Action {
             Self::Fullscreen => "key.categories.misc",
             Self::Mods => "key.categories.misc",
             Self::Zoom => "key.categories.misc",
+            Self::BackView => "key.categories.misc",
             Self::Hotbar1 => "key.categories.inventory",
             Self::Hotbar2 => "key.categories.inventory",
             Self::Hotbar3 => "key.categories.inventory",
@@ -241,6 +247,7 @@ impl Action {
             Self::Fullscreen => Binding::Key(KeyCode::F11),
             Self::Mods => Binding::Key(KeyCode::ShiftRight),
             Self::Zoom => Binding::Key(KeyCode::KeyC),
+            Self::BackView => Binding::Key(KeyCode::KeyV),
             Self::Hotbar1 => Binding::Key(KeyCode::Digit1),
             Self::Hotbar2 => Binding::Key(KeyCode::Digit2),
             Self::Hotbar3 => Binding::Key(KeyCode::Digit3),

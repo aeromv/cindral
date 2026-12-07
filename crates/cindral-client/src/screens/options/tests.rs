@@ -242,8 +242,18 @@ fn a_mouse_button_can_be_captured_and_a_reserved_key_cannot() {
 }
 
 #[test]
+fn the_back_view_key_is_listed_only_while_its_mod_is_on() {
+    let listed = |on: bool| {
+        controls_page::key_entries(&Lang::builtin(), |id| id != "back_view" || on)
+            .contains(&controls_page::KeyEntry::Key(Action::BackView))
+    };
+    assert!(listed(true));
+    assert!(!listed(false));
+}
+
+#[test]
 fn the_key_list_follows_the_translated_order() {
-    let entries = controls_page::key_entries(&Lang::builtin());
+    let entries = controls_page::key_entries(&Lang::builtin(), |_| true);
     let keys = entries
         .iter()
         .filter(|entry| matches!(entry, controls_page::KeyEntry::Key(_)))
@@ -256,7 +266,7 @@ fn the_key_list_follows_the_translated_order() {
         Some("key.categories.gameplay=Gameplay\nkey.categories.inventory=Inventory\nkey.categories.misc=Miscellaneous\nkey.categories.movement=Movement\nkey.categories.multiplayer=Multiplayer\n"),
         None,
     );
-    let headings: Vec<_> = controls_page::key_entries(&english)
+    let headings: Vec<_> = controls_page::key_entries(&english, |_| true)
         .into_iter()
         .filter_map(|entry| match entry {
             controls_page::KeyEntry::Category(key) => Some(key),

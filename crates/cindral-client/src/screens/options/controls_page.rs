@@ -19,9 +19,16 @@ pub(super) enum KeyEntry {
 
 /// The entries in the order `GuiKeyBindingList` shows them: `KeyBinding`
 /// sorts by the translated category, then by the translated description, so
-/// the order follows the language.
-pub(super) fn key_entries(lang: &Lang) -> Vec<KeyEntry> {
-    let mut actions = Action::ALL.to_vec();
+/// the order follows the language. The key of a mod (Back View) is listed
+/// only while `mod_on` says the mod is on.
+pub(super) fn key_entries(lang: &Lang, mod_on: impl Fn(&str) -> bool) -> Vec<KeyEntry> {
+    let mut actions: Vec<Action> = Action::ALL
+        .into_iter()
+        .filter(|action| match action {
+            Action::BackView => mod_on("back_view"),
+            _ => true,
+        })
+        .collect();
     actions.sort_by(|a, b| {
         (lang.tr(a.category()), lang.tr(a.lang_key()))
             .cmp(&(lang.tr(b.category()), lang.tr(b.lang_key())))
@@ -51,7 +58,14 @@ impl OptionsScreen {
     ) {
         let (top, bottom) = (63.0, gui.height - 32.0);
         let cx = gui.cx();
-        let entries = key_entries(lang);
+        let entries = key_entries(lang, |id| {
+            options
+                .mods
+                .0
+                .get(id)
+                .and_then(|config| config.enabled)
+                .unwrap_or(true)
+        });
         let content = entries.len() as f32 * KEY_ROW;
         self.scroll_list(
             ui,

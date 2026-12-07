@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.17 — 8 December 2026
+
+- Ammo Display counts down as you throw: 5 heals in your hand show 5, then 4. When you use the last one in the slot or put it away, the count of what is left stays for 3 seconds, or until you hold another counted item, which takes its place at once.
+- Drinks behave like throwables. Arrows show only while you hold a bow, and food and blocks disappear as soon as you stop holding them.
+- New Ammo Display settings: count one item all the time (healing potions, ender pearls, golden apples, arrows, soup or snowballs), how long the count stays, a red 0 when you run out, an amber warning when you run low, the text color and the HUD background and border.
+- New Back View mod, on by default: hold V to look behind you. Change the key in Controls, where it is listed while the mod is on, or make it a toggle in the mod's settings.
+
 ## 0.9.16 — 7 December 2026
 
 - Ammo Display keeps counting when the selected stack runs out: it shows how many are left in the rest of your inventory, and a red 0 only when none are left.

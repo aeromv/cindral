@@ -184,6 +184,21 @@ impl InventoryTotals {
         }
     }
 
+    /// How many items there are of every id and damage `wanted` accepts,
+    /// with the id and damage of the first of them.
+    #[must_use]
+    pub fn count_where(&self, wanted: impl Fn(i16, i16) -> bool) -> (u32, Option<(i16, i16)>) {
+        self.entries[..usize::from(self.len)]
+            .iter()
+            .filter(|entry| wanted(entry.0, entry.1))
+            .fold((0, None), |(sum, first), entry| {
+                (
+                    sum.saturating_add(entry.2),
+                    first.or(Some((entry.0, entry.1))),
+                )
+            })
+    }
+
     /// How many of the item `id` with `damage` there are.
     #[must_use]
     pub fn count(&self, id: i16, damage: i16) -> u32 {

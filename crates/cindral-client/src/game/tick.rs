@@ -119,6 +119,8 @@ pub(super) fn apply_perspective_presses(game: &mut Game) {
     for _ in 0..std::mem::take(&mut game.controls.perspective_presses) {
         game.perspective = game.perspective.next();
     }
+    // The Back View key turns with the tick too, for the same reason.
+    game.back_view = game.controls.input.back_view;
 }
 
 /// Runs one simulation tick.

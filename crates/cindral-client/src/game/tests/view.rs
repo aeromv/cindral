@@ -511,3 +511,28 @@ fn the_local_body_carries_the_arrows_of_its_own_metadata_until_respawn() {
     follow_body(&mut game);
     assert_eq!(game.body.frame_data().meta.living.arrows, 0);
 }
+
+#[test]
+fn the_back_view_key_shows_the_front_view_and_keeps_the_f5_choice() {
+    let mut game = game_on_floor_with(BlockState::AIR);
+    let mut queue = CommandQueue::default();
+    let held = |back_view| InputUpdate {
+        state: crate::input::InputState {
+            back_view,
+            ..Default::default()
+        },
+        ..InputUpdate::default()
+    };
+    handle_input(&mut game, held(true), &mut queue);
+    assert_eq!(
+        game.view_perspective(),
+        Perspective::FirstPerson,
+        "the view turns with the tick"
+    );
+    apply_perspective_presses(&mut game);
+    assert_eq!(game.view_perspective(), Perspective::ThirdPersonFront);
+    assert_eq!(game.perspective, Perspective::FirstPerson);
+    handle_input(&mut game, held(false), &mut queue);
+    apply_perspective_presses(&mut game);
+    assert_eq!(game.view_perspective(), Perspective::FirstPerson);
+}

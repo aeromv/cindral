@@ -80,6 +80,11 @@ impl App {
                 self.presses.drop_item = Some(self.drop_kind())
             }
             Action::TogglePerspective => self.presses.toggle_perspective = true,
+            Action::BackView => {
+                if self.mods.back_view() == Some(true) {
+                    self.input.back_view_on = !self.input.back_view_on;
+                }
+            }
             Action::Screenshot => self.presses.screenshot = true,
             Action::Fullscreen => self.options.video.fullscreen = !self.options.video.fullscreen,
             other => {

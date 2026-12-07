@@ -86,13 +86,13 @@ pub(super) fn publish_frame(game: &Game, frames: &SyncSender<RenderEvent>, tick_
             frame.ridden |= frame.id.0 == vehicle;
         }
     }
-    if first_person && game.perspective.shows_player() {
+    if first_person && game.view_perspective().shows_player() {
         entities.push(game.body.frame_data());
     }
     // The line of the bobber of the local player ties to their rod, which is
     // not among the frames from the first person: the render thread places
     // that end from the camera of the frame.
-    if first_person && !game.perspective.shows_player() {
+    if first_person && !game.view_perspective().shows_player() {
         for bobber in &mut entities {
             if bobber.kind == EntityKind::FishHook && bobber.object_data == game.entity_id {
                 bobber.tied_to_hand = true;
@@ -136,7 +136,7 @@ pub(super) fn publish_frame(game: &Game, frames: &SyncSender<RenderEvent>, tick_
     });
     let _ = frames.try_send(RenderEvent::Frame(Box::new(Frame {
         world: game.world_id,
-        perspective: game.perspective,
+        perspective: game.view_perspective(),
         state: view,
         tick_time,
         world_time: game.clock.time(),
@@ -182,7 +182,7 @@ pub(super) fn publish_frame(game: &Game, frames: &SyncSender<RenderEvent>, tick_
         particles: crate::scene::particles::collect(&game.particles, game.world.as_ref()).into(),
         overlays: game
             .overlays
-            .inputs(game.perspective == Perspective::FirstPerson),
+            .inputs(game.view_perspective() == Perspective::FirstPerson),
         debug: Arc::new(debug_world(game)),
         loops: looping_sounds(game).into(),
     })));

@@ -9,6 +9,7 @@
 pub(crate) mod hud_style;
 
 mod armor_status;
+mod back_view;
 mod capes;
 mod clock;
 mod color_enhancement;
@@ -73,6 +74,7 @@ pub fn all() -> Vec<Box<dyn BuiltinMod>> {
         Box::new(hit_color::HitColor),
         Box::new(no_enchants::NoEnchants),
         Box::new(zoom::Zoom),
+        Box::new(back_view::BackView),
         Box::new(no_hurt_cam::NoHurtCam),
         Box::new(legacy_animations::LegacyAnimations),
         Box::new(capes::Capes),

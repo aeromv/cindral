@@ -39,6 +39,8 @@ pub struct InputState {
     pub attack: bool,
     /// Whether the use (right) button is held.
     pub use_item: bool,
+    /// Whether the camera looks behind the player (the Back View mod).
+    pub back_view: bool,
 }
 
 impl InputState {
@@ -57,6 +59,7 @@ impl InputState {
             sprint: true,
             attack: false,
             use_item: false,
+            back_view: false,
         }
     }
 }

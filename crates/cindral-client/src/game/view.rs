@@ -34,7 +34,7 @@ pub(super) fn player_view(game: &Game) -> Option<(RenderState, bool)> {
     // MCP `EntityRenderer.renderHand`: only the first-person view of a
     // player who plays shows the hand.
     let hand_visible = followed.is_none()
-        && game.perspective == Perspective::FirstPerson
+        && game.view_perspective() == Perspective::FirstPerson
         && game.gamemode != GameMode::Spectator;
     view.effects.hand = HandPose {
         visible: hand_visible,
@@ -120,7 +120,7 @@ fn third_person_view(game: &Game, first_person: RenderState) -> RenderState {
     };
     let eye = first_person.position;
     let pose = camera_pose(
-        game.perspective,
+        game.view_perspective(),
         eye,
         game.yaw.to_radians(),
         game.pitch.to_radians(),
@@ -134,7 +134,7 @@ fn third_person_view(game: &Game, first_person: RenderState) -> RenderState {
         .as_ref()
         .map_or(eye, |state| own_eye(game, state, false).position);
     let start_pose = camera_pose(
-        game.perspective,
+        game.view_perspective(),
         start,
         game.yaw.to_radians(),
         game.pitch.to_radians(),

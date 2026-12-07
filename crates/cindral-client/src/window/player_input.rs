@@ -78,6 +78,11 @@ impl App {
         state.sprint = self.held(Action::Sprint);
         state.attack = self.input.mouse_captured && self.held(Action::Attack);
         state.use_item = self.input.mouse_captured && self.held(Action::Use);
+        state.back_view = match self.mods.back_view() {
+            Some(true) => self.input.back_view_on,
+            Some(false) => self.held(Action::BackView),
+            None => false,
+        };
         state
     }
 
