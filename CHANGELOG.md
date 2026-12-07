@@ -2,16 +2,16 @@
 
 ## 0.9.17 — 8 December 2026
 
-- Ammo Display counts down as you throw: 5 heals in your hand show 5, then 4. When you use the last one in the slot or put it away, the count of what is left stays for 3 seconds, or until you hold another counted item, which takes its place at once.
-- Drinks behave like throwables. Arrows show only while you hold a bow, and food and blocks disappear as soon as you stop holding them.
-- New Ammo Display settings: count one item all the time (healing potions, ender pearls, golden apples, arrows, soup or snowballs), how long the count stays, a red 0 when you run out, an amber warning when you run low, the text color and the HUD background and border.
-- New Back View mod, on by default: hold V to look behind you. Change the key in Controls, where it is listed while the mod is on, or make it a toggle in the mod's settings.
+- Ammo Display counts down as you use items. After the last one in your hand, the count stays for 3 seconds.
+- Ammo Display can always show one item, like heals or pearls.
+- New Ammo Display settings: hide time, low warning, text color and background.
+- New Back View mod: hold V to look behind you. Change the key in Controls.
 
 ## 0.9.16 — 7 December 2026
 
-- Ammo Display keeps counting when the selected stack runs out: it shows how many are left in the rest of your inventory, and a red 0 only when none are left.
-- Ammo Display counts throwables (ender pearls, snowballs, eggs, splash potions, bottles o' enchanting) and arrows by default. Turn on food, drinks or blocks in its settings.
-- Dynamic Lights stays off by default and costs less when on: Fast keeps the 4 nearest lights within 32 blocks, Fancy the 8 nearest within 64, lights out of view are skipped every frame, and terrain no light reaches keeps its cheap lighting path.
+- Ammo Display counts all your stacks, not only the one in your hand.
+- Ammo Display counts throwables and arrows by default. You can turn on food, drinks and blocks.
+- Dynamic Lights is lighter on performance.
 
 ## 0.9.15 — 6 December 2026
 
