@@ -150,12 +150,12 @@ fn vs_chunk(@location(0) position: vec3<f32>, @location(1) uv: vec2<f32>,
 // sky-coloured haze (`ADR-0008` §3).
 fn shade_fragment(in: VertexOut, texel: vec4<f32>) -> vec3<f32> {
     var light: vec3<f32>;
-    if (in.uniform_light < 256u && camera.light_count == 0u) {
+    // A pixel no dynamic light reaches keeps the one-read lightmap path.
+    let block = dynamic_block_light(in.levels.x, in.world_position);
+    if (in.uniform_light < 256u && block <= in.levels.x) {
         light = camera.lightmap[in.uniform_light].rgb;
     } else {
-        light = lightmap_sample(
-            dynamic_block_light(in.levels.x, in.world_position), in.levels.y,
-        );
+        light = lightmap_sample(block, in.levels.y);
     }
     let lit = texel.rgb * in.tint * light * in.ao * in.shade;
     let fog_target = camera.fog_color * (0.15 + 0.85 * light);

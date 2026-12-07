@@ -634,7 +634,7 @@ dependencies = [
 
 [[package]]
 name = "cindral-assets"
-version = "0.9.15"
+version = "0.9.16"
 dependencies = [
  "cindral-model",
  "criterion",
@@ -651,7 +651,7 @@ dependencies = [
 
 [[package]]
 name = "cindral-audio"
-version = "0.9.15"
+version = "0.9.16"
 dependencies = [
  "cpal",
  "criterion",
@@ -664,7 +664,7 @@ dependencies = [
 
 [[package]]
 name = "cindral-auth"
-version = "0.9.15"
+version = "0.9.16"
 dependencies = [
  "keyring",
  "md-5",
@@ -679,7 +679,7 @@ dependencies = [
 
 [[package]]
 name = "cindral-builtin-mods"
-version = "0.9.15"
+version = "0.9.16"
 dependencies = [
  "serde",
  "thiserror 2.0.21",
@@ -688,7 +688,7 @@ dependencies = [
 
 [[package]]
 name = "cindral-client"
-version = "0.9.15"
+version = "0.9.16"
 dependencies = [
  "arboard",
  "base64 0.23.1",
@@ -732,7 +732,7 @@ dependencies = [
 
 [[package]]
 name = "cindral-core"
-version = "0.9.15"
+version = "0.9.16"
 dependencies = [
  "puffin",
  "puffin_http",
@@ -744,7 +744,7 @@ dependencies = [
 
 [[package]]
 name = "cindral-game"
-version = "0.9.15"
+version = "0.9.16"
 dependencies = [
  "cindral-core",
  "cindral-protocol",
@@ -757,7 +757,7 @@ dependencies = [
 
 [[package]]
 name = "cindral-mesh"
-version = "0.9.15"
+version = "0.9.16"
 dependencies = [
  "bytemuck",
  "cindral-model",
@@ -770,7 +770,7 @@ dependencies = [
 
 [[package]]
 name = "cindral-model"
-version = "0.9.15"
+version = "0.9.16"
 dependencies = [
  "cindral-packext",
  "cindral-world",
@@ -781,7 +781,7 @@ dependencies = [
 
 [[package]]
 name = "cindral-net"
-version = "0.9.15"
+version = "0.9.16"
 dependencies = [
  "cindral-auth",
  "cindral-protocol",
@@ -796,7 +796,7 @@ dependencies = [
 
 [[package]]
 name = "cindral-packext"
-version = "0.9.15"
+version = "0.9.16"
 dependencies = [
  "criterion",
  "proptest",
@@ -808,7 +808,7 @@ dependencies = [
 
 [[package]]
 name = "cindral-protocol"
-version = "0.9.15"
+version = "0.9.16"
 dependencies = [
  "aes",
  "criterion",
@@ -823,7 +823,7 @@ dependencies = [
 
 [[package]]
 name = "cindral-render"
-version = "0.9.15"
+version = "0.9.16"
 dependencies = [
  "bytemuck",
  "cindral-core",
@@ -844,7 +844,7 @@ dependencies = [
 
 [[package]]
 name = "cindral-testkit"
-version = "0.9.15"
+version = "0.9.16"
 dependencies = [
  "cindral-auth",
  "cindral-game",
@@ -862,7 +862,7 @@ dependencies = [
 
 [[package]]
 name = "cindral-ui"
-version = "0.9.15"
+version = "0.9.16"
 dependencies = [
  "cindral-core",
  "fontdue",
@@ -872,7 +872,7 @@ dependencies = [
 
 [[package]]
 name = "cindral-world"
-version = "0.9.15"
+version = "0.9.16"
 dependencies = [
  "cindral-protocol",
  "criterion",

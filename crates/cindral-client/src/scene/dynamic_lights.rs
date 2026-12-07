@@ -10,13 +10,20 @@
 //! every 500 ms (`DynamicLight.update`). Between refreshes the previous list
 //! is kept as it is, so a Fast light trails its entity. Nothing allocates: the
 //! list is the renderer's fixed-size [`DynamicLightSet`].
+//!
+//! Every light costs each lit pixel a little, so Cindral keeps fewer than
+//! OptiFine: only lights within [`Limits::distance`] of the camera, at most
+//! [`Limits::count`] of them, and, every frame, only those whose reach is in
+//! view. With none left the terrain keeps its cheap lighting path.
 
 use std::time::{Duration, Instant};
 
 use cindral_game::entity::{EntityItem, EntityKind, EntityRenderSnapshot};
-use cindral_render::{DynamicLight, DynamicLightSet};
+use cindral_render::{DynamicLight, DynamicLightSet, LIGHT_RADIUS, MAX_DYNAMIC_LIGHTS};
 use cindral_world::{light_emission, BlockState};
 use glam::DVec3;
+
+use crate::scene::entity::{sphere_out_of_view, CullView};
 
 pub use crate::options::video_sections::OffFastFancy;
 
@@ -27,6 +34,24 @@ const FANCY_INTERVAL: Duration = Duration::from_millis(50);
 /// How often Fast refreshes them (`DynamicLight.update` returns early inside
 /// 500 ms of the previous check in Fast mode).
 const FAST_INTERVAL: Duration = Duration::from_millis(500);
+
+/// How many lights a mode keeps, and how far from the camera.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Limits {
+    count: usize,
+    distance: f64,
+}
+
+/// Fast: the few lights that matter in a fight.
+const FAST_LIMITS: Limits = Limits {
+    count: 4,
+    distance: 32.0,
+};
+/// Fancy: more lights, further away.
+const FANCY_LIMITS: Limits = Limits {
+    count: 8,
+    distance: 64.0,
+};
 
 /// Block ids below this are the items of the same id (`ItemBlock`).
 const FIRST_NON_BLOCK_ITEM: i16 = 256;
@@ -117,9 +142,22 @@ fn eye_height(kind: EntityKind) -> f64 {
     }
 }
 
+/// Where the camera looks, to leave out the lights whose reach is out of
+/// view.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct LightView {
+    /// The unit look direction.
+    pub forward: glam::Vec3,
+    /// Half the angle of the cone that holds the frustum, in radians.
+    pub half_angle: f32,
+}
+
 /// Collects the lights of the entities on OptiFine's schedule.
 #[derive(Debug, Default)]
 pub struct DynamicLightCollector {
+    /// The lights found at the last refresh.
+    sources: DynamicLightSet,
+    /// Those of them in view this frame.
     lights: DynamicLightSet,
     last_refresh: Option<Instant>,
 }
@@ -127,43 +165,51 @@ pub struct DynamicLightCollector {
 impl DynamicLightCollector {
     /// The lights to draw this frame. `entities` are this frame's snapshots,
     /// `eye` is the camera (the nearest lights are kept when there are too
-    /// many) and `viewer_underwater` says whether the camera is in water,
-    /// which the local player's own light then is too.
+    /// many), `view` where it looks (`None` keeps the lights behind it too)
+    /// and `viewer_underwater` says whether the camera is in water, which
+    /// the local player's own light then is too.
     ///
-    /// Off clears the list and costs nothing. Otherwise the list is rebuilt
-    /// once per refresh interval and returned unchanged in between.
+    /// Off clears the list and costs nothing. Otherwise the sources are
+    /// collected once per refresh interval, and the ones in view picked from
+    /// them every frame.
     pub fn update(
         &mut self,
         mode: OffFastFancy,
         now: Instant,
         entities: &[EntityRenderSnapshot],
-        eye: DVec3,
+        (eye, view): (DVec3, Option<LightView>),
         viewer_underwater: bool,
     ) -> &DynamicLightSet {
-        let interval = match mode {
+        let (interval, limits) = match mode {
             OffFastFancy::Off => {
+                self.sources.clear();
                 self.lights.clear();
                 self.last_refresh = None;
                 return &self.lights;
             }
-            OffFastFancy::Fast => FAST_INTERVAL,
-            OffFastFancy::Fancy => FANCY_INTERVAL,
+            OffFastFancy::Fast => (FAST_INTERVAL, FAST_LIMITS),
+            OffFastFancy::Fancy => (FANCY_INTERVAL, FANCY_LIMITS),
         };
         let due = self
             .last_refresh
             .is_none_or(|last| now.duration_since(last) >= interval);
         if due {
             self.last_refresh = Some(now);
-            self.lights.clear();
+            self.sources.clear();
+            let reach = limits.distance + f64::from(LIGHT_RADIUS);
             for entity in entities {
                 let level = entity_light(entity);
                 if level == 0 {
                     continue;
                 }
                 let feet = entity.origin + entity.position.as_dvec3();
-                self.lights.push(
+                let position = feet + DVec3::new(0.0, eye_height(entity.kind), 0.0);
+                if position.distance_squared(eye) > reach * reach {
+                    continue;
+                }
+                self.sources.push(
                     DynamicLight {
-                        position: feet + DVec3::new(0.0, eye_height(entity.kind), 0.0),
+                        position,
                         level,
                         underwater: entity.local && viewer_underwater,
                     },
@@ -171,9 +217,26 @@ impl DynamicLightCollector {
                 );
             }
         }
+        self.lights.clear();
+        for light in self.sources.as_slice() {
+            let in_view = view.is_none_or(|view| {
+                let cull = CullView {
+                    eye: glam::Vec3::ZERO,
+                    forward: view.forward,
+                    half_angle: view.half_angle,
+                };
+                !sphere_out_of_view((light.position - eye).as_vec3(), LIGHT_RADIUS, cull)
+            });
+            if in_view {
+                self.lights.push_limited(*light, eye, limits.count);
+            }
+        }
         &self.lights
     }
 }
+
+/// The most lights a mode ever sends.
+const _: () = assert!(FANCY_LIMITS.count <= MAX_DYNAMIC_LIGHTS);
 
 #[cfg(test)]
 mod tests {
@@ -293,7 +356,13 @@ mod tests {
     fn off_gives_no_lights() {
         let mut collector = DynamicLightCollector::default();
         let pigs = [burning_pig(Vec3::ZERO)];
-        let lights = collector.update(OffFastFancy::Off, Instant::now(), &pigs, DVec3::ZERO, false);
+        let lights = collector.update(
+            OffFastFancy::Off,
+            Instant::now(),
+            &pigs,
+            (DVec3::ZERO, None),
+            false,
+        );
         assert!(lights.is_empty());
     }
 
@@ -306,7 +375,7 @@ mod tests {
             OffFastFancy::Fancy,
             Instant::now(),
             &[pig],
-            DVec3::ZERO,
+            (DVec3::new(1_000_000.0, 64.0, 0.0), None),
             false,
         );
         let [light] = lights.as_slice() else {
@@ -328,7 +397,7 @@ mod tests {
                     mode,
                     start + Duration::from_millis(after_ms),
                     &at(x),
-                    DVec3::ZERO,
+                    (DVec3::ZERO, None),
                     false,
                 );
                 lights.as_slice()[0].position.x
@@ -353,7 +422,7 @@ mod tests {
             OffFastFancy::Fancy,
             Instant::now(),
             &[me, other],
-            DVec3::ZERO,
+            (DVec3::ZERO, None),
             true,
         );
         let wet: Vec<bool> = lights.as_slice().iter().map(|l| l.underwater).collect();
@@ -362,21 +431,68 @@ mod tests {
 
     #[test]
     fn a_light_count_above_the_limit_keeps_the_nearest() {
-        let mut collector = DynamicLightCollector::default();
         let pigs: Vec<_> = (0..40)
-            .map(|index| burning_pig(Vec3::new(index as f32 * 3.0, 0.0, 0.0)))
+            .map(|index| burning_pig(Vec3::new(index as f32 * 1.5, 0.0, 0.0)))
             .collect();
+        for (mode, limits) in [
+            (OffFastFancy::Fast, FAST_LIMITS),
+            (OffFastFancy::Fancy, FANCY_LIMITS),
+        ] {
+            let mut collector = DynamicLightCollector::default();
+            let lights = collector.update(mode, Instant::now(), &pigs, (DVec3::ZERO, None), false);
+            assert_eq!(lights.as_slice().len(), limits.count);
+            let farthest = (limits.count - 1) as f64 * 1.5;
+            assert!(lights
+                .as_slice()
+                .iter()
+                .all(|light| light.position.x <= farthest + 1e-9));
+        }
+    }
+
+    #[test]
+    fn far_lights_and_lights_out_of_view_are_left_out() {
+        let pigs = [
+            burning_pig(Vec3::new(0.0, 0.0, -10.0)),
+            burning_pig(Vec3::new(0.0, 0.0, 30.0)),
+            burning_pig(Vec3::new(0.0, 0.0, -200.0)),
+        ];
+        let ahead = LightView {
+            forward: glam::Vec3::NEG_Z,
+            half_angle: 0.959,
+        };
+        let mut collector = DynamicLightCollector::default();
+        let now = Instant::now();
+        let z = |lights: &DynamicLightSet| -> Vec<f64> {
+            lights
+                .as_slice()
+                .iter()
+                .map(|light| light.position.z)
+                .collect()
+        };
         let lights = collector.update(
             OffFastFancy::Fancy,
-            Instant::now(),
+            now,
             &pigs,
-            DVec3::ZERO,
+            (DVec3::ZERO, Some(ahead)),
             false,
         );
-        assert_eq!(lights.as_slice().len(), cindral_render::MAX_DYNAMIC_LIGHTS);
-        assert!(lights
-            .as_slice()
-            .iter()
-            .all(|light| light.position.x < 16.0 * 3.0));
+        assert_eq!(
+            z(lights),
+            [-10.0],
+            "the one behind and the far one are dropped"
+        );
+        // Turning round between two refreshes shows the light behind at once.
+        let behind = LightView {
+            forward: glam::Vec3::Z,
+            ..ahead
+        };
+        let lights = collector.update(
+            OffFastFancy::Fancy,
+            now + Duration::from_millis(10),
+            &pigs,
+            (DVec3::ZERO, Some(behind)),
+            false,
+        );
+        assert_eq!(z(lights), [30.0]);
     }
 }

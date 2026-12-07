@@ -6,7 +6,9 @@
 //!
 //! [`ModContext`]: cindral_builtin_mods::ModContext
 
-use cindral_builtin_mods::{AmmoContext, AmmoStack, ArmorPiece, EffectInfo, MAX_EFFECTS};
+use cindral_builtin_mods::{
+    AmmoContext, AmmoKind, AmmoStack, ArmorPiece, EffectInfo, InventoryTotals, MAX_EFFECTS,
+};
 use cindral_game::inventory::HOTBAR_START;
 use cindral_game::items;
 use cindral_game::server::effects::ActiveEffect;
@@ -44,37 +46,62 @@ pub fn equipment(
 }
 
 /// Item ids of the 1.8 registry the item counter looks for.
-const POTION: i16 = 373;
-const GOLDEN_APPLE: i16 = 322;
-const ENDER_PEARL: i16 = 368;
+const BOW: i16 = 261;
 const ARROW: i16 = 262;
-/// Counts just the selected consumable, or arrows while a bow is selected.
+const GOLDEN_APPLE: i16 = 322;
+const SNOWBALL: i16 = 332;
+const MILK_BUCKET: i16 = 335;
+const EGG: i16 = 344;
+const ENDER_PEARL: i16 = 368;
+const POTION: i16 = 373;
+const EXPERIENCE_BOTTLE: i16 = 384;
+/// The damage bit of a splash potion.
+const SPLASH: i16 = 0x4000;
+
+/// What the item counter counts for a held `id` with `damage`: the item
+/// counted (arrows for a bow) and its kind, `None` for anything else.
+fn counted(id: i16, damage: i16) -> Option<(i16, i16, AmmoKind)> {
+    Some(match id {
+        BOW => (ARROW, 0, AmmoKind::Arrow),
+        ARROW => (ARROW, 0, AmmoKind::Arrow),
+        ENDER_PEARL | SNOWBALL | EGG | EXPERIENCE_BOTTLE => (id, damage, AmmoKind::Throwable),
+        POTION if damage & SPLASH != 0 => (id, damage, AmmoKind::Throwable),
+        POTION | MILK_BUCKET => (id, damage, AmmoKind::Drink),
+        GOLDEN_APPLE => (id, damage, AmmoKind::Food),
+        1..=255 => (id, damage, AmmoKind::Block),
+        _ if items::food_value(i32::from(id), damage).is_some() => (id, damage, AmmoKind::Food),
+        _ => return None,
+    })
+}
+
+/// The selected hotbar slot, what the item counter counts for it, and the
+/// count of every item of the main inventory and hotbar.
 pub fn ammo_context(slots: &[Option<ItemStack>], slot: u8) -> AmmoContext {
     let slot = slot.min(8);
+    let mut totals = InventoryTotals::default();
+    for stack in slots.iter().skip(9).take(36).flatten() {
+        totals.add(
+            stack.item_id,
+            stack.damage,
+            u32::from(stack.stack_size.max(0).unsigned_abs()),
+        );
+    }
     let held = slots
         .get(HOTBAR_START + usize::from(slot))
         .and_then(Option::as_ref);
-    let stack = held.and_then(|held| {
-        let (id, damage) = match held.item_id {
-            261 => (ARROW, 0),
-            POTION | GOLDEN_APPLE | ENDER_PEARL | 1..=255 => (held.item_id, held.damage),
-            id if items::food_value(i32::from(id), held.damage).is_some() => (id, held.damage),
-            _ => return None,
-        };
-        let count = slots
-            .iter()
-            .skip(9)
-            .take(36)
-            .flatten()
-            .filter(|stack| stack.item_id == id && stack.damage == damage)
-            .map(|stack| u32::from(stack.stack_size.max(0).unsigned_abs()))
-            .sum();
-        Some(AmmoStack { id, damage, count })
-    });
+    let stack = held
+        .and_then(|held| counted(held.item_id, held.damage))
+        .map(|(id, damage, kind)| AmmoStack {
+            id,
+            damage,
+            count: totals.count(id, damage),
+            kind,
+        });
     AmmoContext {
         slot,
         empty: held.is_none(),
         stack,
+        totals,
     }
 }
 
@@ -172,6 +199,42 @@ mod tests {
     fn an_unknown_item_or_a_short_slot_list_shows_nothing() {
         let slots = vec![Some(stack(9999, 0))];
         assert_eq!(equipment(&slots, 0), ([None; 4], None));
+    }
+
+    fn many(item_id: i16, damage: i16, stack_size: i8) -> Option<ItemStack> {
+        Some(ItemStack {
+            stack_size,
+            ..stack(item_id, damage)
+        })
+    }
+
+    #[test]
+    fn the_counter_counts_every_stack_and_sorts_items_by_kind() {
+        let mut slots: Vec<Option<ItemStack>> = vec![None; 45];
+        slots[HOTBAR_START] = many(368, 0, 16);
+        slots[9] = many(368, 0, 16);
+        slots[20] = many(368, 0, 5);
+        slots[HOTBAR_START + 1] = many(261, 3, 1);
+        slots[10] = many(262, 0, 64);
+        slots[HOTBAR_START + 2] = many(373, 16_421, 1);
+        slots[HOTBAR_START + 3] = many(373, 8_229, 1);
+        slots[HOTBAR_START + 4] = many(364, 0, 30);
+        slots[HOTBAR_START + 5] = many(276, 0, 1);
+        let held = |slot| {
+            ammo_context(&slots, slot)
+                .stack
+                .map(|s| (s.id, s.count, s.kind))
+        };
+        assert_eq!(held(0), Some((368, 37, AmmoKind::Throwable)));
+        assert_eq!(held(1), Some((262, 64, AmmoKind::Arrow)));
+        assert_eq!(held(2), Some((373, 1, AmmoKind::Throwable)));
+        assert_eq!(held(3), Some((373, 1, AmmoKind::Drink)));
+        assert_eq!(held(4), Some((364, 30, AmmoKind::Food)));
+        assert_eq!(held(5), None);
+        slots[HOTBAR_START] = None;
+        let context = ammo_context(&slots, 0);
+        assert!(context.empty);
+        assert_eq!(context.totals.count(368, 0), 21);
     }
 
     #[test]

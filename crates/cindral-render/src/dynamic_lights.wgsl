@@ -22,9 +22,12 @@ fn dynamic_block_light(block: f32, point: vec3<f32>) -> f32 {
     var best = block;
     for (var i = 0u; i < camera.light_count; i++) {
         let light = camera.lights[i];
-        let reach = distance(point, light.position) * light.distance_scale;
-        if (reach <= DYNAMIC_LIGHT_RADIUS) {
-            best = max(best, (1.0 - reach / DYNAMIC_LIGHT_RADIUS) * light.level);
+        // Squared first: most pixels are out of reach of most lights, and
+        // those skip the square root.
+        let offset = point - light.position;
+        let reach_squared = dot(offset, offset) * light.distance_scale * light.distance_scale;
+        if (reach_squared <= DYNAMIC_LIGHT_RADIUS * DYNAMIC_LIGHT_RADIUS) {
+            best = max(best, (1.0 - sqrt(reach_squared) / DYNAMIC_LIGHT_RADIUS) * light.level);
         }
     }
     return best;

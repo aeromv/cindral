@@ -30,7 +30,8 @@ pub mod traits;
 
 pub use config::{ModConfig, ModsConfig, SavedWidget};
 pub use context::{
-    AmmoContext, AmmoStack, ArmorPiece, CombatInfo, EffectInfo, KeyState, ModContext, MAX_EFFECTS,
+    AmmoContext, AmmoKind, AmmoStack, ArmorPiece, CombatInfo, EffectInfo, InventoryTotals,
+    KeyState, ModContext, MAX_EFFECTS,
 };
 pub use history::History;
 pub use hud::{

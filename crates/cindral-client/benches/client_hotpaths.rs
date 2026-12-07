@@ -310,7 +310,13 @@ fn bench_dynamic_lights(criterion: &mut Criterion) {
             let now = start + Duration::from_millis(u64::from(frame) * 50);
             black_box(
                 collector
-                    .update(OffFastFancy::Fancy, now, black_box(&entities), eye, false)
+                    .update(
+                        OffFastFancy::Fancy,
+                        now,
+                        black_box(&entities),
+                        (eye, None),
+                        false,
+                    )
                     .as_slice()
                     .len(),
             )

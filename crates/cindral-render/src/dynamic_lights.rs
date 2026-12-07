@@ -80,10 +80,18 @@ impl DynamicLightSet {
     /// light farthest from `eye` is dropped, whether it is the new one or one
     /// already in the set, so the lights near the camera survive.
     pub fn push(&mut self, light: DynamicLight, eye: DVec3) {
-        if light.level == 0 {
+        self.push_limited(light, eye, MAX_DYNAMIC_LIGHTS);
+    }
+
+    /// [`Self::push`] into a set that holds at most `limit` lights (at most
+    /// [`MAX_DYNAMIC_LIGHTS`]): every light costs each lit pixel a little, so
+    /// the lighter modes keep fewer of them.
+    pub fn push_limited(&mut self, light: DynamicLight, eye: DVec3, limit: usize) {
+        let limit = limit.min(MAX_DYNAMIC_LIGHTS);
+        if light.level == 0 || limit == 0 {
             return;
         }
-        if self.len < MAX_DYNAMIC_LIGHTS {
+        if self.len < limit {
             self.lights[self.len] = light;
             self.len += 1;
             return;
@@ -162,9 +170,10 @@ pub(crate) fn pack(set: &DynamicLightSet, origin: DVec3) -> ([GpuLight; MAX_DYNA
 #[must_use]
 fn block_light_with(lights: &[GpuLight], block: f32, point: Vec3) -> f32 {
     lights.iter().fold(block, |best, light| {
-        let reach = point.distance(Vec3::from(light.position)) * light.distance_scale;
-        if reach <= LIGHT_RADIUS {
-            best.max((1.0 - reach / LIGHT_RADIUS) * light.level)
+        let scale = light.distance_scale * light.distance_scale;
+        let reach_squared = point.distance_squared(Vec3::from(light.position)) * scale;
+        if reach_squared <= LIGHT_RADIUS * LIGHT_RADIUS {
+            best.max((1.0 - reach_squared.sqrt() / LIGHT_RADIUS) * light.level)
         } else {
             best
         }
@@ -286,6 +295,17 @@ mod tests {
     }
 
     #[test]
+    fn a_limited_set_keeps_the_nearest_lights() {
+        let mut set = DynamicLightSet::default();
+        for x in [9.0, 3.0, 7.0, 1.0, 5.0] {
+            set.push_limited(at(x, 15), DVec3::ZERO, 2);
+        }
+        let mut kept: Vec<f64> = set.as_slice().iter().map(|l| l.position.x).collect();
+        kept.sort_by(f64::total_cmp);
+        assert_eq!(kept, [1.0, 3.0]);
+    }
+
+    #[test]
     fn a_light_without_level_is_dropped() {
         let mut set = DynamicLightSet::default();
         set.push(at(0.0, 0), DVec3::ZERO);
@@ -308,7 +328,10 @@ mod tests {
     fn the_shader_is_the_formula_of_this_module() {
         let shader = include_str!("dynamic_lights.wgsl");
         assert!(shader.contains("const DYNAMIC_LIGHT_RADIUS: f32 = 7.5;"));
-        assert!(shader.contains("(1.0 - reach / DYNAMIC_LIGHT_RADIUS) * light.level"));
-        assert!(shader.contains("distance(point, light.position) * light.distance_scale"));
+        assert!(shader.contains("(1.0 - sqrt(reach_squared) / DYNAMIC_LIGHT_RADIUS) * light.level"));
+        assert!(
+            shader.contains("dot(offset, offset) * light.distance_scale * light.distance_scale")
+        );
+        assert!(shader.contains("reach_squared <= DYNAMIC_LIGHT_RADIUS * DYNAMIC_LIGHT_RADIUS"));
     }
 }

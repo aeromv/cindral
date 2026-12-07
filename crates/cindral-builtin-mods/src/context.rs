@@ -115,6 +115,25 @@ pub struct AmmoContext {
     pub empty: bool,
     /// The relevant item and its inventory count, when available.
     pub stack: Option<AmmoStack>,
+    /// How many of each item the main inventory and hotbar hold, so a counter
+    /// can keep counting an item after the selected stack of it runs out.
+    pub totals: InventoryTotals,
+}
+
+/// What a counted item is, for the counter's filters.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum AmmoKind {
+    /// Arrows, shown while a bow is selected.
+    #[default]
+    Arrow,
+    /// Ender pearls, snowballs, eggs, bottles o' enchanting, splash potions.
+    Throwable,
+    /// Food, golden apples included.
+    Food,
+    /// Drinkable potions and milk.
+    Drink,
+    /// Blocks.
+    Block,
 }
 
 /// One selected consumable or ammunition for a selected bow.
@@ -126,4 +145,51 @@ pub struct AmmoStack {
     pub damage: i16,
     /// How many are in the main inventory and hotbar.
     pub count: u32,
+    /// What it is.
+    pub kind: AmmoKind,
+}
+
+/// The number of slots of the main inventory and hotbar.
+pub const INVENTORY_SLOTS: usize = 36;
+
+/// The count of every distinct item (id and damage) in the main inventory and
+/// hotbar; at most one entry per slot.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct InventoryTotals {
+    entries: [(i16, i16, u32); INVENTORY_SLOTS],
+    len: u8,
+}
+
+impl Default for InventoryTotals {
+    fn default() -> Self {
+        Self {
+            entries: [(0, 0, 0); INVENTORY_SLOTS],
+            len: 0,
+        }
+    }
+}
+
+impl InventoryTotals {
+    /// Adds `count` of the item `id` with `damage`.
+    pub fn add(&mut self, id: i16, damage: i16, count: u32) {
+        let len = usize::from(self.len);
+        if let Some(entry) = self.entries[..len]
+            .iter_mut()
+            .find(|entry| entry.0 == id && entry.1 == damage)
+        {
+            entry.2 = entry.2.saturating_add(count);
+        } else if len < INVENTORY_SLOTS {
+            self.entries[len] = (id, damage, count);
+            self.len += 1;
+        }
+    }
+
+    /// How many of the item `id` with `damage` there are.
+    #[must_use]
+    pub fn count(&self, id: i16, damage: i16) -> u32 {
+        self.entries[..usize::from(self.len)]
+            .iter()
+            .find(|entry| entry.0 == id && entry.1 == damage)
+            .map_or(0, |entry| entry.2)
+    }
 }

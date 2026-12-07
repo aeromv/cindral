@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.16 — 7 December 2026
+
+- Ammo Display keeps counting when the selected stack runs out: it shows how many are left in the rest of your inventory, and a red 0 only when none are left.
+- Ammo Display counts throwables (ender pearls, snowballs, eggs, splash potions, bottles o' enchanting) and arrows by default. Turn on food, drinks or blocks in its settings.
+- Dynamic Lights stays off by default and costs less when on: Fast keeps the 4 nearest lights within 32 blocks, Fancy the 8 nearest within 64, lights out of view are skipped every frame, and terrain no light reaches keeps its cheap lighting path.
+
 ## 0.9.15 — 6 December 2026
 
 - Servers and proxies that compress every packet (`network-compression-threshold=0`) no longer disconnect you while joining.

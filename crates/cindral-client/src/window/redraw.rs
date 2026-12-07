@@ -473,7 +473,13 @@ impl App {
             self.options.video.dynamic_lights,
             now,
             &self.frame.entities,
-            self.camera.eye(),
+            (
+                self.camera.eye(),
+                Some(crate::scene::dynamic_lights::LightView {
+                    forward: self.camera.forward(),
+                    half_angle: self.camera.view_cone_half_angle(),
+                }),
+            ),
             environment.fog.medium == FogMedium::Water,
         ));
         self.update_custom_sky(renderer, environment, elapsed);
