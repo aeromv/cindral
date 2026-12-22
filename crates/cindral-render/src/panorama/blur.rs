@@ -139,7 +139,7 @@ impl BlurChain {
     /// Writes the 64 pass uniforms (stride `stride`) and the screen crop.
     pub(super) fn update(
         &mut self,
-        queue: &wgpu::Queue,
+        queue: &crate::frame_writes::FrameWrites,
         cube_uniforms: &wgpu::Buffer,
         stride: u64,
         (rotation, target): (PanoramaRotation, (u32, u32)),

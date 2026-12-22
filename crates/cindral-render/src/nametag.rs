@@ -18,6 +18,7 @@
 //! draws and two pipeline switches per tag cost an integrated GPU more than
 //! the tags themselves (a hub with 115 tags in view).
 
+use crate::frame_writes::FrameWrites;
 use std::ops::Range;
 
 use cindral_ui::{DrawList, FontAtlas};
@@ -135,7 +136,7 @@ impl NametagRenderer {
     pub(crate) fn set(
         &mut self,
         device: &wgpu::Device,
-        queue: &wgpu::Queue,
+        queue: &FrameWrites,
         tags: &[Nametag],
         size: (u32, u32),
         atlas: &FontAtlas,

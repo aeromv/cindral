@@ -31,6 +31,7 @@ mod geometry;
 mod gpu;
 mod texture;
 
+use crate::frame_writes::FrameWrites;
 use std::ops::Range;
 
 use crate::sky::{self, SkyImage, SkyKind, SkyState};
@@ -198,7 +199,7 @@ impl CloudRenderer {
     /// clock including the sub-tick fraction (`cloudTickCounter + partial`).
     pub(crate) fn update(
         &mut self,
-        queue: &wgpu::Queue,
+        queue: &FrameWrites,
         camera: &Camera,
         environment: RenderEnvironment,
         sky: &SkyState,

@@ -27,6 +27,7 @@ mod field;
 mod geometry;
 mod texture;
 
+use crate::frame_writes::FrameWrites;
 use std::sync::Arc;
 
 use crate::sky::{self, SkyImage};
@@ -121,7 +122,7 @@ impl WeatherRenderer {
     /// clock with its fraction (`rendererUpdateCount + partialTicks`).
     pub(crate) fn update(
         &mut self,
-        queue: &wgpu::Queue,
+        queue: &FrameWrites,
         camera: &Camera,
         environment: RenderEnvironment,
         ticks: f64,

@@ -19,7 +19,7 @@ use super::surface::{
 };
 use super::textures::{create_font_bind_group, create_terrain_bind_group};
 use super::Renderer;
-use super::{indirect, submit, uploads};
+use super::{indirect, submit};
 use super::{DEFAULT_MIPMAP_LEVELS, OVERLAY_MIN_BYTES};
 use crate::adapter::AdapterSummary;
 use crate::batch_buffer::BatchBuffer;
@@ -144,6 +144,7 @@ impl Renderer {
         if cfg!(windows) {
             descriptor.backends = wgpu::Backends::DX12;
         }
+        descriptor.flags = crate::adapter::instance_flags();
         let instance = wgpu::Instance::new(descriptor.with_env());
         let adapter = request_adapter(&instance, None)?;
         let (device, queue) = request_device(&adapter)?;
@@ -399,7 +400,7 @@ impl Renderer {
         let world_glint = WorldGlint::new(&device, &terrain_layout, format);
 
         let gpu_timer = GpuTimer::new(&device, &queue);
-        let uploads = std::sync::Mutex::new(uploads::Uploads::new(&device));
+        let writes = crate::frame_writes::FrameWrites::new(&device);
         let arena = crate::arena::VertexArena::new(&device, ARENA_PAGE_BYTES);
         let translucent_arena = crate::arena::VertexArena::new(&device, ARENA_PAGE_BYTES);
         Ok(Self {
@@ -436,7 +437,7 @@ impl Renderer {
             cave_culling: true,
             face_culling: true,
             cave_changed: Vec::new(),
-            uploads,
+            writes,
             arena,
             translucent_arena,
             indirect: Default::default(),

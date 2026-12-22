@@ -9,7 +9,7 @@
 
 use std::sync::Arc;
 
-use cindral_assets::GuiAtlas;
+use cindral_assets::{GuiAtlas, GuiRegion};
 use cindral_game::entity::EntityId;
 use cindral_game::inventory::effect_list::EffectLine;
 use cindral_game::inventory::tooltip::{
@@ -232,6 +232,19 @@ fn draw_anvil_cost(ui: &mut Ui, atlas: &FontAtlas, layout: &ScreenLayout, state:
 
 /// Colour of the captions (`4210752`, `0x404040`).
 const CAPTION: u32 = 0x40_40_40;
+/// The same on the dark panel of a resource pack.
+const LIGHT_CAPTION: u32 = 0xE8_E0_DA;
+
+/// The colour of the captions on the picture `region`.
+pub(in crate::screens) fn caption_color(
+    atlas: Option<&GuiAtlas>,
+    region: Option<&GuiRegion>,
+) -> u32 {
+    match atlas.zip(region) {
+        Some((atlas, region)) if atlas.needs_light_captions(region) => LIGHT_CAPTION,
+        _ => CAPTION,
+    }
+}
 
 /// Where the text of a caption comes from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -305,7 +318,7 @@ fn captions(kind: ScreenKind, y_size: f32) -> Vec<Caption> {
 
 /// The runs of a caption: the title of the window without its JSON styles but
 /// with the `§` codes in its text (`getUnformattedText`), or the language text.
-fn caption_runs(text: CaptionText, container: Option<&ContainerView>) -> Vec<StyledRun> {
+fn caption_runs(text: CaptionText, container: Option<&ContainerView>, base: u32) -> Vec<StyledRun> {
     let lang = crate::language::current();
     let runs = match text {
         CaptionText::Window => {
@@ -320,7 +333,7 @@ fn caption_runs(text: CaptionText, container: Option<&ContainerView>) -> Vec<Sty
     runs.iter()
         .map(|run| StyledRun {
             text: run.text.clone(),
-            color: rgb(run.style.color.map_or(CAPTION, |color| {
+            color: rgb(run.style.color.map_or(base, |color| {
                 let [r, g, b] = color.rgb();
                 u32::from_be_bytes([0, r, g, b])
             })),
@@ -339,11 +352,12 @@ fn draw_captions(
     atlas: &FontAtlas,
     layout: &ScreenLayout,
     (kind, container): (ScreenKind, Option<&ContainerView>),
+    color: u32,
 ) {
     let scale = layout.scale as f32;
     let y_size = layout.background.height / scale;
     for caption in captions(kind, y_size) {
-        let runs = caption_runs(caption.text, container);
+        let runs = caption_runs(caption.text, container, color);
         if runs.is_empty() {
             continue;
         }
@@ -493,7 +507,8 @@ pub(crate) fn draw_inventory_overlay(
         draw_enchant_names(ui, &layout, gui_atlas, &state);
     }
     draw_labels(ui, atlas, &layout, &dynamic.labels);
-    draw_captions(ui, atlas, &layout, (kind, view.container.as_ref()));
+    let color = caption_color(gui_atlas, region);
+    draw_captions(ui, atlas, &layout, (kind, view.container.as_ref()), color);
     if kind == ScreenKind::Anvil {
         draw_anvil_cost(ui, atlas, &layout, &state);
     }
@@ -787,12 +802,12 @@ mod tests {
     fn the_window_title_keeps_its_section_codes_and_the_default_colour() {
         let mut view = container(WindowKind::Chest, 27);
         view.title = r#"{"text":"§5Menu"}"#.to_owned();
-        let runs = caption_runs(CaptionText::Window, Some(&view));
+        let runs = caption_runs(CaptionText::Window, Some(&view), CAPTION);
         assert_eq!(runs.len(), 1);
         assert_eq!(runs[0].text, "Menu");
         assert_ne!(runs[0].color, rgb(CAPTION), "the code coloured it");
         view.title = r#"{"text":"Chest"}"#.to_owned();
-        let plain = caption_runs(CaptionText::Window, Some(&view));
+        let plain = caption_runs(CaptionText::Window, Some(&view), CAPTION);
         assert_eq!(plain[0].color, rgb(CAPTION));
     }
 

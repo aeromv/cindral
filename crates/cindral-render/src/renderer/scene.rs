@@ -180,7 +180,7 @@ impl Renderer {
     /// set `None` so the world is not covered.
     pub fn set_panorama(&mut self, view: Option<PanoramaView>) {
         self.panorama
-            .set_view(&self.queue, view, (self.width, self.height));
+            .set_view(&self.writes, view, (self.width, self.height));
     }
 
     /// Turns the title panorama's blur on (default) or off; off draws the
@@ -204,7 +204,7 @@ impl Renderer {
     /// empty mesh hides them. Its opaque faces are drawn with the chunks'
     /// terrain pipeline, its transparent faces with the blended one.
     pub fn set_moving_blocks(&mut self, mesh: &Mesh) {
-        self.moving_blocks.update(&self.device, &self.queue, mesh);
+        self.moving_blocks.update(&self.device, &self.writes, mesh);
     }
 
     /// Sets the block selection outline for the following frames.
@@ -214,7 +214,7 @@ impl Renderer {
     /// terrain and before the HUD, a few pixels wide (see the `outline` module).
     pub fn set_selection_outline(&mut self, boxes: &[OutlineBox]) {
         self.outline
-            .set_boxes(&self.queue, boxes, (self.width, self.height));
+            .set_boxes(&self.writes, boxes, (self.width, self.height));
     }
 
     /// Sets the coloured debug lines (F3 + B hitboxes, F3 + G chunk borders)
@@ -222,7 +222,7 @@ impl Renderer {
     /// with the selection outline and, like it, are hidden by terrain.
     pub fn set_debug_lines(&mut self, lines: &[DebugLine]) {
         self.debug_lines
-            .set_lines(&self.queue, lines, (self.width, self.height));
+            .set_lines(&self.writes, lines, (self.width, self.height));
     }
 
     /// Switches the motion blur of the world on (`Some`) or off (`None`), or
@@ -237,7 +237,7 @@ impl Renderer {
 
     /// Sets the color grade of the rendered world. Updates the GPU only on changes.
     pub fn set_color_enhancement(&mut self, settings: Option<crate::ColorEnhancementSettings>) {
-        self.color_enhancement.set(&self.queue, settings);
+        self.color_enhancement.set(&self.writes, settings);
     }
 
     /// Draws the world at `scale` of the window resolution (clamped to
@@ -308,26 +308,29 @@ impl Renderer {
     /// half-resolution passes, a sharp one costs nothing.
     pub fn set_background_blur(&mut self, strength: f32) {
         self.background_blur = strength > 0.0;
-        self.scene_blur.set_strength(&self.queue, strength);
+        // A sharp frame does not read the strength.
+        if self.background_blur {
+            self.scene_blur.set_strength(&self.writes, strength);
+        }
     }
 
     /// Replaces the name tags drawn in the world pass of the next frames; an
     /// empty slice hides them. `size` is the window in pixels.
     pub fn set_nametags(&mut self, tags: &[Nametag], size: (u32, u32)) {
         self.nametags
-            .set(&self.device, &self.queue, tags, size, &self.ui_atlas);
+            .set(&self.device, &self.writes, tags, size, &self.ui_atlas);
     }
 
     /// Replaces the world-space item geometry drawn after the entities
     /// (dropped items, frames), already positioned relative to the render
     /// origin of the camera (F2-1b).
     pub fn set_world_items(&mut self, mesh: &ItemMesh) {
-        self.world_items.update(&self.device, &self.queue, mesh);
+        self.world_items.update(&self.device, &self.writes, mesh);
     }
 
     /// Replaces the first-person held item, in camera space like the hand.
     pub fn set_hand_items(&mut self, mesh: &ItemMesh) {
-        self.hand_items.update(&self.device, &self.queue, mesh);
+        self.hand_items.update(&self.device, &self.writes, mesh);
     }
 
     /// Sets the world item geometry that gets the enchantment glint: the
@@ -335,13 +338,13 @@ impl Renderer {
     /// An empty mesh clears it; nothing shows before [`Renderer::set_glint_texture`].
     pub fn set_world_glint(&mut self, mesh: &ItemMesh) {
         self.world_glint
-            .update_world(&self.device, &self.queue, mesh);
+            .update_world(&self.device, &self.writes, mesh);
     }
 
     /// Sets the first-person item geometry that gets the enchantment glint
     /// (the enchanted held item of [`Renderer::set_hand_items`]).
     pub fn set_hand_glint(&mut self, mesh: &ItemMesh) {
         self.world_glint
-            .update_hand(&self.device, &self.queue, mesh);
+            .update_hand(&self.device, &self.writes, mesh);
     }
 }

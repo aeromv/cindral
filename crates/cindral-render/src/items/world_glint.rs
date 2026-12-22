@@ -11,6 +11,7 @@
 //! group at slot 0 (the caller picks the world or hand camera) and its own
 //! glint bindings at slot 1.
 
+use crate::frame_writes::FrameWrites;
 use cindral_mesh::item::ItemMesh;
 use cindral_mesh::Vertex;
 
@@ -132,7 +133,7 @@ impl WorldGlint {
     pub(crate) fn update_world(
         &mut self,
         device: &wgpu::Device,
-        queue: &wgpu::Queue,
+        queue: &FrameWrites,
         mesh: &ItemMesh,
     ) {
         self.world.update(device, queue, mesh);
@@ -142,7 +143,7 @@ impl WorldGlint {
     pub(crate) fn update_hand(
         &mut self,
         device: &wgpu::Device,
-        queue: &wgpu::Queue,
+        queue: &FrameWrites,
         mesh: &ItemMesh,
     ) {
         self.hand.update(device, queue, mesh);

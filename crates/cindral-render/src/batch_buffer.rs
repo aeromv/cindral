@@ -8,6 +8,7 @@
 //! and remembers `(offset, vertices, texture)` for each. The buffer only grows
 //! (to the next power of two), so a steady scene allocates nothing.
 
+use crate::frame_writes::FrameWrites;
 use std::ops::Range;
 
 use crate::entity_pass::EntityVertex;
@@ -39,7 +40,7 @@ impl BatchBuffer {
     pub(crate) fn set(
         &mut self,
         device: &wgpu::Device,
-        queue: &wgpu::Queue,
+        queue: &FrameWrites,
         batches: &[(&[EntityVertex], &wgpu::BindGroup)],
     ) {
         self.batches.clear();
@@ -61,19 +62,12 @@ impl BatchBuffer {
                     }))
             }
         };
-        let Some(size) = wgpu::BufferSize::new(needed) else {
-            return;
-        };
-        // Written straight into the staging memory: no intermediate copy.
-        let Some(mut view) = queue.write_buffer_with(buffer, 0, size) else {
-            return;
-        };
+        let mut parts: Vec<&[u8]> = Vec::with_capacity(batches.len());
         let mut offset = 0_u64;
         for (list, bind_group) in batches.iter().filter(|(list, _)| !list.is_empty()) {
             let bytes = bytemuck::cast_slice::<EntityVertex, u8>(list);
             let end = offset + bytes.len() as u64;
-            view.slice(offset as usize..end as usize)
-                .copy_from_slice(bytes);
+            parts.push(bytes);
             self.batches.push(Placed {
                 bytes: offset..end,
                 vertices: list.len() as u32,
@@ -81,6 +75,8 @@ impl BatchBuffer {
             });
             offset = end;
         }
+        // Written straight into the staging memory: no intermediate copy.
+        queue.write_buffer_parts(buffer, 0, &parts);
     }
 
     /// Forgets the batches; the buffer stays for the next frame.
@@ -134,7 +130,7 @@ impl GrowBuffer {
     pub(crate) fn write(
         &mut self,
         device: &wgpu::Device,
-        queue: &wgpu::Queue,
+        queue: &FrameWrites,
         label: &'static str,
         bytes: &[u8],
     ) -> Option<&wgpu::Buffer> {

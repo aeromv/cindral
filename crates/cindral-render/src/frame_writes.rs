@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! Texture writes made between frames, staged in one reused belt and recorded
-//! at the start of the next frame's encoder (perf 3, step P3-1c).
+//! The writes made for a frame, staged in one reused belt and recorded at the
+//! start of the frame's encoder (perf 3, step P3-1c).
 //!
 //! `Queue::write_texture` allocates a staging buffer per call: an animation
 //! tick (nine 16x16 block layers, five mip levels each) cost about 0.3 ms of
@@ -11,22 +11,58 @@
 //! the copy to the texture is a command of the frame encoder, before its
 //! passes, so the frame samples the new texels.
 //!
+//! `Queue::write_buffer` pays the same price for every small uniform and vertex
+//! list, twenty or more a frame: at a thousand frames a second that was a
+//! quarter of the render thread. [`FrameWrites`] has the same methods, so the
+//! passes write as before.
+//!
+//! Only for what the frame itself draws: a pass submitted on its own (an icon,
+//! a readback) runs before the frame's encoder and must write through the queue.
+//!
 //! The design follows Horizon's `gfx/upload.rs` documentation
 //! (`docs/sources.md`); the code is our own.
 
 use std::num::NonZeroU64;
 
-use std::sync::{MutexGuard, PoisonError};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use wgpu::util::StagingBelt;
-
-use super::Renderer;
 
 /// Size of one belt chunk: an animation tick of 64x64 layers with their mips
 /// fits in one.
 const CHUNK_BYTES: u64 = 256 * 1024;
 /// Alignment of a copy's start in the belt: a texel of the 4-byte formats.
 const COPY_ALIGNMENT: NonZeroU64 = NonZeroU64::new(4).expect("non-zero");
+
+/// The staged writes of the next frame, shared by the passes that make them.
+pub(crate) struct FrameWrites(Mutex<Uploads>);
+
+impl FrameWrites {
+    pub(crate) fn new(device: &wgpu::Device) -> Self {
+        Self(Mutex::new(Uploads::new(device)))
+    }
+
+    /// A panic while staging leaves at worst a copy missing, so a poisoned
+    /// lock is used as is.
+    pub(crate) fn lock(&self) -> MutexGuard<'_, Uploads> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// `Queue::write_buffer` for the next frame.
+    pub(crate) fn write_buffer(&self, buffer: &wgpu::Buffer, offset: u64, data: &[u8]) {
+        self.write_buffer_parts(buffer, offset, &[data]);
+    }
+
+    /// Writes `parts` end to end at `offset` of `buffer` with one copy.
+    pub(crate) fn write_buffer_parts(&self, buffer: &wgpu::Buffer, offset: u64, parts: &[&[u8]]) {
+        self.lock().write_buffer(buffer, offset, parts);
+    }
+
+    /// The encoder of the next frame, holding the copies of its writes.
+    pub(crate) fn frame_encoder(&self) -> wgpu::CommandEncoder {
+        self.lock().frame_encoder()
+    }
+}
 
 /// Staged writes waiting for the next frame encoder.
 pub(crate) struct Uploads {
@@ -38,7 +74,7 @@ pub(crate) struct Uploads {
 }
 
 impl Uploads {
-    pub(crate) fn new(device: &wgpu::Device) -> Self {
+    fn new(device: &wgpu::Device) -> Self {
         Self {
             device: device.clone(),
             belt: StagingBelt::new(device.clone(), CHUNK_BYTES),
@@ -84,19 +120,26 @@ impl Uploads {
                 rows_per_image: Some(rows),
             },
         };
-        let device = &self.device;
-        self.encoder
-            .get_or_insert_with(|| {
-                device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
-                    label: Some("frame encoder"),
-                })
-            })
-            .copy_buffer_to_texture(source, target, extent);
+        encoder(&self.device, &mut self.encoder).copy_buffer_to_texture(source, target, extent);
+    }
+
+    fn write_buffer(&mut self, buffer: &wgpu::Buffer, offset: u64, parts: &[&[u8]]) {
+        let bytes: usize = parts.iter().map(|part| part.len()).sum();
+        let Some(size) = NonZeroU64::new(bytes as u64) else {
+            return;
+        };
+        let encoder = encoder(&self.device, &mut self.encoder);
+        let mut view = self.belt.write_buffer(encoder, buffer, offset, size);
+        let mut start = 0;
+        for part in parts {
+            view.slice(start..start + part.len()).copy_from_slice(part);
+            start += part.len();
+        }
     }
 
     /// The encoder for the next frame: the one holding the staged copies, or
     /// a new one. The belt's chunks come back once it is submitted.
-    pub(crate) fn frame_encoder(&mut self) -> wgpu::CommandEncoder {
+    fn frame_encoder(&mut self) -> wgpu::CommandEncoder {
         match self.encoder.take() {
             Some(encoder) => {
                 self.belt.finish_and_recall_on_submit(&encoder);
@@ -111,12 +154,16 @@ impl Uploads {
     }
 }
 
-impl Renderer {
-    /// The staged writes. A panic while staging leaves at worst a copy
-    /// missing, so a poisoned lock is used as is.
-    pub(super) fn uploads(&self) -> MutexGuard<'_, Uploads> {
-        self.uploads.lock().unwrap_or_else(PoisonError::into_inner)
-    }
+/// The encoder waiting in `slot`, opened by the first write.
+fn encoder<'a>(
+    device: &wgpu::Device,
+    slot: &'a mut Option<wgpu::CommandEncoder>,
+) -> &'a mut wgpu::CommandEncoder {
+    slot.get_or_insert_with(|| {
+        device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+            label: Some("frame encoder"),
+        })
+    })
 }
 
 /// `row_bytes` rounded up to the row alignment of buffer-to-texture copies.

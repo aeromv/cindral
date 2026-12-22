@@ -15,9 +15,15 @@
 //! them, as on one thread. Without the thread (the default, or if it cannot
 //! start or has stopped) a job runs at once on the caller.
 //!
-//! **Off by default** (ADR-0102, 2026-11-30): that early wait leaves almost
-//! nothing to overlap, and on a dedicated GPU the hand-off halved the frame
-//! rate (938 → 466 fps). `CINDRAL_SUBMIT_THREAD=1` turns it on, to measure.
+//! It was off by default for a while (ADR-0102, 2026-11-30): every small write
+//! of the next frame went through the queue, so it waited at once and the
+//! hand-off only cost time. The passes now write through
+//! [`FrameWrites`](crate::frame_writes::FrameWrites), which needs no queue, and
+//! the game work of a frame runs while the last one is submitted. A new write
+//! in the frame path must do the same, or the wait is back.
+//!
+//! On where the processor has [`MIN_THREADS`] threads or more;
+//! `CINDRAL_SUBMIT_THREAD=0` turns it off and `=1` on.
 //!
 //! The design follows Horizon's `gfx/submit.rs` documentation
 //! (`docs/sources.md`); the code is our own.
@@ -30,7 +36,11 @@ use std::time::Instant;
 
 use winit::window::Window;
 
-/// The environment variable that turns the submit thread on with `1`.
+/// The processor threads a machine needs for the submit thread to pay: the
+/// game, the network and the meshing have theirs already.
+const MIN_THREADS: usize = 6;
+
+/// The environment variable that turns the submit thread on (`1`) or off (`0`).
 pub const SUBMIT_THREAD_VAR: &str = "CINDRAL_SUBMIT_THREAD";
 
 /// One frame's work for the submit thread.
@@ -140,9 +150,14 @@ fn run_job(queue: &wgpu::Queue, job: Job) -> Landing {
     }
 }
 
-/// Whether a value of [`SUBMIT_THREAD_VAR`] leaves the thread on.
-fn threaded_from_setting(value: Option<&str>) -> bool {
-    value.is_some_and(|value| value.trim() == "1")
+/// Whether the thread runs, for a value of [`SUBMIT_THREAD_VAR`] on a processor
+/// of `threads` threads.
+fn threaded_from_setting(value: Option<&str>, threads: usize) -> bool {
+    match value.map(str::trim) {
+        Some("1") => true,
+        Some("0") => false,
+        _ => threads >= MIN_THREADS,
+    }
 }
 
 fn micros(duration: std::time::Duration) -> u32 {
@@ -175,9 +190,10 @@ impl SubmitQueue {
         this
     }
 
-    /// Whether `CINDRAL_SUBMIT_THREAD` turns the thread on (`1`; off otherwise).
+    /// Whether the thread runs on this machine.
     pub(crate) fn threaded_from_env() -> bool {
-        threaded_from_setting(std::env::var(SUBMIT_THREAD_VAR).ok().as_deref())
+        let threads = std::thread::available_parallelism().map_or(1, usize::from);
+        threaded_from_setting(std::env::var(SUBMIT_THREAD_VAR).ok().as_deref(), threads)
     }
 
     fn start_thread(&mut self) {
@@ -320,9 +336,10 @@ mod tests {
     }
 
     #[test]
-    fn only_one_turns_the_thread_on() {
-        assert!(!threaded_from_setting(None));
-        assert!(threaded_from_setting(Some(" 1 ")));
-        assert!(!threaded_from_setting(Some("0")));
+    fn the_thread_runs_where_there_is_room_for_it() {
+        assert!(threaded_from_setting(None, 8));
+        assert!(!threaded_from_setting(None, 4));
+        assert!(threaded_from_setting(Some(" 1 "), 2));
+        assert!(!threaded_from_setting(Some("0"), 16));
     }
 }

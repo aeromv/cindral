@@ -77,11 +77,12 @@ impl FramePacingStats {
         let p95_ms = self.p95_interval_us as f32 / 1000.0;
         let p99_ms = self.p99_interval_us as f32 / 1000.0;
         let acq_ms = self.acquire_us as f32 / 1000.0;
+        let enc_ms = self.encode_us as f32 / 1000.0;
         let sub_ms = self.submit_us as f32 / 1000.0;
         let pres_ms = self.present_us as f32 / 1000.0;
         format!(
-            "Present: P50 {:.2}ms, P95 {:.2}ms, P99 {:.2}ms | acq {:.2}ms, sub {:.2}ms, pres {:.2}ms",
-            p50_ms, p95_ms, p99_ms, acq_ms, sub_ms, pres_ms
+            "Present: P50 {:.2}ms, P95 {:.2}ms, P99 {:.2}ms | acq {:.2}ms, enc {:.2}ms, sub {:.2}ms, pres {:.2}ms",
+            p50_ms, p95_ms, p99_ms, acq_ms, enc_ms, sub_ms, pres_ms
         )
     }
 }

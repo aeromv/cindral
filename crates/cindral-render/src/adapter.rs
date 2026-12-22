@@ -82,6 +82,21 @@ impl AdapterSummary {
     }
 }
 
+/// The checks wgpu makes on the commands of the client. A release build leaves
+/// out the one of indirect draws: it runs a compute pass over the terrain's draw
+/// arguments every frame, and those are written by the renderer itself, from
+/// ranges of its own arena and quad index buffer. No shader drawn with them reads
+/// `vertex_index` or `instance_index`. `WGPU_VALIDATION_INDIRECT_CALL=1` brings
+/// it back.
+#[must_use]
+pub fn instance_flags() -> wgpu::InstanceFlags {
+    let mut flags = wgpu::InstanceFlags::default();
+    if !cfg!(debug_assertions) {
+        flags.remove(wgpu::InstanceFlags::VALIDATION_INDIRECT_CALL);
+    }
+    flags.with_env()
+}
+
 /// The graphics adapter the window will use, found without opening a window:
 /// the first start picks its video preset from it. Direct3D 12 on Windows,
 /// as the window; `None` when no adapter answers.

@@ -24,6 +24,7 @@
 mod billboard;
 mod texture;
 
+use crate::frame_writes::FrameWrites;
 use bytemuck::cast_slice;
 
 use crate::sky::{self, SkyImage};
@@ -119,7 +120,7 @@ impl ParticleRenderer {
     /// [`MAX_SPRITES`] is dropped.
     pub(crate) fn update(
         &mut self,
-        queue: &wgpu::Queue,
+        queue: &FrameWrites,
         camera: &Camera,
         sprites: &[ParticleSprite],
     ) {

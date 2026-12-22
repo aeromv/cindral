@@ -325,3 +325,74 @@ fn two_clicks_inside_one_tick_are_two_attacks() {
     assert_eq!(attacks, 2);
     assert_eq!(game.controls.attack_presses, 0, "the tick took them all");
 }
+
+/// The attacks sent in `ticks` ticks of clicking every `period` ms with the
+/// button down for `contact` ms, `first` ms after a tick; the ray hits an
+/// entity from tick `aimed` on, and nothing before.
+fn attacks_while_clicking(period: u32, contact: u32, ticks: u32, aimed: u32) -> usize {
+    let mut game = game_on_floor_with(BlockState::AIR);
+    game.pitch = -80.0;
+    let mut queue = CommandQueue::default();
+    for tick in 0..ticks {
+        if tick == aimed {
+            game.pitch = 0.0;
+            spawn_ahead(&mut game, false);
+        }
+        for ms in tick * 50..(tick + 1) * 50 {
+            let pressed = ms % period == 0;
+            if pressed || ms % period == contact {
+                let mut update = InputUpdate {
+                    break_block: pressed,
+                    look_pitch: 0.0,
+                    ..InputUpdate::default()
+                };
+                update.state.attack = pressed;
+                handle_input(&mut game, update, &mut queue);
+            }
+        }
+        run_attack(&mut game, &mut queue);
+    }
+    commands(&queue)
+        .iter()
+        .filter(|command| matches!(command, ClientCommand::Swing))
+        .count()
+}
+
+#[test]
+fn every_click_on_an_entity_is_an_attack_whatever_the_contact() {
+    // 13 clicks a second for four seconds, on target from the start.
+    for contact in [8, 45, 70] {
+        assert_eq!(attacks_while_clicking(77, contact, 80, 0), 52, "{contact}");
+    }
+    // Clicks into the air: a button that comes up between them swings nearly
+    // every time, one that stays down is held back by `leftClickCounter`.
+    let short = attacks_while_clicking(77, 8, 80, u32::MAX);
+    let long = attacks_while_clicking(77, 70, 80, u32::MAX);
+    println!("air: contact 8 ms {short}, 70 ms {long}");
+    assert!(short >= 42, "{short}");
+    assert!(long < short);
+}
+
+/// A miss just before a block: the pause of the miss goes on under the sword.
+#[test]
+fn the_pause_after_a_miss_runs_out_while_blocking() {
+    let mut game = game_on_floor_with(BlockState::AIR);
+    game.windows.apply_set_slot(0, 36, wire_item(276, 0));
+    game.pitch = -80.0;
+    let mut queue = CommandQueue::default();
+    click_attack(&mut game, &mut queue);
+    game.controls.input.use_item = true;
+    click_use(&mut game, &mut queue);
+    assert!(game.item_use.is_using());
+    game.controls.input.attack = false;
+    run_attack(&mut game, &mut queue);
+    game.controls.input.use_item = false;
+    run_use(&mut game, &mut queue);
+    assert!(!game.item_use.is_using(), "the sword is down");
+    let before = queue.ordered.len();
+    click_attack(&mut game, &mut queue);
+    assert!(
+        queue.ordered.len() > before,
+        "the first click after the block swings"
+    );
+}

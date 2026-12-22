@@ -4,19 +4,19 @@
 //!
 //! It is a part of the program, not a file: the pictures are made in memory
 //! from the assets the player downloaded, so nothing of Mojang is shipped and
-//! there is nothing in the packs folder to delete. The shapes of the game stay,
-//! as in the PvP packs players know; what changes is
+//! there is nothing in the packs folder to delete. It is drawn the way PvP packs
+//! are, for a fight that is easy to read:
 //!
-//! * short thin swords with a dark swept guard, drawn here,
-//! * the diamond set, the pearl and the experience bar in the ember of Cindral,
-//!   dark handles on tools, bows and rods,
-//! * items with smooth outlines (gear at 64 texels, materials at 32),
-//! * calm blocks: less noise, a fine edge on wool and clay, clear glass,
-//! * fire that stays on the lowest part of the screen,
-//! * a dark hotbar and warm container screens.
+//! * short broad swords behind a crossed guard, drawn here,
+//! * gear in few clean tones; the diamond set and the pearl in the ember of
+//!   Cindral, and worn diamond armor dark with an ember edge,
+//! * flat blocks with an edge, ores one can tell apart from afar, short grass,
+//!   clear glass,
+//! * fire that stays on the lowest part of the screen and a quiet glint,
+//! * see-through containers and a hotbar that is only an outline.
 //!
-//! Blocks keep the 16 texels of the game: the size of the block array follows
-//! the largest block, so the pack costs no frame time.
+//! Every picture keeps the 16 texels of the game: no second texture array for
+//! larger ones, so the pack costs no frame time.
 
 use std::collections::BTreeMap;
 
@@ -31,11 +31,11 @@ use crate::resource_pack::{PackMetadata, ResourcePack};
 pub const ID: &str = "cindral:pvp";
 /// The name the player sees.
 pub const TITLE: &str = "Cindral PvP";
-const DESCRIPTION: &str = "Short swords, low fire.\n\u{a7}6Built into Cindral";
+const DESCRIPTION: &str = "Clean blocks, low fire.\n\u{a7}6Built into Cindral";
 
 const TEXTURES: &str = "assets/minecraft/textures/";
 /// The side of a sword, in texels.
-const SWORD: u32 = 64;
+const SWORD: u32 = 16;
 
 /// A tone curve: brightness from `0.0` to `1.0` and its colour.
 type Ramp = &'static [(f32, [u8; 3])];
@@ -48,13 +48,6 @@ const EMBER: Ramp = &[
     (0.72, [255, 115, 41]),
     (0.86, [255, 163, 71]),
     (1.0, [255, 241, 207]),
-];
-const GRIP: Ramp = &[
-    (0.0, [10, 8, 10]),
-    (0.2, [27, 23, 26]),
-    (0.35, [46, 40, 44]),
-    (0.5, [74, 66, 70]),
-    (1.0, [138, 127, 126]),
 ];
 const IRON: Ramp = &[
     (0.0, [21, 22, 29]),
@@ -106,7 +99,27 @@ const SWORDS: [(&str, Ramp); 5] = [
     ("wood", WOOD),
 ];
 
-/// Item names that hold gear: drawn at 64 texels, the rest at 32.
+/// The sword, a letter a texel (see [`sword`]).
+const SWORD_ART: [&str; 16] = [
+    "................",
+    "................",
+    "................",
+    "..........KKKK..",
+    ".........KwshK..",
+    "........KhshK...",
+    "..GG...KhshK....",
+    "..GgG.KhshK.....",
+    "...GgGhshK......",
+    "...GgGsbK.......",
+    "....GgGG........",
+    "...RrGggG.......",
+    "..Rlq.GGgG......",
+    "EErq....GG......",
+    "EeE.............",
+    "EEE.............",
+];
+
+/// The gear whose outline and tones are cleaned up.
 const GEAR: [&str; 11] = [
     "_helmet",
     "_chestplate",
@@ -118,42 +131,106 @@ const GEAR: [&str; 11] = [
     "_hoe",
     "bow_",
     "fishing_rod",
-    "ender_pearl",
+    "apple_golden",
 ];
-/// Items whose brown is a handle.
-const HANDLES: [&str; 6] = ["_pickaxe", "_axe", "_shovel", "_hoe", "bow_", "fishing_rod"];
+const ARMOR: [&str; 4] = ["_helmet", "_chestplate", "_leggings", "_boots"];
 
-/// Blocks drawn calmer: the start of the name, how far the texels move to the
-/// mean colour, and the strength of the edge.
-const CALM: [(&str, f32, f32); 23] = [
-    ("wool_colored_", 0.75, 0.16),
-    ("hardened_clay", 0.70, 0.12),
-    ("obsidian", 0.40, 0.10),
-    ("planks_", 0.50, 0.0),
-    ("stonebrick", 0.30, 0.0),
-    ("stone", 0.45, 0.0),
-    ("cobblestone", 0.30, 0.0),
-    ("dirt", 0.40, 0.0),
-    ("sandstone_", 0.40, 0.0),
-    ("sand", 0.50, 0.0),
-    ("red_sand", 0.50, 0.0),
-    ("gravel", 0.40, 0.0),
-    ("end_stone", 0.40, 0.0),
-    ("netherrack", 0.45, 0.0),
-    ("nether_brick", 0.30, 0.0),
-    ("soul_sand", 0.35, 0.0),
-    ("log_", 0.30, 0.0),
-    ("brick", 0.30, 0.0),
-    ("clay", 0.50, 0.0),
-    ("snow", 0.40, 0.0),
-    ("grass_top", 0.45, 0.0),
-    ("mycelium_top", 0.40, 0.0),
-    ("ice", 0.35, 0.0),
+/// How a flat block is drawn over its mean colour.
+#[derive(Clone, Copy)]
+enum Pattern {
+    /// Only the edge.
+    Plain,
+    /// Four boards.
+    Boards,
+    /// Upright strips of bark.
+    Bark,
+    /// The rings of a cut trunk.
+    Rings,
+    /// Large stones, offset by row.
+    Setts,
+    /// Long bricks, offset by row.
+    Bricks,
+    /// A lighter panel inside the edge.
+    Panel,
+    /// Light falling from above.
+    Sheen,
+    /// A few loose grains.
+    Grains,
+}
+
+/// The flat blocks: their name (or its start, with a `*`) and their pattern.
+const FLAT: [(&str, Pattern); 41] = [
+    ("stone", Pattern::Plain),
+    ("stone_*", Pattern::Plain),
+    ("cobblestone", Pattern::Setts),
+    ("cobblestone_mossy", Pattern::Setts),
+    ("dirt", Pattern::Plain),
+    ("coarse_dirt", Pattern::Grains),
+    ("grass_top", Pattern::Plain),
+    ("mycelium_top", Pattern::Plain),
+    ("sand", Pattern::Plain),
+    ("red_sand", Pattern::Plain),
+    ("gravel", Pattern::Grains),
+    ("obsidian", Pattern::Plain),
+    ("clay", Pattern::Plain),
+    ("snow", Pattern::Plain),
+    ("soul_sand", Pattern::Grains),
+    ("netherrack", Pattern::Grains),
+    ("end_stone", Pattern::Grains),
+    ("ice", Pattern::Plain),
+    ("ice_packed", Pattern::Plain),
+    ("bedrock", Pattern::Setts),
+    ("planks_*", Pattern::Boards),
+    ("log_oak_top", Pattern::Rings),
+    ("log_spruce_top", Pattern::Rings),
+    ("log_birch_top", Pattern::Rings),
+    ("log_jungle_top", Pattern::Rings),
+    ("log_acacia_top", Pattern::Rings),
+    ("log_big_oak_top", Pattern::Rings),
+    ("log_*", Pattern::Bark),
+    ("brick", Pattern::Bricks),
+    ("stonebrick", Pattern::Bricks),
+    ("stonebrick_mossy", Pattern::Bricks),
+    ("nether_brick", Pattern::Bricks),
+    ("wool_colored_*", Pattern::Panel),
+    ("hardened_clay", Pattern::Plain),
+    ("hardened_clay_stained_*", Pattern::Plain),
+    ("quartz_block_*", Pattern::Plain),
+    ("iron_block", Pattern::Sheen),
+    ("gold_block", Pattern::Sheen),
+    ("diamond_block", Pattern::Sheen),
+    ("emerald_block", Pattern::Sheen),
+    ("redstone_block", Pattern::Sheen),
 ];
 
-/// How many texels the flames sink into the ground: on the strip of the block
-/// and on the one that also covers the view of a burning player.
-const LOW_FIRE: [(&str, u32); 2] = [("fire_layer_0", 5), ("fire_layer_1", 9)];
+/// The ores and the colour of what is in them.
+const ORES: [(&str, [u8; 3]); 9] = [
+    ("coal_ore", [36, 35, 40]),
+    ("iron_ore", [226, 178, 142]),
+    ("gold_ore", [255, 211, 58]),
+    ("diamond_ore", [88, 234, 226]),
+    ("emerald_ore", [40, 222, 104]),
+    ("redstone_ore", [238, 34, 28]),
+    ("lit_redstone_ore", [255, 74, 60]),
+    ("lapis_ore", [48, 92, 226]),
+    ("quartz_ore", [244, 236, 226]),
+];
+const STONE_GREY: [u8; 3] = [124, 122, 125];
+const NETHER_RED: [u8; 3] = [112, 52, 50];
+
+/// Where the lumps of an ore lie: column, row and side.
+const LUMPS: [(u32, u32, u32); 4] = [(3, 3, 4), (10, 4, 3), (4, 10, 3), (9, 9, 4)];
+
+/// How many texels a strip sinks into the ground: the flames of a block, the
+/// ones that also cover the view of a burning player, and grass, over which an
+/// opponent stays in sight.
+const LOW: [(&str, u32); 5] = [
+    ("fire_layer_0", 5),
+    ("fire_layer_1", 9),
+    ("tallgrass", 8),
+    ("fern", 6),
+    ("double_plant_grass_top", 8),
+];
 
 /// The entry of the pack for the resource pack screen.
 #[must_use]
@@ -172,7 +249,8 @@ pub fn listing() -> DiscoveredPack {
 /// An [`crate::AssetsError`] when the jar cannot be read. A picture that does
 /// not decode is left out, so the one of the game shows.
 pub fn build(jar: &ClientJar) -> AssetsResult<ResourcePack> {
-    let folders = ["items/", "blocks/", "gui/", "models/armor/"].map(|f| format!("{TEXTURES}{f}"));
+    let folders =
+        ["items/", "blocks/", "gui/", "misc/", "models/armor/"].map(|f| format!("{TEXTURES}{f}"));
     let entries = jar.read_prefixes(&folders.each_ref().map(String::as_str))?;
     Ok(from_entries(&entries))
 }
@@ -207,6 +285,9 @@ fn from_entries(entries: &[(String, Vec<u8>)]) -> ResourcePack {
             files.insert(format!("{TEXTURES}items/{metal}_sword.png"), png);
         }
     }
+    if let Some(png) = pearl().encode() {
+        files.insert(format!("{TEXTURES}items/ender_pearl.png"), png);
+    }
     ResourcePack::from_parts(ID, Some(metadata()), icon().encode(), files)
 }
 
@@ -220,89 +301,105 @@ fn metadata() -> PackMetadata {
 /// The new look of the picture `name` (below `textures/`), or `None` to keep
 /// the one of the game.
 fn restyle(name: &str, bytes: &[u8]) -> Option<Picture> {
-    let known = |list: &[&str], item: &str| list.iter().any(|part| item.contains(part));
     if let Some(item) = name.strip_prefix("items/") {
-        // The dials are strips the client turns itself, the empty slots belong
-        // to the block array, and the swords are drawn below.
-        if matches!(item, "clock" | "compass")
-            || item.starts_with("empty_armor_slot")
-            || item.ends_with("_sword")
-        {
+        let gear = GEAR.iter().any(|part| item.contains(part));
+        // The empty slots belong to the block array.
+        if !gear || item.starts_with("empty_armor_slot") || item.ends_with("horse_armor") {
             return None;
         }
-        let picture = Picture::decode(name, bytes)?;
-        if (picture.width, picture.height) != (16, 16) {
-            return None;
-        }
-        let ember = item == "ender_pearl"
-            || (item.starts_with("diamond_") && !item.ends_with("horse_armor"));
-        let armor = ember
-            && ["helmet", "chestplate", "leggings", "boots"]
-                .iter()
-                .any(|p| item.ends_with(p));
-        let mut picture = picture.smooth();
-        if known(&GEAR, item) {
-            picture = picture.smooth();
-        }
-        // On a wooden tool the head would turn dark with the handle.
-        let handle = known(&HANDLES, item) && !item.starts_with("wood_");
-        if ember || handle {
-            picture.recolor(
-                ember,
-                armor,
-                if armor || !ember { 0.0 } else { 0.12 },
-                handle,
-            );
-        }
+        let mut picture = Picture::decode(name, bytes)?;
+        let ember = item.starts_with("diamond_");
+        let metal = if ember {
+            Some(EMBER)
+        } else if item.starts_with("gold_") || item == "apple_golden" {
+            Some(GOLD)
+        } else {
+            None
+        };
+        picture.clean(metal, ARMOR.iter().any(|part| item.ends_with(part)));
         return Some(picture);
     }
     if let Some(block) = name.strip_prefix("blocks/") {
-        if let Some((_, sink)) = LOW_FIRE.iter().find(|(fire, _)| *fire == block) {
-            let mut picture = Picture::decode(name, bytes)?;
-            picture.sink(*sink);
-            return Some(picture);
-        }
-        let tinted = block.starts_with("glass_") && !block.starts_with("glass_pane");
-        if block == "glass" || tinted {
-            let mut picture = Picture::decode(name, bytes)?;
-            picture.clear_glass(tinted);
-            return Some(picture);
-        }
-        let (_, amount, edge) = CALM.iter().find(|(start, _, _)| {
-            block == *start
-                || (start.ends_with('_') || *start == "stonebrick" || *start == "hardened_clay")
-                    && block.starts_with(start)
-        })?;
-        let mut picture = Picture::decode(name, bytes)?;
-        if (picture.width, picture.height) != (16, 16) {
-            return None;
-        }
-        picture.calm(*amount);
-        picture.bevel(*edge);
-        return Some(picture);
-    }
-    if let Some(sheet) = name.strip_prefix("gui/") {
-        let mut picture = Picture::decode(name, bytes)?;
-        match sheet {
-            "icons" => picture.ember_bars(),
-            "widgets" => {
-                picture.warm();
-                picture.hover();
-                picture.hotbar();
-            }
-            _ if sheet.starts_with("container/") && !sheet.contains("stats_icons") => {
-                picture.warm();
-            }
-            _ => return None,
-        }
-        return Some(picture);
-    }
-    let worn = name.strip_prefix("models/armor/")?;
-    if !worn.starts_with("diamond_layer") {
-        return None;
+        return restyle_block(name, block, bytes);
     }
     let mut picture = Picture::decode(name, bytes)?;
-    picture.recolor(true, false, 0.0, false);
+    match name {
+        "gui/icons" => picture.ember_bars(),
+        "gui/widgets" => {
+            picture.dim();
+            picture.hover();
+            picture.hotbar();
+        }
+        "misc/enchanted_item_glint" => picture.quiet(0.55),
+        "models/armor/diamond_layer_1" | "models/armor/diamond_layer_2" => {
+            picture.plate([[34, 30, 34], [22, 19, 22]], [232, 84, 28]);
+        }
+        "models/armor/iron_layer_1" | "models/armor/iron_layer_2" => {
+            picture.plate([[222, 224, 230], [190, 193, 202]], [142, 146, 158]);
+        }
+        "models/armor/gold_layer_1" | "models/armor/gold_layer_2" => {
+            picture.plate([[255, 224, 74], [240, 196, 44]], [186, 124, 16]);
+        }
+        _ => {
+            let screen = name.strip_prefix("gui/container/")?;
+            if screen.contains("stats_icons") {
+                return None;
+            }
+            picture.glass_screen();
+        }
+    }
+    Some(picture)
+}
+
+fn restyle_block(name: &str, block: &str, bytes: &[u8]) -> Option<Picture> {
+    let mut picture = Picture::decode(name, bytes)?;
+    if let Some((_, sink)) = LOW.iter().find(|(low, _)| *low == block) {
+        picture.sink(*sink);
+        return Some(picture);
+    }
+    if block == "glass" || block.starts_with("glass_") && !block.starts_with("glass_pane") {
+        picture.clear_glass(block != "glass");
+        return Some(picture);
+    }
+    if block.starts_with("water_") {
+        picture.calm(0.6);
+        return Some(picture);
+    }
+    if (picture.width, picture.height) != (16, 16) {
+        return None;
+    }
+    if let Some((_, lump)) = ORES.iter().find(|(ore, _)| *ore == block) {
+        let nether = block == "quartz_ore";
+        picture.flat(if nether { NETHER_RED } else { STONE_GREY }, Pattern::Plain);
+        picture.lumps(*lump);
+        return Some(picture);
+    }
+    match block {
+        "grass_side" => {
+            picture = Picture::new(16, 16);
+            picture.pixels.fill([255; 4]);
+            picture.flat([133, 95, 66], Pattern::Plain);
+            picture.fill((0, 0, 16, 5), [116, 172, 74, 255]);
+        }
+        "grass_side_overlay" => {
+            picture = Picture::new(16, 16);
+            picture.fill((0, 0, 16, 5), [150, 150, 150, 255]);
+            picture.fill((0, 0, 16, 1), [116, 116, 116, 255]);
+            picture.fill((0, 4, 16, 1), [104, 104, 104, 255]);
+        }
+        _ => {
+            let (_, pattern) = FLAT.iter().find(|(flat, _)| {
+                flat.strip_suffix('*')
+                    .map_or(*flat == block, |start| block.starts_with(start))
+            })?;
+            // Slabs share the name of stone, not its look.
+            if block.starts_with("stone_slab") {
+                return None;
+            }
+            let mean = picture.mean();
+            picture.flat(mean, *pattern);
+        }
+    }
     Some(picture)
 }
 
@@ -375,75 +472,8 @@ impl Picture {
         }
     }
 
-    /// Twice the size with rounded steps (the Scale2x rule): no blur and no new
-    /// colours, so it still reads as pixel art.
-    fn smooth(&self) -> Self {
-        let mut out = Self::new(self.width * 2, self.height * 2);
-        for y in 0..i64::from(self.height) {
-            for x in 0..i64::from(self.width) {
-                let same = |a: [u8; 4], b: [u8; 4]| a == b || (a[3] == 0 && b[3] == 0);
-                let here = self.get(x, y);
-                let (up, down) = (self.get(x, y - 1), self.get(x, y + 1));
-                let (left, right) = (self.get(x - 1, y), self.get(x + 1, y));
-                let mut quarter = [here; 4];
-                if !same(up, down) && !same(left, right) {
-                    for (at, (side, across)) in
-                        [(left, up), (right, up), (left, down), (right, down)]
-                            .into_iter()
-                            .enumerate()
-                    {
-                        if same(side, across) {
-                            quarter[at] = side;
-                        }
-                    }
-                }
-                for (at, color) in quarter.into_iter().enumerate() {
-                    let column = x as u32 * 2 + at as u32 % 2;
-                    let row = y as u32 * 2 + at as u32 / 2;
-                    out.pixels[(row * out.width + column) as usize] = color;
-                }
-            }
-        }
-        out
-    }
-
-    /// Turns the teal of diamonds into ember, `lift` lighter, and with `handle` the brown of
-    /// sticks into a dark grip. An `armor` piece also gets light from above, a
-    /// warm glint and a warm outline.
-    fn recolor(&mut self, ember: bool, armor: bool, lift: f32, handle: bool) {
-        let rows = self.pixels.chunks(self.width as usize);
-        let used: Vec<usize> = rows
-            .enumerate()
-            .filter(|(_, row)| row.iter().any(|texel| texel[3] > 0))
-            .map(|(y, _)| y)
-            .collect();
-        let (Some(first), Some(last)) = (used.first(), used.last()) else {
-            return;
-        };
-        let (top, span) = (*first as f32, (last - first).max(1) as f32);
-        self.each(|_, y, texel| {
-            let color = [texel[0], texel[1], texel[2]];
-            let (hue, saturation, value) = hsv(color);
-            let light = luma(color);
-            let teal = (0.40..0.56).contains(&hue) && saturation > 0.2;
-            let glint = armor && saturation < 0.2 && value > 0.9;
-            let new = if ember && (teal || glint) {
-                let slope = if armor { 0.22 } else { 0.0 };
-                let shade = slope * (0.5 - (y as f32 - top) / span) + lift;
-                tone(EMBER, if light < 0.95 { light + shade } else { light })
-            } else if handle && (0.03..0.14).contains(&hue) && saturation > 0.35 {
-                tone(GRIP, light)
-            } else if armor && saturation < 0.2 && value < 0.35 {
-                [28, 10, 10]
-            } else {
-                return;
-            };
-            texel[..3].copy_from_slice(&new);
-        });
-    }
-
-    /// Moves every texel towards the mean colour.
-    fn calm(&mut self, amount: f32) {
+    /// The mean colour of everything visible.
+    fn mean(&mut self) -> [u8; 3] {
         let mut sum = [0_u32; 3];
         let mut count = 0_u32;
         self.each(|_, _, texel| {
@@ -452,25 +482,192 @@ impl Picture {
             }
             count += 1;
         });
-        let mean = sum.map(|total| (total / count.max(1)) as u8);
+        sum.map(|total| (total / count.max(1)) as u8)
+    }
+
+    /// Whether a texel next to `(x, y)` is empty or outside the picture.
+    fn at_edge(&self, x: u32, y: u32) -> bool {
+        let clear = |x: Option<u32>, y: Option<u32>| match (x, y) {
+            (Some(x), Some(y)) if x < self.width && y < self.height => {
+                self.pixels[(y * self.width + x) as usize][3] == 0
+            }
+            _ => true,
+        };
+        clear(x.checked_sub(1), Some(y))
+            || clear(Some(x + 1), Some(y))
+            || clear(Some(x), y.checked_sub(1))
+            || clear(Some(x), Some(y + 1))
+    }
+
+    /// Gear in few tones behind a dark outline. The teal of diamonds and the
+    /// yellow of gold take the colours of `metal`, and such `armor` is lit from
+    /// the top left.
+    fn clean(&mut self, metal: Option<Ramp>, armor: bool) {
+        let old = self.clone();
+        let side = self.width.max(1) as f32;
+        self.each(|x, y, texel| {
+            let color = [texel[0], texel[1], texel[2]];
+            let (hue, saturation, _) = hsv(color);
+            // Four steps between dark and light.
+            let light = (luma(color) * 5.0).round() / 5.0;
+            // The brown of a handle lies below.
+            let head = hue > 0.125 && saturation > 0.2;
+            let metal = metal.filter(|_| armor || head);
+            let new = if let Some(ramp) = metal {
+                let slope = if armor {
+                    0.16 - 0.3 * (x + y) as f32 / (2.0 * side)
+                } else {
+                    0.04
+                };
+                tone(ramp, 0.3 + light * 0.6 + slope)
+            } else {
+                let step = light / luma(color).max(0.04);
+                color.map(|channel| (f32::from(channel) * step).round().min(255.0) as u8)
+            };
+            let new = if old.at_edge(x, y) {
+                mix(new, [12, 9, 12], if metal.is_some() { 0.72 } else { 0.6 })
+            } else {
+                new
+            };
+            texel[..3].copy_from_slice(&new);
+        });
+    }
+
+    /// One colour with an edge, and `pattern` in tones of it. The opacity of
+    /// the picture stays.
+    fn flat(&mut self, color: [u8; 3], pattern: Pattern) {
+        let shade = |by: f32| {
+            if by < 0.0 {
+                mix(color, [0; 3], -by)
+            } else {
+                mix(color, [255; 3], by)
+            }
+        };
+        self.each(|x, y, texel| {
+            let rim = x == 0 || y == 0 || x == 15 || y == 15;
+            let light = match pattern {
+                Pattern::Plain if rim => -0.1,
+                Pattern::Plain => 0.02,
+                Pattern::Boards if y % 4 == 3 => -0.28,
+                Pattern::Boards if y % 8 < 4 => 0.07,
+                Pattern::Boards => -0.04,
+                Pattern::Bark if x % 4 == 3 => -0.26,
+                Pattern::Bark if x % 8 < 4 => 0.06,
+                Pattern::Bark => -0.05,
+                Pattern::Rings => {
+                    let ring = x.min(y).min(15 - x).min(15 - y);
+                    [-0.34, 0.1, 0.1, -0.12, 0.1, 0.1, -0.12, 0.02][ring as usize]
+                }
+                Pattern::Setts => {
+                    let shift = if y < 8 { x } else { (x + 4) % 16 };
+                    if y % 8 == 7 || shift % 8 == 7 {
+                        -0.3
+                    } else if y % 8 == 0 || shift % 8 == 0 {
+                        0.13
+                    } else {
+                        0.03
+                    }
+                }
+                Pattern::Bricks => {
+                    let shift = if y < 8 { x } else { (x + 8) % 16 };
+                    if y % 8 == 7 || shift == 15 {
+                        -0.26
+                    } else if y % 8 == 0 || shift == 0 {
+                        0.1
+                    } else {
+                        0.02
+                    }
+                }
+                Pattern::Panel if rim => -0.14,
+                Pattern::Panel if x.min(y).min(15 - x).min(15 - y) == 1 => 0.02,
+                Pattern::Panel => 0.07,
+                Pattern::Sheen if rim => -0.24,
+                Pattern::Sheen => 0.36 - (y / 3) as f32 * 0.1,
+                Pattern::Grains if rim => -0.17,
+                Pattern::Grains if (x * 5 + y * 3) % 11 == 0 => -0.13,
+                Pattern::Grains if (x * 3 + y * 7) % 13 == 0 => 0.1,
+                Pattern::Grains => 0.0,
+            };
+            texel[..3].copy_from_slice(&shade(light));
+        });
+    }
+
+    /// The lumps of an ore: lit from the top left, on a dark foot.
+    fn lumps(&mut self, color: [u8; 3]) {
+        let solid = |[r, g, b]: [u8; 3]| [r, g, b, 255];
+        for (x, y, side) in LUMPS {
+            self.fill((x, y, side, side), solid(mix(color, [0; 3], 0.38)));
+            self.fill((x, y, side - 1, side - 1), solid(color));
+            self.fill((x, y, 2, 1), solid(mix(color, [255; 3], 0.6)));
+        }
+    }
+
+    /// Worn armor: `tones` from the top to the bottom of each plate, and `edge`
+    /// around it. A plate is a face of the model, cut as the game cuts it.
+    fn plate(&mut self, tones: [[u8; 3]; 2], edge: [u8; 3]) {
+        // A pack of another size keeps its armor.
+        if (self.width, self.height) != (64, 32) {
+            return;
+        }
+        // The head, a leg, the body and an arm: place, width, height, depth.
+        const BOXES: [(u32, u32, u32, u32, u32); 4] = [
+            (0, 0, 8, 8, 8),
+            (0, 16, 4, 12, 4),
+            (16, 16, 8, 12, 4),
+            (40, 16, 4, 12, 4),
+        ];
+        let old = self.clone();
+        for (u, v, w, h, d) in BOXES {
+            let faces = [
+                (u + d, v, w, d),
+                (u + d + w, v, w, d),
+                (u, v + d, d, h),
+                (u + d, v + d, w, h),
+                (u + d + w, v + d, d, h),
+                (u + d * 2 + w, v + d, w, h),
+            ];
+            for (left, top, width, height) in faces {
+                let filled = |x: i64, y: i64| {
+                    (0..i64::from(width)).contains(&x)
+                        && (0..i64::from(height)).contains(&y)
+                        && old.get(i64::from(left) + x, i64::from(top) + y)[3] > 0
+                };
+                for y in 0..i64::from(height) {
+                    for x in 0..i64::from(width) {
+                        if !filled(x, y) {
+                            continue;
+                        }
+                        // The sides of a face meet the next one: only the ends
+                        // of the plate are drawn as its edge.
+                        let end = !filled(x, y - 1) || !filled(x, y + 1);
+                        let hole = x > 0 && !filled(x - 1, y)
+                            || x + 1 < i64::from(width) && !filled(x + 1, y);
+                        let color = if end || hole {
+                            edge
+                        } else {
+                            mix(tones[0], tones[1], y as f32 / height as f32)
+                        };
+                        let at = (i64::from(top) + y) * 64 + i64::from(left) + x;
+                        self.pixels[at as usize][..3].copy_from_slice(&color);
+                    }
+                }
+            }
+        }
+    }
+
+    /// Less of a light that is added to what is under it.
+    fn quiet(&mut self, amount: f32) {
         self.each(|_, _, texel| {
-            let color = mix([texel[0], texel[1], texel[2]], mean, amount);
+            let color = mix([0; 3], [texel[0], texel[1], texel[2]], amount);
             texel[..3].copy_from_slice(&color);
         });
     }
 
-    /// A light line above and to the left, a dark one below and to the right.
-    fn bevel(&mut self, strength: f32) {
-        let (right, bottom) = (self.width - 1, self.height - 1);
-        self.each(|x, y, texel| {
-            let (to, amount) = if x == right || y == bottom {
-                ([0; 3], strength * 1.4)
-            } else if x == 0 || y == 0 {
-                ([255; 3], strength)
-            } else {
-                return;
-            };
-            let color = mix([texel[0], texel[1], texel[2]], to, amount);
+    /// Moves every texel towards the mean colour.
+    fn calm(&mut self, amount: f32) {
+        let mean = self.mean();
+        self.each(|_, _, texel| {
+            let color = mix([texel[0], texel[1], texel[2]], mean, amount);
             texel[..3].copy_from_slice(&color);
         });
     }
@@ -501,8 +698,31 @@ impl Picture {
         });
     }
 
-    /// The greys of a screen in warm basalt; colours stay.
-    fn warm(&mut self) {
+    /// A container one can see the fight through: the grey panel becomes dark
+    /// glass, the slots a little darker, and the outline light.
+    fn glass_screen(&mut self) {
+        let old = self.clone();
+        self.each(|x, y, texel| {
+            let color = [texel[0], texel[1], texel[2]];
+            let spread = color.iter().max().zip(color.iter().min());
+            if texel[3] < 255 || spread.is_none_or(|(high, low)| high - low > 13) {
+                return;
+            }
+            *texel = match color[0] {
+                _ if old.at_edge(x, y) => [255, 206, 170, 235],
+                // The fill, and the light bevel of the panel and the slots.
+                180..=255 => [17, 13, 15, 178],
+                // The inside of a slot.
+                130..=150 => [0, 0, 0, 196],
+                // Its dark bevel, and the one of the panel.
+                40..=100 => [92, 74, 70, 190],
+                _ => [17, 13, 15, 178],
+            };
+        });
+    }
+
+    /// The greys of the buttons in basalt.
+    fn dim(&mut self) {
         self.each(|_, _, texel| {
             let color = [texel[0], texel[1], texel[2]];
             let spread = color.iter().max().zip(color.iter().min());
@@ -524,7 +744,7 @@ impl Picture {
             let light = luma(color);
             let new = match row {
                 // The empty halves of both bars.
-                64..69 | 74..79 => tone(GRIP, light * 0.9),
+                64..69 | 74..79 => tone(BASALT, light * 0.5),
                 69..74 => tone(EMBER, light * 0.75 + 0.27),
                 _ => tone(EMBER, light * 0.9 + 0.22),
             };
@@ -543,138 +763,89 @@ impl Picture {
         });
     }
 
-    /// The hotbar as dark glass with fine lines, and the selected slot as an
-    /// ember frame (`widgets.png`).
+    /// The hotbar as an outline around a hint of shade, and the selected slot
+    /// as an ember frame (`widgets.png`).
     fn hotbar(&mut self) {
         if self.width != 256 {
             return;
         }
-        self.fill((0, 0, 182, 22), [12, 9, 10, 215]);
-        self.fill((1, 1, 180, 20), [74, 64, 66, 200]);
-        for slot in 0..9 {
-            self.fill((2 + slot * 20, 2, 18, 18), [22, 17, 19, 150]);
+        self.fill((0, 0, 182, 22), [255, 206, 170, 235]);
+        self.fill((1, 1, 180, 20), [10, 8, 9, 96]);
+        for corner in [(0, 0), (181, 0), (0, 21), (181, 21)] {
+            self.fill((corner.0, corner.1, 1, 1), [0; 4]);
         }
         self.fill((0, 22, 24, 24), [28, 7, 8, 255]);
         self.fill((1, 23, 22, 22), [255, 115, 41, 255]);
         self.fill((1, 23, 22, 1), [255, 183, 104, 255]);
         self.fill((1, 23, 1, 22), [255, 183, 104, 255]);
-        self.fill((3, 25, 18, 18), [28, 7, 8, 255]);
-        self.fill((4, 26, 16, 16), [0; 4]);
-    }
-
-    /// Paints `color` over the texels `inside` accepts and a dark line around
-    /// them; the shape is given along and across the diagonal of the picture.
-    fn shape(
-        &mut self,
-        inside: impl Fn(f32, f32) -> bool,
-        line: [u8; 3],
-        color: impl Fn(f32, f32) -> [u8; 3],
-    ) {
-        let side = self.width as f32 - 1.0;
-        let place = |x: i64, y: i64| {
-            let (x, y) = (x as f32, side - y as f32);
-            ((x + y) * 0.5, (x - y) * 0.5)
-        };
-        let hit = |x: i64, y: i64| {
-            let (along, across) = place(x, y);
-            inside(along, across)
-        };
-        for y in 0..i64::from(self.height) {
-            for x in 0..i64::from(self.width) {
-                let [r, g, b] = if hit(x, y) {
-                    let (along, across) = place(x, y);
-                    color(along, across)
-                } else if hit(x - 1, y) || hit(x + 1, y) || hit(x, y - 1) || hit(x, y + 1) {
-                    line
-                } else {
-                    continue;
-                };
-                self.pixels[(y * i64::from(self.width) + x) as usize] = [r, g, b, 255];
-            }
-        }
+        self.fill((3, 25, 18, 18), [0; 4]);
     }
 }
 
-/// A short thin sword: a two-tone blade cut at a slant and brighter to the
-/// point, a dark guard whose arms sweep forward, a wrapped grip.
+/// A sword with a blade of `ramp`: [`SWORD_ART`] in colour. The guard and the
+/// grip are the same on all of them, so a hand is told apart by its blade.
 fn sword(ramp: Ramp) -> Picture {
-    const DARK: [u8; 3] = [11, 9, 11];
-    const SHADE: [u8; 3] = [26, 22, 25];
-    const BODY: [u8; 3] = [43, 37, 41];
-    const LIGHT: [u8; 3] = [74, 66, 71];
     let mut picture = Picture::new(SWORD, SWORD);
-    picture.shape(
-        |u, v| u >= 21.0 && v.abs() <= 2.6 && u <= 50.4 - v,
-        tone(ramp, 0.1),
-        |u, v| {
-            let side = if v < -0.9 {
-                0.12
-            } else if v > 0.9 {
-                -0.14
-            } else {
-                0.0
-            };
-            tone(ramp, (0.50 + 0.34 * (u - 21.0) / 32.0 + side).min(0.97))
-        },
-    );
-    picture.shape(
-        |u, v| (5.0..=20.0).contains(&u) && v.abs() <= 1.6,
-        DARK,
-        |u, v| {
-            if u % 4.0 < 1.1 {
-                [20, 16, 19]
-            } else if v < -0.4 {
-                LIGHT
-            } else if v > 0.9 {
-                SHADE
-            } else {
-                BODY
-            }
-        },
-    );
-    let taper = |v: f32| (v.abs() - 6.0).max(0.0);
-    picture.shape(
-        |u, v| {
-            let a = v.abs();
-            a <= 11.0 && u >= 17.5 + a * 0.55 && u <= 22.5 + a * 0.72 - taper(v) * 0.75
-        },
-        DARK,
-        |u, v| {
-            let middle = 19.7 + v.abs() * 0.62;
-            if v > 0.0 && u < middle {
-                SHADE
-            } else if u > middle - taper(v) * 0.3 {
-                LIGHT
-            } else {
-                BODY
-            }
-        },
-    );
-    picture.shape(
-        |u, v| (u - 20.0).abs() + v.abs() <= 2.2,
-        DARK,
-        |_, v| tone(ramp, if v < 0.0 { 0.95 } else { 0.72 }),
-    );
-    picture.shape(
-        |u, v| (u - 4.0).powi(2) + v * v <= 6.2,
-        DARK,
-        |u, v| tone(ramp, if v < 0.0 && u >= 4.0 { 0.85 } else { 0.6 }),
-    );
+    let letters = SWORD_ART.iter().flat_map(|row| row.bytes());
+    for (texel, letter) in picture.pixels.iter_mut().zip(letters) {
+        let [r, g, b] = match letter {
+            b'K' => tone(ramp, 0.12),
+            b's' => tone(ramp, 0.56),
+            b'b' => tone(ramp, 0.66),
+            b'h' => tone(ramp, 0.74),
+            b'w' => tone(ramp, 1.0),
+            b'G' => [48, 13, 10],
+            b'g' => [150, 42, 26],
+            b'R' => [44, 36, 62],
+            b'r' => [62, 56, 78],
+            b'E' => [58, 13, 12],
+            b'e' => [255, 115, 41],
+            b'l' => [104, 94, 124],
+            b'q' => [28, 22, 40],
+            _ => continue,
+        };
+        *texel = [r, g, b, 255];
+    }
     picture
 }
 
-/// The `pack.png`: the ember sword on dusk.
-fn icon() -> Picture {
-    let mut picture = Picture::new(SWORD, SWORD);
+/// The pearl: a ring of embers around the dark.
+fn pearl() -> Picture {
+    let mut picture = Picture::new(16, 16);
     for (index, texel) in picture.pixels.iter_mut().enumerate() {
-        let down = (index as u32 / SWORD / 4 * 4) as f32 / SWORD as f32;
-        let [r, g, b] = mix([44, 34, 58], [150, 62, 44], down);
+        let (x, y) = (index as f32 % 16.0 - 7.5, (index / 16) as f32 - 7.5);
+        let away = (x * x + y * y).sqrt();
+        // Lit from the top left.
+        let light = -(x + y) / 22.0;
+        let [r, g, b] = if away > 7.3 {
+            continue;
+        } else if away > 6.2 {
+            tone(EMBER, 0.14)
+        } else if away > 4.4 {
+            tone(EMBER, 0.62 + light * 0.9)
+        } else {
+            tone(EMBER, 0.02 + away * 0.055)
+        };
         *texel = [r, g, b, 255];
     }
-    for (texel, over) in picture.pixels.iter_mut().zip(sword(EMBER).pixels) {
-        if over[3] > 0 {
-            *texel = over;
-        }
+    picture
+}
+
+/// The `pack.png`: the ember sword on dusk, each texel a block of four by
+/// four so the list shows it sharp at its icon size.
+fn icon() -> Picture {
+    const TEXEL: u32 = 4;
+    let sword = sword(EMBER);
+    let mut picture = Picture::new(SWORD * TEXEL, SWORD * TEXEL);
+    for (index, texel) in picture.pixels.iter_mut().enumerate() {
+        let index = index as u32;
+        let (x, y) = (
+            index % (SWORD * TEXEL) / TEXEL,
+            index / (SWORD * TEXEL) / TEXEL,
+        );
+        let [r, g, b] = mix([44, 34, 58], [150, 62, 44], y as f32 / SWORD as f32);
+        let over = sword.pixels[(y * SWORD + x) as usize];
+        *texel = if over[3] > 0 { over } else { [r, g, b, 255] };
     }
     picture
 }
@@ -737,13 +908,13 @@ mod tests {
     #[test]
     fn the_swords_are_there_without_any_file_of_the_game() {
         let pack = from_entries(&[]);
-        assert_eq!(pack.file_count(), SWORDS.len());
+        assert_eq!(pack.file_count(), SWORDS.len() + 1, "and the pearl");
+        assert!(SWORD_ART.iter().all(|row| row.len() == 16));
         for (metal, _) in SWORDS {
             let sword = picture(&pack, &format!("items/{metal}_sword")).unwrap();
-            let used = sword.pixels.iter().filter(|texel| texel[3] > 0).count();
-            assert!((400..1200).contains(&used), "{metal} covers {used} texels");
-            // Shorter than the one of the game: the corner stays free.
-            assert_eq!(sword.get(63, 0)[3], 0);
+            assert_eq!(sword.width, 16);
+            // Shorter than the one of the game: the top row stays free.
+            assert!((0..16).all(|x| sword.get(x, 0)[3] == 0));
         }
     }
 
@@ -757,25 +928,54 @@ mod tests {
     }
 
     #[test]
-    fn blocks_keep_the_size_of_the_game_and_gear_gets_smooth() {
+    fn pictures_keep_their_size_and_blocks_are_flat() {
         let teal = [51, 235, 203, 255];
         let pack = from_entries(&[
             entry("blocks/wool_colored_red", (16, 16), [150, 40, 40, 255]),
-            entry("blocks/planks_oak", (16, 16), [150, 120, 70, 255]),
+            entry("blocks/sand", (16, 16), [220, 210, 160, 255]),
+            entry("blocks/diamond_ore", (16, 16), [120, 120, 120, 255]),
             entry("items/diamond_helmet", (16, 16), teal),
             entry("items/diamond", (16, 16), teal),
             entry("items/clock", (16, 1024), teal),
         ]);
-        assert_eq!(picture(&pack, "blocks/wool_colored_red").unwrap().width, 16);
-        assert_eq!(picture(&pack, "blocks/planks_oak").unwrap().width, 16);
+        let wool = picture(&pack, "blocks/wool_colored_red").unwrap();
+        assert_eq!(wool.width, 16);
+        assert!(wool.get(0, 0)[0] < wool.get(8, 8)[0], "an edge");
+        let sand = picture(&pack, "blocks/sand").unwrap();
+        assert_eq!(sand.get(4, 4), sand.get(10, 9), "one colour inside");
+        let ore = picture(&pack, "blocks/diamond_ore").unwrap();
+        assert_eq!(ore.get(4, 4), [88, 234, 226, 255]);
         let helmet = picture(&pack, "items/diamond_helmet").unwrap();
-        assert_eq!(helmet.width, 64);
-        let [r, g, b, _] = helmet.get(32, 32);
+        assert_eq!(helmet.width, 16);
+        let [r, g, b, _] = helmet.get(8, 8);
         assert!(r > g && g > b, "the helmet is ember: {r} {g} {b}");
         // The gem stays a diamond: it is told apart from the gear.
-        let gem = picture(&pack, "items/diamond").unwrap();
-        assert_eq!((gem.width, gem.get(8, 8)), (32, teal));
+        assert!(picture(&pack, "items/diamond").is_none());
         assert!(picture(&pack, "items/clock").is_none());
+    }
+
+    #[test]
+    fn worn_diamond_is_dark_with_an_ember_edge_and_keeps_its_cut() {
+        let mut layer = Picture::new(64, 32);
+        layer.fill((16, 20, 24, 10), [51, 235, 203, 255]);
+        let name = "models/armor/diamond_layer_1";
+        let pack = from_entries(&[(format!("{TEXTURES}{name}.png"), layer.encode().unwrap())]);
+        let worn = picture(&pack, name).unwrap();
+        assert_eq!(worn.get(24, 20), [232, 84, 28, 255]);
+        assert!(worn.get(24, 25)[0] < 40);
+        assert_eq!(worn.get(24, 31)[3], 0);
+    }
+
+    #[test]
+    fn a_container_is_see_through() {
+        let pack = from_entries(&[entry(
+            "gui/container/generic_54",
+            (256, 256),
+            [198, 198, 198, 255],
+        )]);
+        let screen = picture(&pack, "gui/container/generic_54").unwrap();
+        assert_eq!(screen.get(90, 90)[3], 178);
+        assert_eq!(screen.get(0, 90)[3], 235, "the outline");
     }
 
     #[test]

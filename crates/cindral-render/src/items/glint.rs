@@ -14,6 +14,7 @@
 //! ([`GlintUniform`]) and owns the pipeline that applies them
 //! (`gui_glint.wgsl`), masked by the icon alpha.
 
+use crate::frame_writes::FrameWrites;
 use bytemuck::{Pod, Zeroable};
 use wgpu::util::DeviceExt;
 
@@ -230,7 +231,7 @@ impl GlintPass {
     }
 
     /// Writes the layer transforms for the clock reading `seconds`.
-    pub(crate) fn set_time(&self, queue: &wgpu::Queue, seconds: f32) {
+    pub(crate) fn set_time(&self, queue: &FrameWrites, seconds: f32) {
         queue.write_buffer(
             &self.uniform,
             0,

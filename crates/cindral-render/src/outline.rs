@@ -12,6 +12,7 @@
 //! edge is therefore one instance of a quad that the vertex shader widens in
 //! screen space to [`LINE_WIDTH_PX`] pixels.
 
+use crate::frame_writes::FrameWrites;
 use crate::renderer::DEPTH_FORMAT;
 
 /// Growth of each box on every side, in blocks.
@@ -112,6 +113,8 @@ pub(crate) struct LineRenderer {
     screen_group: wgpu::BindGroup,
     capacity: usize,
     edge_count: u32,
+    /// The window size last written to `screen`.
+    viewport: Option<(u32, u32)>,
 }
 
 impl LineRenderer {
@@ -213,17 +216,22 @@ impl LineRenderer {
             screen_group,
             capacity,
             edge_count: 0,
+            viewport: None,
         }
     }
 
     /// Replaces the edges to draw; an empty slice hides them. Edges beyond
     /// the capacity are ignored.
-    fn set_edges(&mut self, queue: &wgpu::Queue, edges: &[Edge], viewport: (u32, u32)) {
+    fn set_edges(&mut self, queue: &FrameWrites, edges: &[Edge], viewport: (u32, u32)) {
         let edges = &edges[..edges.len().min(self.capacity)];
         if !edges.is_empty() {
             queue.write_buffer(&self.buffer, 0, bytemuck::cast_slice(edges));
         }
         self.edge_count = edges.len() as u32;
+        if self.viewport == Some(viewport) {
+            return;
+        }
+        self.viewport = Some(viewport);
         let screen = [viewport.0 as f32, viewport.1 as f32, LINE_WIDTH_PX, 0.0];
         queue.write_buffer(&self.screen, 0, bytemuck::cast_slice(&screen));
     }
@@ -232,7 +240,7 @@ impl LineRenderer {
     /// hides the outline. Boxes beyond [`MAX_SELECTION_BOXES`] are ignored.
     pub(crate) fn set_boxes(
         &mut self,
-        queue: &wgpu::Queue,
+        queue: &FrameWrites,
         boxes: &[OutlineBox],
         viewport: (u32, u32),
     ) {
@@ -257,7 +265,7 @@ impl LineRenderer {
     /// beyond [`MAX_DEBUG_LINES`] are ignored.
     pub(crate) fn set_lines(
         &mut self,
-        queue: &wgpu::Queue,
+        queue: &FrameWrites,
         lines: &[DebugLine],
         viewport: (u32, u32),
     ) {

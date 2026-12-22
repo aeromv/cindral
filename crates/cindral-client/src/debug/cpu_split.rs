@@ -33,6 +33,8 @@ pub struct CpuSplit {
     last: Option<Instant>,
     frame: [f32; 4],
     smooth: [f32; 4],
+    sum: [f64; 4],
+    frames: u32,
     seen: bool,
 }
 
@@ -56,6 +58,10 @@ impl CpuSplit {
         if self.last.take().is_none() {
             return;
         }
+        for (sum, frame) in self.sum.iter_mut().zip(self.frame) {
+            *sum += f64::from(frame);
+        }
+        self.frames += 1;
         if self.seen {
             for (smooth, frame) in self.smooth.iter_mut().zip(self.frame) {
                 *smooth += (frame - *smooth) * SMOOTHING;
@@ -71,6 +77,15 @@ impl CpuSplit {
     #[must_use]
     pub fn last_frame(&self) -> [f32; 4] {
         self.frame
+    }
+
+    /// The mean stage times since the last call, for the log.
+    pub fn take_mean(&mut self) -> Option<CpuReading> {
+        let sum = std::mem::take(&mut self.sum);
+        let frames = std::mem::take(&mut self.frames);
+        (frames > 0).then(|| CpuReading {
+            micros: sum.map(|sum| (sum / f64::from(frames)) as f32),
+        })
     }
 
     /// The smoothed times for the F3 screen, `None` before the first frame.

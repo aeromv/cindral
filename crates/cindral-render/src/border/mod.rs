@@ -27,6 +27,7 @@ mod plan;
 mod texture;
 mod view;
 
+use crate::frame_writes::FrameWrites;
 use crate::sky::{self, SkyImage, SkyVertex};
 use crate::Camera;
 use plan::MAX_VERTICES;
@@ -140,7 +141,7 @@ impl BorderRenderer {
 
     /// Plans the frame and uploads its vertices and tint. `reach` is the
     /// render distance in blocks.
-    pub(crate) fn update(&mut self, queue: &wgpu::Queue, camera: &Camera, reach: f64) {
+    pub(crate) fn update(&mut self, queue: &FrameWrites, camera: &Camera, reach: f64) {
         self.vertex_count = 0;
         let Some(view) = self.view else { return };
         let eye = camera.eye().to_array();

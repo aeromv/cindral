@@ -261,7 +261,13 @@ impl App {
                     .as_ref()
                     .map(|world| world.snapshot_pacing_stats().f3_line())
                     .unwrap_or_default();
-                tracing::info!("{line}; {ticks}");
+                let cpu = crate::debug::cpu_split::CpuReading::line(self.cpu.take_mean());
+                let present = self
+                    .renderer
+                    .as_ref()
+                    .map(|renderer| renderer.frame_pacing_stats().summary_line())
+                    .unwrap_or_default();
+                tracing::info!("{line}; {ticks}; {cpu}; {present}");
             }
         }
         // Phase E.9: the game thread takes network events once per frame.

@@ -28,15 +28,22 @@ pub enum ArmPose {
     AimingBow,
 }
 
+/// Pitch and yaw of the arm that holds a sword across the chest, in radians.
+///
+/// 1.7.10 raises the arm by 54 degrees and leaves it straight, which holds the
+/// blade half a block in front of the body: seen from the side it floats. Here
+/// the hand rests in front of the belt and the blade lies on the armor, the
+/// block players know from the front of 1.7.
+pub const BLOCKING_ARM: [f32; 2] = [-0.637, -0.332];
+
 /// Which client's biped pose to draw.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum BipedStyle {
     /// The 1.8 pose.
     #[default]
     V1_8,
-    /// The 1.7 pose of the 1.7 Animations mod (ADR-0079): a blocking arm
-    /// keeps a yaw of 0, as 1.7.10 `ModelBiped.setRotationAngles` (line 152)
-    /// sets no yaw for `heldItemRight == 3`.
+    /// The 1.7 pose of the 1.7 Animations mod (ADR-0079), the blocking arm
+    /// folded in front of the body ([`BLOCKING_ARM`]).
     V1_7,
 }
 
@@ -137,12 +144,13 @@ pub(super) fn vanilla_angles(pose: &HumanoidPose) -> Angles {
     match pose.arms {
         ArmPose::Holding => right_arm[0] = right_arm[0] * 0.5 - PI / 10.0,
         ArmPose::Blocking => {
-            right_arm[0] = right_arm[0] * 0.5 - PI / 10.0 * 3.0;
-            // 1.8.9 `ModelBiped.setRotationAngles` turns the blocking arm
-            // inwards; 1.7.10 leaves it straight.
-            if pose.style == BipedStyle::V1_8 {
-                right_arm[1] = -PI / 6.0;
-            }
+            // 1.8.9 `ModelBiped.setRotationAngles` for `heldItemRight == 3`.
+            let [pitch, yaw] = match pose.style {
+                BipedStyle::V1_8 => [-PI / 10.0 * 3.0, -PI / 6.0],
+                BipedStyle::V1_7 => BLOCKING_ARM,
+            };
+            right_arm[0] = right_arm[0] * 0.5 + pitch;
+            right_arm[1] = yaw;
         }
         ArmPose::Empty | ArmPose::AimingBow => {}
     }
@@ -240,7 +248,7 @@ mod tests {
     }
 
     #[test]
-    fn a_1_7_blocking_arm_does_not_turn_inwards() {
+    fn a_1_7_blocking_arm_is_lower_than_the_1_8_one() {
         let blocking = |style| {
             posed(HumanoidPose {
                 arms: ArmPose::Blocking,
@@ -251,8 +259,8 @@ mod tests {
         let modern = blocking(BipedStyle::V1_8);
         let legacy = blocking(BipedStyle::V1_7);
         assert!((modern.right_arm.rotation[1] + PI / 6.0).abs() < 1e-6);
-        assert_eq!(legacy.right_arm.rotation[1], 0.0);
-        assert_eq!(modern.right_arm.rotation[0], legacy.right_arm.rotation[0]);
+        assert_eq!(legacy.right_arm.rotation[1], BLOCKING_ARM[1]);
+        assert!(legacy.right_arm.rotation[0].abs() < modern.right_arm.rotation[0].abs());
     }
 
     #[test]

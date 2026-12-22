@@ -14,7 +14,7 @@ impl Renderer {
 
     /// Uploads entity vertex batches to be drawn in the next frame.
     pub fn upload_entities(&mut self, batches: &[(&[EntityVertex], &wgpu::BindGroup)]) {
-        self.entity_batches.set(&self.device, &self.queue, batches);
+        self.entity_batches.set(&self.device, &self.writes, batches);
     }
 
     /// Uploads the glowing entity layers (eyes, charge, aura, glint) to be
@@ -22,38 +22,38 @@ impl Renderer {
     /// (bits 0..=23, `0xBBGGRR`) and bit 24 squares the colour.
     pub fn upload_additive_entities(&mut self, batches: &[(&[EntityVertex], &wgpu::BindGroup)]) {
         self.additive_batches
-            .set(&self.device, &self.queue, batches);
+            .set(&self.device, &self.writes, batches);
     }
 
     /// Uploads the shadows under the entities: squares whose `light` is the
     /// opacity in its low byte.
     pub fn upload_shadow_entities(&mut self, batches: &[(&[EntityVertex], &wgpu::BindGroup)]) {
-        self.shadow_batches.set(&self.device, &self.queue, batches);
+        self.shadow_batches.set(&self.device, &self.writes, batches);
     }
 
     /// Uploads the invisible entities a spectator sees (their model, drawn at
     /// 15 % opacity without writing depth).
     pub fn upload_ghost_entities(&mut self, batches: &[(&[EntityVertex], &wgpu::BindGroup)]) {
-        self.ghost_batches.set(&self.device, &self.queue, batches);
+        self.ghost_batches.set(&self.device, &self.writes, batches);
     }
 
     /// Uploads the guardian beams: opaque, unlit vertices whose light word
     /// is their red, green and blue.
     pub fn upload_tinted_entities(&mut self, batches: &[(&[EntityVertex], &wgpu::BindGroup)]) {
-        self.tinted_batches.set(&self.device, &self.queue, batches);
+        self.tinted_batches.set(&self.device, &self.writes, batches);
     }
 
     /// Uploads the elder guardian apparition (its model, translucent by the
     /// opacity bits of its vertices, writing depth).
     pub fn upload_apparition_entities(&mut self, batches: &[(&[EntityVertex], &wgpu::BindGroup)]) {
         self.apparition_batches
-            .set(&self.device, &self.queue, batches);
+            .set(&self.device, &self.writes, batches);
     }
 
     /// Uploads the enchantment glint of worn armour: the same vertices as the
     /// armour, drawn only where the armour wrote its depth.
     pub fn upload_glint_entities(&mut self, batches: &[(&[EntityVertex], &wgpu::BindGroup)]) {
-        self.glint_batches.set(&self.device, &self.queue, batches);
+        self.glint_batches.set(&self.device, &self.writes, batches);
     }
 
     /// Sets the first-person hand for the following frames.
@@ -70,7 +70,7 @@ impl Renderer {
     /// arms, then a held map with its background, pixels and markers).
     /// Empty batches are skipped.
     pub fn set_hand_batches(&mut self, batches: &[(&[EntityVertex], &wgpu::BindGroup)]) {
-        self.hand.set(&self.device, &self.queue, batches);
+        self.hand.set(&self.device, &self.writes, batches);
     }
 
     /// Hides the first-person hand.

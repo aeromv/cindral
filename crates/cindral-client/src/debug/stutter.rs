@@ -9,6 +9,8 @@ use std::time::{Duration, Instant};
 
 /// How often a summary is written.
 const PERIOD: Duration = Duration::from_secs(60);
+/// The environment variable that sets another period, in seconds, to measure.
+const PERIOD_VAR: &str = "CINDRAL_FRAME_LOG";
 /// A frame longer than this is a visible stutter.
 const STUTTER: Duration = Duration::from_millis(50);
 
@@ -63,6 +65,7 @@ impl HitchLog {
 /// The frame times since the last summary.
 #[derive(Debug)]
 pub(crate) struct StutterLog {
+    period: Duration,
     since: Instant,
     frames: u32,
     total: Duration,
@@ -72,7 +75,15 @@ pub(crate) struct StutterLog {
 
 impl StutterLog {
     pub(crate) fn new(now: Instant) -> Self {
+        let seconds = std::env::var(PERIOD_VAR)
+            .ok()
+            .and_then(|value| value.trim().parse().ok());
+        Self::every(seconds.map_or(PERIOD, Duration::from_secs), now)
+    }
+
+    fn every(period: Duration, now: Instant) -> Self {
         Self {
+            period,
             since: now,
             frames: 0,
             total: Duration::ZERO,
@@ -89,7 +100,7 @@ impl StutterLog {
         if frame > STUTTER {
             self.stutters += 1;
         }
-        if now.duration_since(self.since) < PERIOD {
+        if now.duration_since(self.since) < self.period {
             return None;
         }
         let fps = f64::from(self.frames) / self.total.as_secs_f64().max(1e-6);
@@ -99,7 +110,7 @@ impl StutterLog {
             self.stutters,
             STUTTER.as_millis()
         );
-        *self = Self::new(now);
+        *self = Self::every(self.period, now);
         Some(line)
     }
 }

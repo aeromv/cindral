@@ -273,7 +273,7 @@ impl Renderer {
     /// Sets the clock that scrolls the enchantment glint, in seconds from any
     /// fixed origin. Call once per frame.
     pub fn set_glint_time(&self, seconds: f32) {
-        self.glint.set_time(&self.queue, seconds);
+        self.glint.set_time(&self.writes, seconds);
     }
 
     /// Uploads the block/item texture array built from the user's installation
@@ -454,7 +454,7 @@ impl Renderer {
         // are staged for the next frame encoder (P3-1c).
         let mips = mipmap::generate_chain(pixels, width, height, texture.mip_level_count() - 1);
         let chain = std::iter::once(pixels).chain(mips.iter().map(Vec::as_slice));
-        let mut uploads = self.uploads();
+        let mut uploads = self.writes.lock();
         for (level, data) in (0..).zip(chain) {
             let (level_width, level_height) = ((width >> level).max(1), (height >> level).max(1));
             uploads.write_texture(

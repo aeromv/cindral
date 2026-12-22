@@ -61,7 +61,11 @@ impl ColorEnhancement {
         }
     }
 
-    pub(crate) fn set(&mut self, queue: &wgpu::Queue, settings: Option<ColorEnhancementSettings>) {
+    pub(crate) fn set(
+        &mut self,
+        queue: &crate::frame_writes::FrameWrites,
+        settings: Option<ColorEnhancementSettings>,
+    ) {
         let grade = settings.map_or([0.0; 4], |settings| {
             let clamp = |value: f32, min, max, neutral| {
                 if value.is_finite() {

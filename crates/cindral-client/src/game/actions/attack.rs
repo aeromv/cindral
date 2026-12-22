@@ -62,6 +62,7 @@ pub(in crate::game) fn run_attack(game: &mut Game, queue: &mut CommandQueue) {
                 "attack click ignored"
             );
         }
+        game.interaction.rest_attack(game.controls.input.attack);
         swing_while_using(game);
         return;
     }

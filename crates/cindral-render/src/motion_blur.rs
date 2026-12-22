@@ -33,6 +33,7 @@
 //!
 //! [`Planner`] is the part that decides, with no GPU in it, and carries the tests.
 
+use crate::frame_writes::FrameWrites;
 use std::time::Instant;
 
 use bytemuck::{Pod, Zeroable};
@@ -459,7 +460,7 @@ impl MotionBlur {
     pub(crate) fn prepare(
         &mut self,
         device: &wgpu::Device,
-        queue: &wgpu::Queue,
+        queue: &FrameWrites,
         camera: &Camera,
         views: (&wgpu::TextureView, &wgpu::TextureView),
         size: (u32, u32),

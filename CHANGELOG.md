@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.9.19 — 22 December 2026
+
+- Higher frame rates: the small writes of a frame share one reused buffer, terrain is drawn without an extra check pass, and on processors with 6 threads or more frames are handed to the graphics card on a thread of their own.
+- The Cindral PvP pack is redrawn: short broad swords, clean gear, dark diamond armor with an ember edge, flat blocks with a fine edge, ores that stand out, short grass, a quieter glint, and see-through containers and hotbar.
+- Titles in containers turn light when a resource pack makes the window dark or see-through.
+- 1.7 Animations is on for new players: the grip stays in the fist and the blade lies on the chest in a block, and it swings with a block hit.
+- Fixed: after a missed click, blocking with the sword delayed the next hits for longer than it should.
+
 ## 0.9.18 — 22 December 2026
 
 - New built-in resource pack, Cindral PvP: short swords, low fire that never covers the screen, clear glass, calmer blocks and orange diamond gear. It is part of the client and on by default, beneath your own packs. Turn it off in Resource Packs to get the normal look back.

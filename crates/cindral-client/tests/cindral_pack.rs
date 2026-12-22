@@ -21,7 +21,7 @@ fn the_built_in_pack_covers_the_game_and_keeps_the_block_size() {
         pack.file_count(),
         pack.files().values().map(Vec::len).sum::<usize>()
     );
-    assert!(pack.file_count() > 300);
+    assert!(pack.file_count() > 150);
     for name in ["items/diamond_sword", "gui/icons", "blocks/fire_layer_1"] {
         let path = format!("assets/minecraft/textures/{name}.png");
         assert!(pack.get(&path).is_some(), "{path}");
@@ -29,7 +29,7 @@ fn the_built_in_pack_covers_the_game_and_keeps_the_block_size() {
     let plain = ModelResources::load_with_packs(&[]).expect("the game");
     let styled = ModelResources::load_with_packs(&packs).expect("the pack");
     assert_eq!(styled.atlas().width(), plain.atlas().width());
-    assert!(!styled.atlas().hires_layers().is_empty(), "smooth gear");
+    assert!(styled.atlas().hires_layers().is_empty(), "nothing larger");
     assert!(!styled.atlas().has_large_blocks(), "free for the world");
     if let Some(out) = std::env::var_os("CINDRAL_PACK_OUT") {
         for (path, bytes) in pack.files() {

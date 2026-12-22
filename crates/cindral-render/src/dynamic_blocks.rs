@@ -7,6 +7,7 @@
 //! growable buffers from it, one per terrain pass: the opaque faces share the
 //! chunks' cutout pipeline, glass and ice the blended one.
 
+use crate::frame_writes::FrameWrites;
 use cindral_mesh::Mesh;
 
 use crate::items::DynamicMesh;
@@ -27,7 +28,7 @@ impl MovingBlocksPass {
     }
 
     /// Replaces the blocks in flight; an empty mesh hides them.
-    pub(crate) fn update(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, mesh: &Mesh) {
+    pub(crate) fn update(&mut self, device: &wgpu::Device, queue: &FrameWrites, mesh: &Mesh) {
         self.opaque
             .update_geometry(device, queue, &mesh.vertices, &mesh.indices);
         self.transparent.update_geometry(

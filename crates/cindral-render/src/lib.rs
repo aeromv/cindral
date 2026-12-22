@@ -31,6 +31,7 @@ mod error;
 mod fog;
 mod font;
 pub mod frame_pacing;
+mod frame_writes;
 mod gpu_timer;
 mod hires_blocks;
 pub mod hud;
@@ -54,7 +55,7 @@ mod texture;
 mod ui_pass;
 mod weather;
 
-pub use adapter::{probe_adapter, AdapterKind, AdapterSummary};
+pub use adapter::{instance_flags, probe_adapter, AdapterKind, AdapterSummary};
 pub use block_atlas::BlockAtlasError;
 pub use border::{BorderStatus, BorderView};
 pub use camera::{Camera, Frustum};

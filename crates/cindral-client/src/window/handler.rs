@@ -109,6 +109,7 @@ impl ApplicationHandler for App {
             event_loop.owned_display_handle(),
         ));
         descriptor.backends = backends;
+        descriptor.flags = cindral_render::instance_flags();
         let instance = wgpu::Instance::new(descriptor);
         let mut renderer = match Renderer::new_windowed(instance, window.clone()) {
             Ok(renderer) => renderer,

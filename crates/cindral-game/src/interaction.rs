@@ -231,6 +231,19 @@ impl Interaction {
         run.output
     }
 
+    /// The attack button in a tick in which an item is in use: no click runs,
+    /// but the pause after a miss goes on, and ends once the button is up
+    /// (`leftClickCounter` in `Minecraft.runTick` and
+    /// `sendClickBlockToController`). Without this the pause waited for the
+    /// sword to come down, and swallowed the first clicks after a block.
+    pub fn rest_attack(&mut self, held: bool) {
+        self.click_delay = if held {
+            self.click_delay.saturating_sub(1)
+        } else {
+            0
+        };
+    }
+
     /// Stops digging, telling the server (MCP
     /// `PlayerControllerMP.resetBlockRemoving`).
     pub fn abort(&mut self) -> AttackOutput {

@@ -118,14 +118,11 @@ impl Renderer {
         }
         self.width = width;
         self.height = height;
-        let device = &self.device;
         if let Some(config) = self.surface_config.as_mut() {
             config.width = width;
             config.height = height;
-            if let Some(surface) = self.surface.as_ref() {
-                surface.configure(device, config);
-            }
         }
+        self.configure_surface();
         self.depth_view = create_depth(&self.device, width, height);
         self.render_scale.resize(&self.device, (width, height));
         self.scene_blur
@@ -147,13 +144,24 @@ impl Renderer {
         } else {
             FRAME_LATENCY_UNCONSTRAINED
         };
-        let (Some(config), Some(surface)) = (self.surface_config.as_mut(), self.surface.as_ref())
-        else {
+        let Some(config) = self.surface_config.as_mut() else {
             return;
         };
         if config.present_mode != mode || config.desired_maximum_frame_latency != latency {
             config.present_mode = mode;
             config.desired_maximum_frame_latency = latency;
+            self.configure_surface();
+        }
+    }
+
+    /// Configures the surface with the current settings, if there is one.
+    ///
+    /// The submit thread may still hold the last frame's texture, and wgpu
+    /// stops the program when a surface is configured under one: the frame in
+    /// flight is presented first.
+    fn configure_surface(&self) {
+        if let (Some(config), Some(surface)) = (&self.surface_config, &self.surface) {
+            self.queue.wait();
             surface.configure(&self.device, config);
         }
     }
@@ -178,15 +186,15 @@ impl Renderer {
 
     pub(super) fn reconfigure_surface(&mut self) -> Result<(), RenderError> {
         self.frame_pacing.reconfigure_count += 1;
-        let config = self
-            .surface_config
-            .as_ref()
-            .ok_or_else(|| RenderError::Surface("renderer has no surface config".into()))?;
-        let surface = self
-            .surface
-            .as_ref()
-            .ok_or_else(|| RenderError::Surface("renderer has no surface".into()))?;
-        surface.configure(&self.device, config);
+        if self.surface_config.is_none() {
+            return Err(RenderError::Surface(
+                "renderer has no surface config".into(),
+            ));
+        }
+        if self.surface.is_none() {
+            return Err(RenderError::Surface("renderer has no surface".into()));
+        }
+        self.configure_surface();
         Ok(())
     }
 
@@ -195,6 +203,7 @@ impl Renderer {
             .window
             .clone()
             .ok_or_else(|| RenderError::Surface("renderer has no window".into()))?;
+        self.queue.wait();
         let config = self
             .surface_config
             .as_ref()

@@ -702,7 +702,7 @@ mod tests {
     #[test]
     fn the_legacy_animations_follow_the_switch_and_the_toggles() {
         let mut runtime = ModsRuntime::new(&ModsOptions::default());
-        assert_eq!(runtime.legacy_animations(), LegacyAnimations::default());
+        assert_eq!(runtime.biped_style(), BipedStyle::V1_7, "on by default");
         runtime
             .registry_mut()
             .set_enabled(LEGACY_ANIMATIONS_ID, true)

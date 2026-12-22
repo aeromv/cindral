@@ -171,7 +171,7 @@ impl SceneBlur {
             targets,
         };
         blur.write_params(queue, (width, height));
-        blur.set_strength(queue, 1.0);
+
         blur
     }
 
@@ -252,7 +252,7 @@ impl SceneBlur {
 
     /// Sets how much of the blurred picture shows over the sharp one, from
     /// `0.0` (none) to `1.0` (all of it).
-    pub(crate) fn set_strength(&self, queue: &wgpu::Queue, strength: f32) {
+    pub(crate) fn set_strength(&self, queue: &crate::frame_writes::FrameWrites, strength: f32) {
         let values = [0.0, 0.0, strength.clamp(0.0, 1.0), 0.0];
         queue.write_buffer(&self.params[2], 0, bytemuck::cast_slice(&values));
     }

@@ -253,6 +253,22 @@ impl GuiAtlas {
         self.regions.get(name)
     }
 
+    /// Whether the container picture `region` has a dark or see-through panel,
+    /// on which the dark captions of the game cannot be read.
+    #[must_use]
+    pub fn needs_light_captions(&self, region: &GuiRegion) -> bool {
+        // The panel left of the title of every container screen.
+        let [u, v, _, _] = region.sub_region(5, 8, 1, 1);
+        let at = |share: f32, size: u32| {
+            ((share * size as f32 + 0.5) as usize).min(size.saturating_sub(1) as usize)
+        };
+        let index = (at(v, self.height) * self.width as usize + at(u, self.width)) * 4;
+        self.pixels.get(index..index + 4).is_some_and(|texel| {
+            let [r, g, b, a] = [texel[0], texel[1], texel[2], texel[3]].map(u32::from);
+            a < 128 || r + g + b < 300
+        })
+    }
+
     /// The advance of each of the 256 glyphs of the font grid `name`, in the
     /// 8-pixel cells of the 1.8 font (`FontRenderer.readFontTexture`): the
     /// rightmost column of the cell that has a visible pixel, scaled to 8

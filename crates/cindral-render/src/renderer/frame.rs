@@ -62,33 +62,33 @@ impl Renderer {
         let flicker = self.torch_flicker.at(self.cloud_ticks as u64);
         self.write_camera(camera, &sky_state, flicker);
         self.sky
-            .update(&self.queue, camera, self.environment, &sky_state);
+            .update(&self.writes, camera, self.environment, &sky_state);
         self.clouds.update(
-            &self.queue,
+            &self.writes,
             camera,
             self.environment,
             &sky_state,
             self.cloud_ticks,
         );
         self.weather
-            .update(&self.queue, camera, self.environment, self.cloud_ticks);
+            .update(&self.writes, camera, self.environment, self.cloud_ticks);
         self.particles
-            .update(&self.queue, camera, &self.particle_sprites);
+            .update(&self.writes, camera, &self.particle_sprites);
         self.screen
-            .update(&self.queue, &self.screen_overlays, camera);
+            .update(&self.writes, &self.screen_overlays, camera);
         // The reference's reach is `renderDistanceChunks * 16`.
         self.border.update(
-            &self.queue,
+            &self.writes,
             camera,
             f64::from(self.environment.view_distance) * 16.0,
         );
         self.upload_overlay(overlay);
         self.prepare_visible_chunks(camera);
-        self.indirect.upload(&self.device, &self.queue);
+        self.indirect.upload(&self.device, &self.writes);
         // The motion blur of this frame, unless a menu already blurs the game.
         self.motion_blur.prepare(
             &self.device,
-            &self.queue,
+            &self.writes,
             camera,
             (self.scene_blur.scene_view(), &self.depth_view),
             (self.width, self.height),
@@ -135,7 +135,7 @@ impl Renderer {
             .as_ref()
             .is_none_or(|cached| bytemuck::bytes_of(cached) != uniform_bytes)
         {
-            self.queue
+            self.writes
                 .write_buffer(&self.camera_buffer, 0, uniform_bytes);
             self.last_camera_uniform = Some(uniform);
         }
@@ -151,7 +151,7 @@ impl Renderer {
             .as_ref()
             .is_none_or(|cached| bytemuck::bytes_of(cached) != local_bytes)
         {
-            self.queue
+            self.writes
                 .write_buffer(&self.local_camera_buffer, 0, local_bytes);
             self.last_local_uniform = Some(local);
         }
@@ -175,7 +175,7 @@ impl Renderer {
             .as_ref()
             .is_none_or(|cached| bytemuck::bytes_of(cached) != hand_bytes)
         {
-            self.queue
+            self.writes
                 .write_buffer(&self.hand_camera_buffer, 0, hand_bytes);
             self.last_hand_uniform = Some(hand_uniform);
         }
@@ -183,10 +183,8 @@ impl Renderer {
 
     fn upload_overlay(&mut self, overlay: &Overlay) {
         let hud_bytes: &[u8] = bytemuck::cast_slice(overlay.vertices());
-        let hud_len = hud_bytes.len();
         let ui_bytes: &[u8] = bytemuck::cast_slice(self.ui_pass.vertices());
-        let ui_len = ui_bytes.len();
-        let total = hud_len + ui_len;
+        let total = hud_bytes.len() + ui_bytes.len();
         if total == 0 {
             return;
         }
@@ -200,24 +198,15 @@ impl Renderer {
             });
             self.overlay_capacity = capacity;
         }
-        if let Some(size) = wgpu::BufferSize::new(total as u64) {
-            if let Some(mut view) = self.queue.write_buffer_with(&self.overlay_buffer, 0, size) {
-                if !hud_bytes.is_empty() {
-                    view.slice(..hud_len).copy_from_slice(hud_bytes);
-                }
-                if !ui_bytes.is_empty() {
-                    view.slice(hud_len..total).copy_from_slice(ui_bytes);
-                }
-            } else {
-                if !hud_bytes.is_empty() {
-                    self.queue.write_buffer(&self.overlay_buffer, 0, hud_bytes);
-                }
-                if !ui_bytes.is_empty() {
-                    self.queue
-                        .write_buffer(&self.overlay_buffer, hud_len as u64, ui_bytes);
-                }
-            }
-        }
+        self.writes
+            .write_buffer_parts(&self.overlay_buffer, 0, &[hud_bytes, ui_bytes]);
+    }
+
+    /// Submits the writes of a frame that is not drawn (the window is hidden
+    /// or its surface is being replaced), so they never pile up.
+    fn submit_writes(&self) {
+        let encoder = self.writes.frame_encoder();
+        self.queue.submit(Some(encoder.finish()));
     }
 
     fn render_window(
@@ -252,7 +241,7 @@ impl Renderer {
                     .texture
                     .create_view(&wgpu::TextureViewDescriptor::default());
                 // Holds the copies staged since the last frame, before the passes.
-                let mut encoder = self.uploads().frame_encoder();
+                let mut encoder = self.writes.frame_encoder();
                 self.begin_gpu_timing();
                 self.draw(&view, overlay, &mut encoder, sky_state);
                 let encode_us = encode_start.elapsed().as_micros().min(u128::from(u32::MAX)) as u32;
@@ -291,19 +280,23 @@ impl Renderer {
                 Ok(())
             }
             wgpu::CurrentSurfaceTexture::Outdated => {
+                self.submit_writes();
                 self.frame_pacing.outdated_count += 1;
                 self.reconfigure_surface()?;
                 Ok(())
             }
             wgpu::CurrentSurfaceTexture::Timeout => {
+                self.submit_writes();
                 self.frame_pacing.timeout_count += 1;
                 Ok(())
             }
             wgpu::CurrentSurfaceTexture::Occluded => {
+                self.submit_writes();
                 self.frame_pacing.occluded_count += 1;
                 Ok(())
             }
             wgpu::CurrentSurfaceTexture::Lost => {
+                self.submit_writes();
                 self.frame_pacing.lost_count += 1;
                 self.recreate_surface()?;
                 Ok(())
@@ -322,7 +315,7 @@ impl Renderer {
         let Some(target) = self.offscreen.as_ref() else {
             return Err(RenderError::NotOffscreen);
         };
-        let mut encoder = self.uploads().frame_encoder();
+        let mut encoder = self.writes.frame_encoder();
         self.draw(&target.view, overlay, &mut encoder, sky_state);
         self.resolve_gpu_timing(&mut encoder);
         self.queue.submit_later(Job {

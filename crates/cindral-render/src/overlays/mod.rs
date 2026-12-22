@@ -26,6 +26,7 @@ mod data;
 mod geometry;
 mod textures;
 
+use crate::frame_writes::FrameWrites;
 use bytemuck::cast_slice;
 
 use crate::sky::{self, SkyImage};
@@ -122,7 +123,7 @@ impl ScreenRenderer {
     /// Builds and uploads the quads of the frame.
     pub(crate) fn update(
         &mut self,
-        queue: &wgpu::Queue,
+        queue: &FrameWrites,
         overlays: &ScreenOverlays,
         camera: &Camera,
     ) {

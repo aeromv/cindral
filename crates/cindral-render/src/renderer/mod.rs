@@ -73,7 +73,6 @@ mod terrain;
 #[cfg(test)]
 mod tests;
 mod textures;
-mod uploads;
 
 pub(crate) use pipelines::{
     create_gpu_mesh_pass, create_overlay_pipeline, draw_gpu_pass, draw_gpu_pass_buffers,
@@ -275,7 +274,7 @@ pub struct Renderer {
     multi_draw: bool,
     /// Texture writes staged for the next frame encoder (perf 3, P3-1c).
     /// Behind a lock so a write needs only `&self`, like `Queue::write_texture`.
-    uploads: std::sync::Mutex<uploads::Uploads>,
+    writes: crate::frame_writes::FrameWrites,
     /// Bumped whenever a chunk mesh is added, replaced or removed.
     chunks_version: u64,
     /// What the visible lists were last built from: the view, the loaded meshes and

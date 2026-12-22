@@ -152,7 +152,7 @@ impl PanoramaRenderer {
     /// the current upload, draws nothing.
     pub(crate) fn set_view(
         &mut self,
-        queue: &wgpu::Queue,
+        queue: &crate::frame_writes::FrameWrites,
         view: Option<PanoramaView>,
         target: (u32, u32),
     ) {

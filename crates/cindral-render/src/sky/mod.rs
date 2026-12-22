@@ -36,6 +36,7 @@ mod state;
 mod textures;
 mod vertex;
 
+use crate::frame_writes::FrameWrites;
 use std::ops::Range;
 
 use crate::{Camera, RenderEnvironment};
@@ -320,7 +321,7 @@ impl SkyRenderer {
     /// Plans the frame and writes its uniforms and the sunrise fan.
     pub(crate) fn update(
         &mut self,
-        queue: &wgpu::Queue,
+        queue: &FrameWrites,
         camera: &Camera,
         environment: RenderEnvironment,
         state: &SkyState,

@@ -36,6 +36,7 @@ use crate::resources::item_icons::{slot_item, ItemView};
 use crate::screens::creative::layout::CreativeLayout;
 use crate::screens::creative::view::CreativeView;
 use crate::screens::effect_list::draw_effect_list;
+use crate::screens::inventory::draw::caption_color;
 use crate::screens::inventory::draw::{draw_cursor_item, DIMMING, FALLBACK_BACKGROUND, WHITE};
 use crate::screens::portrait::{self, Spot};
 use crate::screens::tooltip::{draw_tooltip, resolve, text_color};
@@ -44,8 +45,6 @@ use crate::screens::tooltip::{draw_tooltip, resolve, text_color};
 const TABS_TEXTURE: &str = "container/creative_inventory/tabs";
 /// Prefix of the background atlas names.
 const BACKGROUND_PREFIX: &str = "container/creative_inventory/";
-/// The window title colour (`4210752`).
-const TITLE_COLOR: u32 = 0x40_40_40;
 /// The search text colour (`setTextColor(16777215)`).
 const SEARCH_COLOR: u32 = 0xFF_FF_FF;
 /// Where the title is drawn (`drawString(..., 8, 6, ...)`).
@@ -384,7 +383,13 @@ pub fn draw_creative_overlay(
             key: scene.creative.tab.translation_key(),
             args: Vec::new(),
         });
-        draw_text(ui, layout, TITLE_POSITION, title, TITLE_COLOR, false);
+        let name = format!(
+            "{BACKGROUND_PREFIX}{}",
+            scene.creative.tab.background_texture()
+        );
+        let region = scene.gui_atlas.and_then(|gui| gui.region(&name));
+        let color = caption_color(scene.gui_atlas, region);
+        draw_text(ui, layout, TITLE_POSITION, title, color, false);
     }
     draw_cursor_item(
         ui,

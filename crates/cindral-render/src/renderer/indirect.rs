@@ -15,6 +15,7 @@
 //! batch wherever the page changes; the near chunks load first and fill the
 //! first page, so that happens a few times only.
 
+use crate::frame_writes::FrameWrites;
 use bytemuck::{Pod, Zeroable};
 
 /// The environment variable that turns the terrain multi-draw off with `0`,
@@ -165,7 +166,7 @@ impl IndirectDraws {
     }
 
     /// Writes the arguments when they changed, growing the buffer as needed.
-    pub(super) fn upload(&mut self, device: &wgpu::Device, queue: &wgpu::Queue) {
+    pub(super) fn upload(&mut self, device: &wgpu::Device, queue: &FrameWrites) {
         if !self.dirty || self.args.is_empty() {
             return;
         }

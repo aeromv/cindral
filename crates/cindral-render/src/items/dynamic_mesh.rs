@@ -7,6 +7,7 @@
 //! only grow (to the next power of two) and are rewritten with
 //! `Queue::write_buffer`.
 
+use crate::frame_writes::FrameWrites;
 use cindral_mesh::item::ItemMesh;
 use cindral_mesh::Vertex;
 
@@ -32,7 +33,7 @@ impl DynamicMesh {
     }
 
     /// Replaces the geometry; an empty mesh hides it.
-    pub(crate) fn update(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, mesh: &ItemMesh) {
+    pub(crate) fn update(&mut self, device: &wgpu::Device, queue: &FrameWrites, mesh: &ItemMesh) {
         self.update_geometry(device, queue, &mesh.vertices, &mesh.indices);
     }
 
@@ -41,7 +42,7 @@ impl DynamicMesh {
     pub(crate) fn update_geometry(
         &mut self,
         device: &wgpu::Device,
-        queue: &wgpu::Queue,
+        queue: &FrameWrites,
         vertices: &[Vertex],
         indices: &[u32],
     ) {
