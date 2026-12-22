@@ -50,7 +50,8 @@ pub trait BlockTextureTarget {
     /// Keeps the textures larger than the layers of the bound array at their
     /// own size: `(layer, RGBA8 pixels)` pairs, each `edge` squared. Call it
     /// after [`Self::set_block_atlas`]. A target with nothing to draw
-    /// ignores it, which is what this default does.
+    /// ignores it, which is what this default does. `in_chunks` says whether a
+    /// block of the world shows one of them.
     ///
     /// # Errors
     /// [`BlockAtlasError`] when the target cannot hold them; the array stays
@@ -59,6 +60,7 @@ pub trait BlockTextureTarget {
         &mut self,
         _edge: u32,
         _layers: &[(u32, &[u8])],
+        _in_chunks: bool,
     ) -> Result<(), BlockAtlasError> {
         Ok(())
     }
@@ -82,8 +84,9 @@ impl BlockTextureTarget for Renderer {
         &mut self,
         edge: u32,
         layers: &[(u32, &[u8])],
+        in_chunks: bool,
     ) -> Result<(), BlockAtlasError> {
-        Renderer::set_hires_blocks(self, edge, layers)
+        Renderer::set_hires_blocks(self, edge, layers, in_chunks)
     }
 
     fn use_procedural_blocks(&mut self) {
@@ -222,7 +225,11 @@ impl TerrainTextures {
                             .iter()
                             .map(|one| (one.layer, one.pixels.as_slice()))
                             .collect();
-                        if let Err(error) = target.set_hires_blocks(atlas.hires_edge(), &large) {
+                        if let Err(error) = target.set_hires_blocks(
+                            atlas.hires_edge(),
+                            &large,
+                            atlas.has_large_blocks(),
+                        ) {
                             tracing::warn!(%error, "large textures stay shrunk");
                         }
                         tracing::info!(

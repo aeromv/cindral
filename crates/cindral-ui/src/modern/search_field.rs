@@ -12,7 +12,7 @@ use crate::text::FontAtlas;
 use crate::icons::Icon;
 
 use super::text::{draw_icon, draw_text, fit_text, measure_text, Align};
-use super::theme::{RADIUS, TEXT, TEXT_MUTED};
+use super::theme::{TEXT, TEXT_MUTED, WELL};
 
 /// The most characters a query can have.
 pub const MAX_CHARS: usize = 32;
@@ -61,8 +61,7 @@ pub fn search_field(
     (scale, caret_on): (f32, bool),
 ) -> bool {
     let changed = edit(text, &ui.input().events);
-    ui.draw()
-        .rounded_rect(rect, RADIUS * scale, [1.0, 1.0, 1.0, 0.05]);
+    ui.draw().notched_rect(rect, scale, WELL);
     let size = TEXT_SIZE * scale;
     let middle = rect.y + rect.height * 0.5;
     let icon = (rect.x + (INSET + ICON_SIZE * 0.5) * scale, middle);

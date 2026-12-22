@@ -6,7 +6,7 @@ use crate::context::Ui;
 use crate::draw::Color;
 use crate::geom::Rect;
 
-use super::theme::{RADIUS, SURFACE, VIGNETTE};
+use super::theme::{SURFACE, VIGNETTE};
 
 /// Share of the screen height the top gradient covers.
 const TOP_SHARE: f32 = 0.3;
@@ -19,7 +19,7 @@ const EDGE_STRENGTH: f32 = 0.5;
 
 /// Draws a translucent rounded panel; `scale` is pixels per GUI unit.
 pub fn panel(ui: &mut Ui, rect: Rect, scale: f32) {
-    ui.draw().rounded_rect(rect, RADIUS * scale, SURFACE);
+    ui.draw().notched_rect(rect, scale, SURFACE);
 }
 
 /// Darkens `viewport` for the panorama: a light uniform tint, plus darker

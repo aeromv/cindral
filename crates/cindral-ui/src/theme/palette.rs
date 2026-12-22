@@ -41,8 +41,7 @@ pub(super) const AMETHYST: FlatSkin = FlatSkin {
     handle_texels: 6.0,
 };
 
-pub(super) const EMBER_BACKDROP_TOP: Color = rgb(0x131213);
-pub(super) const EMBER_BACKDROP_BOTTOM: Color = rgb(0x1A110C);
-pub(super) const EMBER_LIST: Color = [0.0, 0.0, 0.0, 0.35];
+pub(super) const EMBER_SHADE: Color = [0.055, 0.043, 0.047, 0.70];
+pub(super) const EMBER_LIST: Color = [0.0, 0.0, 0.0, 0.40];
 pub(super) const AMETHYST_BACKDROP: Color = rgb(0x161413);
 pub(super) const AMETHYST_LIST: Color = [0.0, 0.0, 0.0, 0.35];

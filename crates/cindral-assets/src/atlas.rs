@@ -118,6 +118,17 @@ impl BlockAtlas {
         &self.hires
     }
 
+    /// Whether one of the large textures belongs to a block. Items alone never
+    /// appear in the chunks, so the world is then drawn without looking for
+    /// large copies.
+    #[must_use]
+    pub fn has_large_blocks(&self) -> bool {
+        self.hires.iter().any(|large| {
+            let key = self.layout.keys().get(large.layer as usize);
+            key.is_none_or(|key| !key.starts_with("items/"))
+        })
+    }
+
     /// Attaches the animated layers of this atlas.
     #[must_use]
     pub(crate) fn with_animations(mut self, animations: Vec<TextureAnimation>) -> Self {

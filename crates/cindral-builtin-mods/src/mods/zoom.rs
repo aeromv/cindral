@@ -13,7 +13,7 @@ static META: ModMeta = ModMeta {
     id: ModId::new("zoom"),
     name_key: "cindral.mods.zoom.name",
     description_key: "cindral.mods.zoom.desc",
-    category: ModCategory::Visual,
+    category: ModCategory::Gameplay,
     default_enabled: false,
 };
 
@@ -65,7 +65,7 @@ mod tests {
 
     #[test]
     fn it_is_a_visual_mod_that_starts_off_with_a_smooth_fourfold_zoom() {
-        assert_eq!(Zoom.meta().category, ModCategory::Visual);
+        assert_eq!(Zoom.meta().category, ModCategory::Gameplay);
         assert!(!Zoom.meta().default_enabled);
         assert!(Zoom.hud().is_none(), "it draws no widget");
         let settings = ModSettings::defaults(Zoom.settings());

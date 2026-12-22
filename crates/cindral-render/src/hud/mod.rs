@@ -41,7 +41,7 @@ pub use overlay_views::{
     TabEntryView, TabListView, TabValueStyle, TitleView,
 };
 pub use state::{
-    ChatInputView, ChatLineView, ChatRunView, ChatStyle, DebugF3View, HudState, LagometerView,
-    HOTBAR_SLOTS,
+    ChatInputView, ChatLineView, ChatRunView, ChatStyle, DebugF3Style, DebugF3View, HudState,
+    LagometerView, HOTBAR_SLOTS,
 };
 pub use state::{TabPing, TabStyle};

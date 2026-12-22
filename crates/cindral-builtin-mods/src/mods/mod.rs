@@ -10,6 +10,7 @@ pub(crate) mod hud_style;
 
 mod armor_status;
 mod back_view;
+mod better_f3;
 mod capes;
 mod clock;
 mod color_enhancement;
@@ -30,6 +31,7 @@ mod no_enchants;
 mod no_hurt_cam;
 mod ping;
 mod potion_effects;
+mod skin_layers_3d;
 mod status_bar;
 mod toggle_sprint;
 mod zoom;
@@ -45,6 +47,7 @@ pub fn all() -> Vec<Box<dyn BuiltinMod>> {
     vec![
         Box::new(info_bar::InfoBar::default()),
         Box::new(status_bar::StatusBar),
+        Box::new(better_f3::BetterF3),
         Box::new(combat_visuals::IMPACT),
         Box::new(combat_visuals::CLEAR_WATER),
         Box::new(combat_visuals::OWN_NICKNAME),
@@ -78,6 +81,7 @@ pub fn all() -> Vec<Box<dyn BuiltinMod>> {
         Box::new(no_hurt_cam::NoHurtCam),
         Box::new(legacy_animations::LegacyAnimations),
         Box::new(capes::Capes),
+        Box::new(skin_layers_3d::SkinLayers3d),
         Box::new(toggle_sprint::ToggleSprint::default()),
     ]
 }
@@ -142,8 +146,14 @@ mod tests {
             keys.push(meta.description_key.to_owned());
             for def in module.settings() {
                 keys.push(def.label_key.to_owned());
-                if let SettingKind::Choice { options, .. } = def.kind {
-                    keys.extend(options.iter().map(|o| format!("{}.{o}", def.label_key)));
+                match def.kind {
+                    SettingKind::Choice { options, .. } => {
+                        keys.extend(options.iter().map(|o| format!("{}.{o}", def.label_key)));
+                    }
+                    SettingKind::List { items } => {
+                        keys.extend(items.iter().map(|item| item.label_key.to_owned()));
+                    }
+                    _ => {}
                 }
             }
         }

@@ -12,7 +12,7 @@ static META: ModMeta = ModMeta {
     id: ModId::new("no_hurt_cam"),
     name_key: "cindral.mods.no_hurt_cam.name",
     description_key: "cindral.mods.no_hurt_cam.desc",
-    category: ModCategory::Visual,
+    category: ModCategory::Gameplay,
     default_enabled: false,
 };
 
@@ -31,7 +31,7 @@ mod tests {
 
     #[test]
     fn it_is_a_visual_mod_that_starts_off_and_has_no_settings() {
-        assert_eq!(NoHurtCam.meta().category, ModCategory::Visual);
+        assert_eq!(NoHurtCam.meta().category, ModCategory::Gameplay);
         assert!(!NoHurtCam.meta().default_enabled);
         assert!(NoHurtCam.settings().is_empty());
         assert!(NoHurtCam.hud().is_none());

@@ -48,6 +48,10 @@ pub(super) fn draw_sidebar(
     sf: f32,
     font: &FontAtlas,
 ) {
+    // A resized sidebar is laid out on a screen of the opposite size, so it
+    // keeps its margin on the right edge and its place around the middle.
+    let scale = state.sidebar_scale.clamp(0.25, 4.0);
+    let (gw, gh, sf) = (gw / scale, gh / scale, sf * scale);
     let count = sidebar.lines.len() as i32;
     if count == 0 {
         return;
@@ -158,6 +162,28 @@ mod tests {
         for (rect, _) in rects(&list) {
             assert_eq!(rect.x + rect.width, 319.0);
         }
+    }
+
+    #[test]
+    fn a_smaller_sidebar_stays_at_the_right_edge() {
+        let mut list = DrawList::new();
+        let state = HudState {
+            sidebar_scale: 0.5,
+            ..HudState::default()
+        };
+        let rows = view(&[("Bob", 9), ("Alex", 4)]);
+        let font = FontAtlas::fallback();
+        draw_sidebar(&mut list, &state, &rows, (320.0, 240.0), 1.0, &font);
+        let bands = rects(&list);
+        assert!(bands
+            .iter()
+            .all(|(rect, _)| rect.x + rect.width == 319.5 && rect.height <= 4.5));
+        // Half the screen, plus a third of the two half-size rows.
+        let bottom = bands
+            .iter()
+            .map(|(rect, _)| rect.y + rect.height)
+            .fold(0.0, f32::max);
+        assert_eq!(bottom, 123.0);
     }
 
     #[test]

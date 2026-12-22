@@ -17,6 +17,7 @@
 
 use crate::draw::{Color, DrawList, TextStyle};
 use crate::geom::Rect;
+use crate::modern::theme::mix;
 use crate::text::FontAtlas;
 
 /// The row pitch, `FontRenderer.FONT_HEIGHT`.
@@ -27,12 +28,17 @@ const ICON_ROW: f32 = 18.0;
 const ICON_GAP: f32 = 2.0;
 /// The panel colour: black at about 35 % opacity, like the chat band.
 const PANEL: Color = [0.0, 0.0, 0.0, 0.35];
-/// A box that is not lit.
-const CELL_IDLE: Color = [0.0, 0.0, 0.0, 0.5];
 /// A lit box (its key is held).
-const CELL_LIT: Color = [1.0, 1.0, 1.0, 0.7];
+const CELL_LIT: Color = [0.96, 0.95, 0.94, 0.92];
 /// The text of a lit box.
-const CELL_LIT_TEXT: u32 = 0x00_0000;
+const CELL_LIT_TEXT: Color = [0.10, 0.08, 0.075, 1.0];
+/// The darker foot of a box, which makes it look like a key.
+const CELL_FOOT: Color = [0.0, 0.0, 0.0, 0.30];
+/// How much of the ink the second text of a box keeps.
+const CELL_DETAIL: f32 = 0.72;
+/// The radius that cuts a corner by one GUI unit: the panels have the stepped
+/// corners of the game's pixels.
+const RADIUS_PER_NOTCH: f32 = 3.0;
 
 /// The shadow of the text.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -185,12 +191,16 @@ impl ModLine {
 pub struct ModCell {
     /// `[x, y, width, height]` in GUI units from the top-left of the content.
     pub rect: [f32; 4],
-    /// Whether the box is lit.
-    pub pressed: bool,
+    /// How lit the box is, `0.0` to `1.0`.
+    pub light: f32,
     /// The colour of the text as `0xRRGGBB`, while the box is not lit.
     pub color: u32,
     /// The text, centred in the box.
     pub text: String,
+    /// A second text under the first, empty for none.
+    pub detail: String,
+    /// Draws a short bar instead of a text.
+    pub bar: bool,
 }
 
 /// A text centered on a point of a widget, with its own opacity and size.
@@ -387,14 +397,16 @@ fn draw_widget(list: &mut DrawList, widget: &ModWidgetView, sf: f32, font: &Font
     let style = &widget.style;
     let (width, height) = measure_view(font, widget);
     let [x, y] = widget.position;
-    if let Some(background) = style.background.filter(|colour| colour[3] > 0.0) {
+    // The boxes of a widget made of boxes are its background.
+    let panel = style.background.filter(|_| widget.cells.is_empty());
+    if let Some(background) = panel.filter(|colour| colour[3] > 0.0) {
         let panel = Rect::new(x * sf, y * sf, width * sf, height * sf);
         let radius = style.radius * widget.scale * sf;
         fill(list, panel, radius, background);
         if let Some(border) = style.border.filter(|colour| colour[3] > 0.0) {
             // Half a GUI unit, never under a pixel.
             let line = (0.5 * widget.scale * sf).max(1.0);
-            list.rounded_ring(panel, radius, line, border);
+            ring(list, panel, radius, line, border);
         }
     }
     let unit = widget.scale * sf;
@@ -444,13 +456,24 @@ fn draw_widget(list: &mut DrawList, widget: &ModWidgetView, sf: f32, font: &Font
 /// Fills `rect`, rounded when `radius` is positive.
 fn fill(list: &mut DrawList, rect: Rect, radius: f32, colour: Color) {
     if radius > 0.0 {
-        list.rounded_rect(rect, radius, colour);
+        list.notched_rect(rect, radius / RADIUS_PER_NOTCH, colour);
     } else {
         list.rect(rect, colour);
     }
 }
 
-/// Draws one box: lit boxes are light with dark text, the others dark.
+/// Draws the outline of a [`fill`], `line` pixels thick.
+fn ring(list: &mut DrawList, rect: Rect, radius: f32, line: f32, colour: Color) {
+    let notch = if radius > 0.0 {
+        radius / RADIUS_PER_NOTCH
+    } else {
+        line
+    };
+    list.notched_ring(rect, notch, line.round().max(1.0), colour);
+}
+
+/// Draws one box like a key: its fill, a darker foot, and its text. It turns
+/// light with dark text as it lights up.
 fn draw_cell(
     list: &mut DrawList,
     cell: &ModCell,
@@ -459,29 +482,48 @@ fn draw_cell(
     font: &FontAtlas,
 ) {
     let [x, y, width, height] = cell.rect;
-    let (back, ink) = if cell.pressed {
-        (CELL_LIT, rgb(CELL_LIT_TEXT))
-    } else {
-        (CELL_IDLE, rgb(cell.color))
-    };
-    fill(
-        list,
-        origin.rect(x, y, width, height),
-        style.radius * origin.unit,
-        back,
-    );
-    let text_width = font.measure(&cell.text, 1.0);
-    let at = origin.at(
-        x + ((width - text_width) / 2.0).floor(),
-        y + ((height - LINE_HEIGHT) / 2.0).floor(),
-    );
+    let light = cell.light.clamp(0.0, 1.0);
+    let idle = style.background.unwrap_or([0.0; 4]);
+    let back = mix(idle, CELL_LIT, light);
+    let ink = mix(rgb(cell.color), CELL_LIT_TEXT, light);
+    let rect = origin.rect(x, y, width, height);
+    let radius = style.radius * origin.unit;
+    if back[3] > 0.0 {
+        fill(list, rect, radius, back);
+        let foot = origin.rect(x + 1.0, y + height - 1.0, width - 2.0, 1.0);
+        list.rect(foot, CELL_FOOT);
+        if let Some(border) = style.border.filter(|colour| colour[3] > 0.0) {
+            let line = (0.5 * origin.unit).max(1.0);
+            ring(list, rect, radius, line, border);
+        }
+    }
     // A shadow under dark text on a light box only blurs it.
-    let shadow = if cell.pressed {
+    let shadow = if light > 0.4 {
         ShadowStyle::Off
     } else {
         style.shadow
     };
-    draw_text(list, at, &cell.text, ink, shadow, origin.unit);
+    if cell.bar {
+        let bar = (width / 3.0).floor();
+        let at = ((width - bar) / 2.0).floor();
+        let middle = y + ((height - 2.0) / 2.0).floor();
+        list.rect(origin.rect(x + at, middle, bar, 1.0), ink);
+        return;
+    }
+    let mut line = |text: &str, top: f32, ink: Color| {
+        // The last column of a glyph is empty.
+        let own = font.measure(text, 1.0) - 1.0;
+        let at = origin.at(x + ((width - own) / 2.0).round(), y + top);
+        draw_text(list, at, text, ink, shadow, origin.unit);
+    };
+    if cell.detail.is_empty() {
+        line(&cell.text, ((height - 8.0) / 2.0).floor(), ink);
+        return;
+    }
+    let top = ((height - 17.0) / 2.0).floor();
+    line(&cell.text, top, ink);
+    let [r, g, b, a] = ink;
+    line(&cell.detail, top + LINE_HEIGHT, [r, g, b, a * CELL_DETAIL]);
 }
 
 /// Draws one row at `row_top` (GUI units): the picture, the text and the detail.
@@ -717,11 +759,12 @@ mod tests {
         let mut list = DrawList::new();
         draw_mod_widgets(&mut list, &[widget(2.0)], 3.0, &font);
         let commands = list.commands();
-        assert_eq!(commands.len(), 1 + 2 * 2);
-        let (width, height) = measure(&font, &widget(2.0).lines, 2.0, &WidgetStyle::default());
+        assert_eq!(commands.len(), 3 + 2 * 2, "a panel is three rectangles");
+        let (width, _) = measure(&font, &widget(2.0).lines, 2.0, &WidgetStyle::default());
         match &commands[0] {
-            DrawCommand::RoundedRect { rect, .. } => {
-                assert_eq!(*rect, Rect::new(30.0, 60.0, width * 3.0, height * 3.0));
+            DrawCommand::Rect { rect, .. } => {
+                assert_eq!((rect.x, rect.right()), (34.0, 30.0 + width * 3.0 - 4.0));
+                assert_eq!(rect.y, 60.0);
             }
             other => panic!("expected the panel, got {other:?}"),
         }
@@ -736,7 +779,7 @@ mod tests {
                 style: t,
                 text: body,
             },
-        ) = (&commands[1], &commands[2])
+        ) = (&commands[3], &commands[4])
         else {
             panic!("expected shadow then text");
         };
@@ -748,7 +791,7 @@ mod tests {
         assert_eq!(s.color[0], t.color[0] / 4.0);
         let DrawCommand::Text {
             position: second, ..
-        } = &commands[4]
+        } = &commands[6]
         else {
             panic!("expected the second line");
         };
@@ -764,7 +807,7 @@ mod tests {
         assert_eq!(width, font.measure("FPS: 60", 1.0) + 10.0);
         let mut list = DrawList::new();
         draw_mod_widgets(&mut list, &[w], 1.0, &font);
-        let DrawCommand::Text { position, .. } = &list.commands()[2] else {
+        let DrawCommand::Text { position, .. } = &list.commands()[4] else {
             panic!("expected the text");
         };
         assert_eq!(position[0], 10.0 + 5.0);
@@ -923,18 +966,23 @@ mod tests {
         let cells = vec![
             ModCell {
                 rect: [24.0, 0.0, 22.0, 22.0],
-                pressed: true,
+                light: 1.0,
                 color: 0xFFFFFF,
                 text: "W".into(),
+                detail: String::new(),
+                bar: false,
             },
             ModCell {
                 rect: [0.0, 24.0, 70.0, 10.0],
-                pressed: false,
+                light: 0.0,
                 color: 0xFFFFFF,
-                text: "---".into(),
+                text: String::new(),
+                detail: String::new(),
+                bar: true,
             },
         ];
-        let view = only(Vec::new(), cells, false);
+        let mut view = only(Vec::new(), cells, false);
+        view.style.background = WidgetStyle::default().background;
         assert_eq!(measure_view(&font, &view), (70.0, 34.0));
         let mut list = DrawList::new();
         draw_mod_widgets(&mut list, &[view], 1.0, &font);
@@ -942,13 +990,14 @@ mod tests {
             .commands()
             .iter()
             .filter_map(|c| match c {
-                DrawCommand::RoundedRect { color, .. } | DrawCommand::Rect { color, .. } => {
-                    Some(*color)
-                }
+                DrawCommand::Rect { color, .. } => Some(*color),
                 _ => None,
             })
             .collect();
-        assert_eq!(fills, [CELL_LIT, CELL_IDLE]);
+        let idle = WidgetStyle::default().background.unwrap();
+        let lit = |c: &Color| c.iter().zip(CELL_LIT).all(|(a, b)| (a - b).abs() < 1e-5);
+        assert!(fills.iter().any(lit) && fills.contains(&idle));
+        assert_eq!(*fills.last().unwrap(), rgb(0xFF_FFFF), "the bar comes last");
     }
 
     fn marks() -> ModWidgetView {

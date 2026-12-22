@@ -10,14 +10,16 @@
 //! the bottom of the stack.
 
 use std::borrow::Cow;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use cindral_assets::cindral_pack;
 use cindral_assets::client_jar::ClientJar;
 use cindral_assets::skin::decode_png_bytes;
-use cindral_assets::{PackFiles, ResourcePack};
+use cindral_assets::{AssetsResult, PackFiles, ResourcePack};
 
 use super::custom_guis::CustomGuis;
+use super::official::find_verified_jar;
 
 /// Which pack features are on, read from the options when the resources are
 /// (re)loaded. Changing one of the options reloads the resources
@@ -173,7 +175,7 @@ impl GameFiles {
 pub fn load_packs(paths: &[PathBuf]) -> Vec<ResourcePack> {
     paths
         .iter()
-        .filter_map(|path| match ResourcePack::from_path(path) {
+        .filter_map(|path| match load_pack(path) {
             Ok(pack) => Some(pack),
             Err(error) => {
                 tracing::warn!(pack = %path.display(), %error, "skipping a resource pack that could not be loaded");
@@ -181,6 +183,14 @@ pub fn load_packs(paths: &[PathBuf]) -> Vec<ResourcePack> {
             }
         })
         .collect()
+}
+
+/// Reads the pack at `path`, or makes the built-in one when `path` is its key.
+fn load_pack(path: &Path) -> AssetsResult<ResourcePack> {
+    if path == Path::new(cindral_pack::ID) {
+        return cindral_pack::build(&find_verified_jar()?);
+    }
+    ResourcePack::from_path(path)
 }
 
 /// Builders for tests that need pack files without a pack on disk.

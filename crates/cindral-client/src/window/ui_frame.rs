@@ -232,7 +232,13 @@ impl App {
                     .map(|d| d.fps_1_low.round() as u32),
             )
         });
-        let hidden_entities = if full_f3 {
+        let better = self.mods.better_f3();
+        let slide = self.f3_slide.step(
+            full_f3,
+            better.and_then(|better| better.animation),
+            self.clock.frame_ms / 1000.0,
+        );
+        let hidden_entities = if slide.is_some() {
             let view = CullView {
                 eye: self.camera.relative_eye(),
                 forward: self.camera.forward(),
@@ -246,7 +252,7 @@ impl App {
         } else {
             0
         };
-        let debug_f3 = full_f3.then(|| {
+        let debug_f3 = slide.map(|slide| {
             let (mean_allocs, mean_bytes) = self.clock.metrics_window.mean_allocs_per_frame();
             let mut debug = crate::debug::f3::build_live(
                 self.renderer.as_ref(),
@@ -262,6 +268,8 @@ impl App {
                     camera: &self.camera,
                     input_latency: self.clock.metrics_window.input_latency(),
                     hidden_entities,
+                    better: better.as_ref(),
+                    slide,
                 },
             );
             if self.mods.enabled("hide_coordinates").is_some() {
@@ -274,7 +282,7 @@ impl App {
                     "Targeted Block:",
                     "Targeted Fluid:",
                 ];
-                debug.left.retain(|line| {
+                debug.retain(|line| {
                     !PRIVATE_PREFIXES
                         .iter()
                         .any(|prefix| line.starts_with(prefix))
@@ -307,7 +315,9 @@ impl App {
         self.frame.hud.now = Some(self.hud_cache.clock(Instant::now()));
         self.frame.hud.show_tab_list = show_tab_list;
         self.frame.hud.show_health_number = self.mods.enabled("health_display").is_some();
-        self.frame.hud.hide_sidebar_scores = self.mods.enabled("hide_scoreboard_scores").is_some();
+        let sidebar = self.mods.enabled("hide_scoreboard_scores");
+        self.frame.hud.hide_sidebar_scores = sidebar.is_some_and(|mods| mods.bool("hide_scores"));
+        self.frame.hud.sidebar_scale = sidebar.map_or(1.0, |mods| mods.number("scale"));
         self.frame.hud.small_boss_bar = self.mods.enabled("small_boss_bar").is_some();
         self.frame.hud.tab_style =
             self.mods

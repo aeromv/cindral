@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! A segmented control: a few labels side by side in one rounded box, the
+//! A segmented control: a few labels side by side in one box, the
 //! selected one lifted.
 
 use crate::context::Ui;
@@ -8,7 +8,7 @@ use crate::geom::Rect;
 use crate::modern::theme::{self, with_opacity};
 use crate::modern::{fit_text, Align};
 
-use super::style::{bordered, Paint, FIELD_BORDER, SURFACE_3};
+use super::style::{bordered, Paint, FIELD, FIELD_BORDER, SURFACE_3};
 
 /// Space between the box and its segments, in GUI units.
 const PAD: f32 = 1.5;
@@ -26,7 +26,7 @@ pub(super) fn segmented(
     selected: usize,
 ) -> Option<usize> {
     let scale = paint.scale;
-    bordered(ui, rect, 5.5 * scale, ([1.0, 1.0, 1.0, 0.05], FIELD_BORDER));
+    bordered(ui, rect, scale, (FIELD, FIELD_BORDER));
     let inner = Rect::new(
         rect.x + PAD * scale,
         rect.y + PAD * scale,
@@ -48,7 +48,7 @@ pub(super) fn segmented(
         }
         let active = index == selected;
         if active {
-            ui.draw().rounded_rect(segment, 4.0 * scale, SURFACE_3);
+            ui.draw().notched_rect(segment, scale, SURFACE_3);
         }
         let colour = if active {
             theme::TEXT

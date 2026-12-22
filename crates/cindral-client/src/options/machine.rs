@@ -7,7 +7,7 @@ use super::VideoPreset;
 
 /// Picks the preset of this machine and says why, for the log. Costs the
 /// time to ask the driver for an adapter (tens of milliseconds), so only the
-/// first start calls it.
+/// first start and the button of the video settings call it.
 #[must_use]
 pub fn tuned_preset() -> VideoPreset {
     let adapter = cindral_render::probe_adapter();
@@ -26,7 +26,7 @@ pub fn tuned_preset() -> VideoPreset {
         threads,
         ?ram_gb,
         ?preset,
-        "first start: video settings tuned to this machine"
+        "video settings tuned to this machine"
     );
     preset
 }

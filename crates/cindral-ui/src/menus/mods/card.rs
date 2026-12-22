@@ -1,37 +1,50 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! A compact mod card with an icon, label, state control and settings gear.
+//! A mod in the list: a card with its picture, or a dense row. Either is one
+//! big button that switches the mod, with a gear for its settings.
 
 use crate::context::Ui;
+use crate::draw::Color;
 use crate::geom::Rect;
 use crate::icons::Icon;
+use crate::modern::draw_icon;
 use crate::modern::theme::{self, mix, with_opacity};
-use crate::modern::{draw_icon, toggle, TOGGLE_HEIGHT, TOGGLE_WIDTH};
 
-use super::button::icon_button;
+use super::picture::{picture, symbol};
 use super::style::{
-    hover_level, Paint, ACCENT_TINT, DESC_SIZE, MOD_NAME_SIZE, SURFACE_1, SURFACE_2,
+    hover_level, Paint, CARD, CARD_HOVER, CARD_ON, CARD_ON_HOVER, LABEL_SIZE, MOD_NAME_SIZE,
 };
 use super::view::ModCardView;
 
-/// Space between the card edge and its content, in GUI units.
-const PAD: f32 = 6.0;
-/// Edge of a card icon tile.
-const ICON: f32 = 15.0;
+/// Space between the edge of a card and its picture, in GUI units.
+const FRAME: f32 = 3.0;
+/// Height of the line with the name, under the picture.
+const NAME_ROW: f32 = 17.0;
 /// Edge of the gear button.
-const GEAR: f32 = 12.0;
-/// Size of the switch label.
-const STATE_SIZE: f32 = 6.0;
-const SWITCH_SCALE: f32 = 1.3;
+const GEAR: f32 = 13.0;
+/// Space between the edge of a dense row and the slot of its item.
+const SLOT_PAD: f32 = 3.0;
+/// The slot: its lit and its shaded edges, and its bed while off and on.
+const SLOT_LIGHT: Color = [1.0, 0.93, 0.88, 0.16];
+const SLOT_DARK: Color = [0.045, 0.038, 0.036, 1.0];
+const SLOT: Color = [0.115, 0.103, 0.099, 1.0];
+const SLOT_ON: Color = [0.420, 0.225, 0.130, 1.0];
+/// The size of the switch, in GUI units, and its track while off.
+const SWITCH: (f32, f32) = (16.0, 9.0);
+const SWITCH_OFF: Color = [0.095, 0.085, 0.082, 1.0];
+const SWITCH_OFF_HOVER: Color = [0.075, 0.066, 0.063, 1.0];
 
 /// What the player did on a card.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum CardAction {
-    /// The switch was clicked; the state asked for.
+    /// The card was clicked; the state asked for.
     Toggle(bool),
     /// The settings button was clicked.
     OpenSettings,
 }
+
+/// What a frame of a card reports: the click, and whether the pointer is on it.
+pub(super) type CardResponse = (Option<CardAction>, bool);
 
 /// The icon of the mod called `id`; a mod without a picture gets the grid.
 pub(super) fn mod_icon(id: &str) -> Icon {
@@ -67,177 +80,168 @@ pub(super) fn mod_icon(id: &str) -> Icon {
     }
 }
 
-/// The state control and the settings gear in the bottom row of a card.
+/// The picture of a card and its gear, at the right end of the name.
 pub(super) fn controls(rect: Rect, scale: f32) -> (Rect, Rect) {
+    let picture = Rect::new(
+        rect.x + FRAME * scale,
+        rect.y + FRAME * scale,
+        rect.width - 2.0 * FRAME * scale,
+        rect.height - (FRAME + NAME_ROW) * scale,
+    );
     let gear = Rect::new(
-        rect.right() - (PAD + GEAR) * scale,
-        rect.bottom() - (4.0 + GEAR) * scale,
+        rect.right() - (2.0 + GEAR) * scale,
+        rect.bottom() - ((NAME_ROW + GEAR) * 0.5) * scale,
         GEAR * scale,
         GEAR * scale,
     );
-    let (width, height) = (TOGGLE_WIDTH * SWITCH_SCALE, TOGGLE_HEIGHT * SWITCH_SCALE);
-    let track = Rect::new(
-        rect.x + PAD * scale,
-        gear.y + (GEAR - height) * 0.5 * scale,
-        width * scale,
-        height * scale,
-    );
-    (track, gear)
+    (picture, gear)
 }
 
-/// Draws the square tile of a mod in `rect`: filled with the accent and the
-/// icon white while the mod is on (`on` is the level, `0.0` to `1.0`), a faint
-/// square and a muted icon while it is off.
-pub(super) fn icon_tile(ui: &mut Ui, paint: Paint<'_>, rect: Rect, (id, on): (&str, f32)) {
-    let radius = 2.0 * paint.scale;
-    let fill = mix(SURFACE_2, with_opacity(theme::ACCENT, 0.18), on);
-    ui.draw().rounded_rect(rect, radius, fill);
-    let icon_colour = mix(with_opacity(theme::TEXT, 0.75), theme::ACCENT, on);
-    let centre = (rect.x + rect.width * 0.5, rect.y + rect.height * 0.5);
-    draw_icon(
-        ui,
-        paint.brand,
-        mod_icon(id),
-        centre,
-        (rect.width * 0.5, icon_colour),
-    );
+/// The gear of a dense row.
+fn row_gear(rect: Rect, scale: f32) -> Rect {
+    Rect::new(
+        rect.right() - (4.0 + GEAR) * scale,
+        rect.y + (rect.height - GEAR * scale) * 0.5,
+        GEAR * scale,
+        GEAR * scale,
+    )
 }
 
-/// Draws one card with separate text and action rows.
+/// The fill of a card `on` of the way from off to on.
+fn fill(on: f32, hover: f32) -> Color {
+    mix(
+        mix(CARD, CARD_HOVER, hover),
+        mix(CARD_ON, CARD_ON_HOVER, hover),
+        on,
+    )
+}
+
+/// Draws one card, `on` of the way from off to on.
 pub(super) fn card(
     ui: &mut Ui,
     paint: Paint<'_>,
     rect: Rect,
-    card: &ModCardView,
-    states: [&str; 2],
-) -> Option<CardAction> {
+    (card, on): (&ModCardView, f32),
+) -> CardResponse {
     let scale = paint.scale;
-    let on = f32::from(u8::from(card.enabled));
+    let hovered = ui.is_hovered(rect);
     let hover = hover_level(ui, rect);
-    let base = mix(SURFACE_1, ACCENT_TINT, on);
-    let fill = mix(base, [1.0, 1.0, 1.0, 0.085], hover * 0.55);
-    ui.draw().rounded_rect(rect, 2.0 * scale, fill);
-
-    let tile = Rect::new(
-        rect.x + PAD * scale,
-        rect.y + 5.0 * scale,
-        ICON * scale,
-        ICON * scale,
-    );
-    icon_tile(ui, paint, tile, (&card.id, on));
-    let (track, gear) = controls(rect, scale);
-    let right = rect.right() - PAD * scale;
-    let left = tile.right() + 4.0 * scale;
+    ui.draw().notched_rect(rect, scale, fill(on, hover));
+    let (well, gear) = controls(rect, scale);
+    picture(ui, paint, well, card, on);
+    let middle = gear.y + gear.height * 0.5;
+    let right = state(ui, scale, (on, hover), (gear.x - 3.0 * scale, middle));
+    let left = rect.x + (FRAME + 2.0) * scale;
     paint.fitted(
         ui,
         &card.name,
-        (left, tile.y + tile.height * 0.5, right - left),
-        (MOD_NAME_SIZE, theme::TEXT),
+        (left, middle, right - 4.0 * scale - left),
+        (
+            MOD_NAME_SIZE,
+            mix(theme::TEXT_MUTED, theme::TEXT, on.max(hover)),
+        ),
     );
-    paint.fitted(
-        ui,
-        &card.description,
-        (tile.x, rect.y + 25.0 * scale, right - tile.x),
-        (DESC_SIZE, theme::TEXT_MUTED),
-    );
-
-    card_controls(ui, paint, card, states, (track, gear))
+    (buttons(ui, paint, card, (rect, gear)), hovered)
 }
 
-/// Draws a dense row with reserved space for every control.
+/// Draws a dense row: the item in its slot, the name with what the mod does,
+/// the switch.
 pub(super) fn compact_card(
     ui: &mut Ui,
     paint: Paint<'_>,
     rect: Rect,
-    card: &ModCardView,
-    states: [&str; 2],
-) -> Option<CardAction> {
+    (card, on): (&ModCardView, f32),
+) -> CardResponse {
     let s = paint.scale;
+    let hovered = ui.is_hovered(rect);
+    let hover = hover_level(ui, rect);
     let middle = rect.y + rect.height * 0.5;
-    let on = f32::from(u8::from(card.enabled));
-    let base = mix(SURFACE_1, ACCENT_TINT, on);
-    let fill = mix(base, [1.0, 1.0, 1.0, 0.085], hover_level(ui, rect) * 0.55);
-    ui.draw().rounded_rect(rect, 2.0 * s, fill);
-    let tile = Rect::new(
-        rect.x + PAD * s,
-        middle - ICON * s * 0.5,
-        ICON * s,
-        ICON * s,
+    ui.draw().notched_rect(rect, s, fill(on, hover));
+    // The slot of an inventory, wide enough for a whole number of pixels per
+    // texel of the item.
+    let slot = Rect::new(
+        rect.x + SLOT_PAD * s,
+        rect.y + SLOT_PAD * s,
+        rect.height - 2.0 * SLOT_PAD * s,
+        rect.height - 2.0 * SLOT_PAD * s,
     );
-    icon_tile(ui, paint, tile, (&card.id, on));
-    let gear = Rect::new(
-        rect.right() - (PAD + GEAR) * s,
-        middle - GEAR * s * 0.5,
-        GEAR * s,
-        GEAR * s,
+    let edge = s.round().max(1.0);
+    ui.draw().rect(slot, SLOT_LIGHT);
+    let well = Rect::new(slot.x, slot.y, slot.width - edge, slot.height - edge);
+    ui.draw().rect(well, SLOT_DARK);
+    let bed = Rect::new(
+        slot.x + edge,
+        slot.y + edge,
+        slot.width - 2.0 * edge,
+        slot.height - 2.0 * edge,
     );
-    let width = TOGGLE_WIDTH * SWITCH_SCALE;
-    let height = TOGGLE_HEIGHT * SWITCH_SCALE;
-    let track = Rect::new(
-        gear.x - (width + 26.0) * s,
-        middle - height * s * 0.5,
-        width * s,
-        height * s,
+    ui.draw().rect(bed, mix(SLOT, SLOT_ON, on));
+    let side = ((bed.width / 16.0).floor() * 16.0).max(bed.width.min(16.0));
+    let item = Rect::new(
+        (bed.x + (bed.width - side) * 0.5).round(),
+        (bed.y + (bed.height - side) * 0.5).round(),
+        side,
+        side,
     );
-    let left = tile.right() + 5.0 * s;
-    let room = (track.x - 5.0 * s - left).max(0.0);
-    if room > 0.0 {
-        paint.fitted(
-            ui,
-            &card.name,
-            (left, middle - 4.0 * s, room),
-            (MOD_NAME_SIZE, theme::TEXT),
-        );
-        paint.fitted(
-            ui,
-            &card.description,
-            (left, middle + 5.0 * s, room),
-            (DESC_SIZE, theme::TEXT_MUTED),
-        );
-    }
-    card_controls(ui, paint, card, states, (track, gear))
+    symbol(ui, paint, item, card, on);
+    let gear = row_gear(rect, s);
+    let right = state(ui, s, (on, hover), (gear.x - 4.0 * s, middle));
+    let left = slot.right() + 6.0 * s;
+    let room = (right - 6.0 * s - left).max(0.0);
+    let name = (
+        MOD_NAME_SIZE,
+        mix(theme::TEXT_MUTED, theme::TEXT, on.max(hover)),
+    );
+    paint.fitted(ui, &card.name, (left, middle - 4.5 * s, room), name);
+    let about = (LABEL_SIZE, theme::TEXT_MUTED);
+    paint.fitted(ui, &card.description, (left, middle + 5.5 * s, room), about);
+    (buttons(ui, paint, card, (rect, gear)), hovered)
 }
 
-fn card_controls(
+/// Draws the switch of a mod, ending at `right`, and returns where it starts.
+/// The card around it takes the click.
+fn state(ui: &mut Ui, s: f32, (on, hover): (f32, f32), (right, middle): (f32, f32)) -> f32 {
+    let (width, height) = (SWITCH.0 * s, SWITCH.1 * s);
+    let track = Rect::new(right - width, middle - height * 0.5, width, height);
+    let off = mix(SWITCH_OFF, SWITCH_OFF_HOVER, hover);
+    ui.draw()
+        .notched_rect(track, s, mix(off, theme::ACCENT, on));
+    let gap = 1.5 * s;
+    let side = height - 2.0 * gap;
+    let travel = width - 2.0 * gap - side;
+    let knob = Rect::new(track.x + gap + travel * on, track.y + gap, side, side);
+    ui.draw()
+        .rect(knob, mix(theme::TEXT_MUTED, theme::TEXT, on.max(hover)));
+    track.x
+}
+
+/// The two buttons of a card: its gear, and the rest of it as the switch. The
+/// gear asks first, so a click on it never flips the mod.
+fn buttons(
     ui: &mut Ui,
     paint: Paint<'_>,
     card: &ModCardView,
-    states: [&str; 2],
-    (track, gear): (Rect, Rect),
+    (rect, gear): (Rect, Rect),
 ) -> Option<CardAction> {
-    let scale = paint.scale;
-    let on = f32::from(u8::from(card.enabled));
-    let label_x = track.right() + 4.0 * scale;
-    let state_color = if card.enabled {
-        theme::ACCENT_BRIGHT
-    } else {
-        theme::TEXT_MUTED
-    };
-    paint.fitted(
-        ui,
-        states[usize::from(card.enabled)],
-        (
-            label_x,
-            track.y + track.height * 0.5,
-            gear.x - label_x - 4.0 * scale,
-        ),
-        (STATE_SIZE, state_color),
-    );
-
     ui.push_id(&card.id);
     let settings_id = ui.id("settings");
     let switch_id = ui.id("switch");
-    let gear_fade = hover_level(ui, gear);
-    let settings = icon_button(
-        ui,
-        paint.brand,
-        (settings_id, gear),
-        (Icon::Gear, scale, gear_fade),
-    );
-    let hover = hover_level(ui, track);
-    let flipped = toggle(ui, switch_id, track, card.enabled, (hover, on, 0.0));
+    let settings = ui.response(settings_id, gear);
+    let switch = ui.response(switch_id, rect);
     ui.pop_id();
-    flipped
-        .map(CardAction::Toggle)
-        .or(settings.clicked.then_some(CardAction::OpenSettings))
+    let centre = (gear.x + gear.width * 0.5, gear.y + gear.height * 0.5);
+    let ink = if settings.hovered {
+        theme::TEXT
+    } else {
+        with_opacity(theme::TEXT_MUTED, 0.8)
+    };
+    draw_icon(ui, paint.brand, Icon::Gear, centre, (gear.width * 0.8, ink));
+    if settings.clicked || switch.clicked {
+        ui.note_button_press();
+    }
+    if settings.clicked {
+        Some(CardAction::OpenSettings)
+    } else {
+        switch.clicked.then_some(CardAction::Toggle(!card.enabled))
+    }
 }

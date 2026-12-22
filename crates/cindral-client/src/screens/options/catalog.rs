@@ -7,11 +7,12 @@
 //! build one by hand ([`Catalog::new`]).
 
 use cindral_assets::cache::{data_dir, AssetCache};
+use cindral_assets::cindral_pack;
 use cindral_assets::languages::{available_languages, LanguageInfo};
-use cindral_assets::pack_discovery::{discover_packs, DiscoveredPack};
+use cindral_assets::pack_discovery::DiscoveredPack;
 use cindral_core::lang::Lang;
 
-use crate::options::PACKS_FOLDER;
+use crate::options::{available_packs, PACKS_FOLDER};
 
 /// The languages and resource packs the player can pick.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -21,16 +22,20 @@ pub struct Catalog {
 }
 
 impl Default for Catalog {
-    /// Only the always-available English, and no pack.
+    /// What is always there: English and the built-in pack.
     fn default() -> Self {
         Self::new(vec![english()], Vec::new())
     }
 }
 
 impl Catalog {
-    /// A catalog of the given languages and packs.
+    /// A catalog of the given languages and packs. The built-in pack is always
+    /// among them: it is a part of the program and cannot be deleted.
     #[must_use]
-    pub fn new(languages: Vec<LanguageInfo>, packs: Vec<DiscoveredPack>) -> Self {
+    pub fn new(languages: Vec<LanguageInfo>, mut packs: Vec<DiscoveredPack>) -> Self {
+        if packs.iter().all(|pack| pack.name != cindral_pack::ID) {
+            packs.insert(0, cindral_pack::listing());
+        }
         Self { languages, packs }
     }
 
@@ -44,9 +49,7 @@ impl Catalog {
             .and_then(|cache| available_languages(&cache).ok())
             .filter(|languages| !languages.is_empty())
             .unwrap_or_else(|| vec![english()]);
-        let packs = data_dir()
-            .map(|folder| discover_packs(&folder.join(PACKS_FOLDER)))
-            .unwrap_or_default();
+        let packs = available_packs(data_dir().map(|dir| dir.join(PACKS_FOLDER)).as_deref());
         Self::new(languages, packs)
     }
 
@@ -65,7 +68,7 @@ impl Catalog {
         true
     }
 
-    /// The packs found in the packs folder.
+    /// The built-in pack and those found in the packs folder.
     #[must_use]
     pub fn packs(&self) -> &[DiscoveredPack] {
         &self.packs
@@ -85,10 +88,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_default_catalog_offers_english_and_no_pack() {
+    fn the_default_catalog_offers_english_and_the_built_in_pack() {
         let catalog = Catalog::default();
         assert_eq!(catalog.languages().len(), 1);
         assert_eq!(catalog.languages()[0].code, "en_US");
-        assert!(catalog.packs().is_empty());
+        assert_eq!(catalog.packs().len(), 1);
+        assert_eq!(catalog.packs()[0].name, cindral_pack::ID);
     }
 }

@@ -295,6 +295,26 @@ impl ModRegistry {
         Some(content)
     }
 
+    /// What the widget of the HUD mod `id` shows for `ctx` with the state of the
+    /// mod in this registry and its settings in `live`: a registry fed with a
+    /// scripted fight previews the widgets of a player who has not played yet.
+    #[must_use]
+    pub fn preview_with(&self, live: &Self, id: &str, ctx: &ModContext) -> Option<HudContent> {
+        let find = |registry: &'_ Self| {
+            registry
+                .entries
+                .iter()
+                .position(|e| e.module.meta().id.as_str() == id && e.is_hud())
+        };
+        let settings = &live.entries[find(live)?].settings;
+        let mut content = HudContent::default();
+        self.entries[find(self)?]
+            .module
+            .draw(ctx, settings, &mut content);
+        content.style = HudStyle::from_settings(settings);
+        Some(content)
+    }
+
     /// Whether the player has enabled the sprint latch.
     #[must_use]
     pub fn sprint_latched(&self) -> bool {

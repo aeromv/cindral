@@ -16,7 +16,7 @@ static META: ModMeta = ModMeta {
     id: ModId::new("back_view"),
     name_key: "cindral.mods.back_view.name",
     description_key: "cindral.mods.back_view.desc",
-    category: ModCategory::Visual,
+    category: ModCategory::Gameplay,
     default_enabled: true,
 };
 

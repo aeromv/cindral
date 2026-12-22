@@ -251,11 +251,11 @@ impl Renderer {
         self.quad_indices.bind(pass);
         pass.set_bind_group(0, &self.chunk_bind_group, &[]);
         if !self.visible_solid.is_empty() {
-            pass.set_pipeline(&self.terrain_solid_pipeline);
+            pass.set_pipeline(&self.chunk_pipelines.solid);
             draws += self.draw_visible_opaque(pass, true);
         }
         if !self.visible_cutout.is_empty() {
-            pass.set_pipeline(&self.chunk_cutout_pipeline);
+            pass.set_pipeline(&self.chunk_pipelines.cutout);
             draws += self.draw_visible_opaque(pass, false);
         }
         // The moving blocks need the cutout pipeline whatever came before:
@@ -341,7 +341,7 @@ impl Renderer {
     /// calls.
     fn draw_transparent_terrain(&self, pass: &mut wgpu::RenderPass<'_>) -> u32 {
         let mut draws = 0;
-        pass.set_pipeline(&self.chunk_transparent_pipeline);
+        pass.set_pipeline(&self.chunk_pipelines.transparent);
         pass.set_bind_group(0, &self.chunk_bind_group, &[]);
         self.quad_indices.bind(pass);
         let mut bound_page = None;

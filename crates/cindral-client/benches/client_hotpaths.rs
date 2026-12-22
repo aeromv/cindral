@@ -16,11 +16,14 @@ use cindral_client::hud::cache::HudCache;
 use cindral_client::input::{InputState, InputUpdate};
 use cindral_client::resources::ui_font;
 use cindral_client::scene::dynamic_lights::{DynamicLightCollector, OffFastFancy};
-use cindral_client::scene::entity::{mesh_entities, mesh_entities_into};
+use cindral_client::scene::entity::{
+    mesh_entities, mesh_entities_into, mesh_entities_with_skins, MemorySkins, SkinLayerSettings,
+};
 use cindral_game::entity::{EntityFlags, EntityId, EntityKind, EntityRecord, EntityRenderSnapshot};
 use cindral_game::view::ViewEffects;
 use cindral_game::RenderState;
 use cindral_mesh::Vertex;
+use cindral_model::entity::SkinVoxels;
 use cindral_render::{
     ChatLineView, ChatRunView, HudSheets, HudState, LayerSet, TabEntryView, TabListView,
 };
@@ -324,6 +327,76 @@ fn bench_dynamic_lights(criterion: &mut Criterion) {
     });
 }
 
+/// The 3D Skin Layers: the mesh of a skin, built once, and a frame
+/// of 20 players within the level of detail, mod off, on and on with the fast
+/// render. The skin covers half of every outer layer.
+fn bench_skin_layers(criterion: &mut Criterion) {
+    let skin: Vec<u8> = (0..64 * 64)
+        .flat_map(|pixel| {
+            [
+                200,
+                80,
+                40,
+                if (pixel % 64 + pixel / 64) % 2 == 0 {
+                    255
+                } else {
+                    0
+                },
+            ]
+        })
+        .collect();
+    let players: Vec<EntityRenderSnapshot> = (0..20)
+        .map(|i| {
+            let position = Vec3::new((i % 5) as f32, 0.0, (i / 5) as f32);
+            let mut player =
+                EntityRenderSnapshot::new(EntityId(i + 1), EntityKind::Player, position);
+            player.flags = EntityFlags::new(0, 0x7F);
+            player
+        })
+        .collect();
+    let settings = SkinLayerSettings {
+        parts: 0x7E,
+        first_person_arm: true,
+        skulls: true,
+        lod_distance: 12.0,
+        head_size: 1.15,
+        body_size: 1.15,
+        fast: false,
+    };
+    let fast = SkinLayerSettings {
+        fast: true,
+        ..settings
+    };
+    let mut group = criterion.benchmark_group("client/skin_layers");
+    group.bench_function("build_one_skin", |bencher| {
+        bencher.iter(|| SkinVoxels::build(black_box(&skin), false));
+    });
+    for (name, settings) in [
+        ("frame_20_players_off", None),
+        ("frame_20_players_on", Some(settings)),
+        ("frame_20_players_fast", Some(fast)),
+    ] {
+        let skins = MemorySkins::new(settings, &skin);
+        let mut voxels = HashMap::new();
+        group.bench_function(name, |bencher| {
+            bencher.iter(|| {
+                let camera = Vec3::new(2.0, 1.6, 6.0);
+                mesh_entities_with_skins(&mut voxels, black_box(&players), &skins, camera)
+            });
+        });
+    }
+    // Every outer pixel opaque: the voxels touch, so fewer faces are left.
+    let skins = MemorySkins::new(Some(settings), &vec![255; 64 * 64 * 4]);
+    let mut voxels = HashMap::new();
+    group.bench_function("frame_20_players_on_solid", |bencher| {
+        bencher.iter(|| {
+            let camera = Vec3::new(2.0, 1.6, 6.0);
+            mesh_entities_with_skins(&mut voxels, black_box(&players), &skins, camera)
+        });
+    });
+    group.finish();
+}
+
 fn bench_layer_set(criterion: &mut Criterion) {
     let mut group = criterion.benchmark_group("client/layer_set");
     // 1 MiB of vertices (the default upload budget of a frame) is 23 831 of 44 bytes.
@@ -350,6 +423,7 @@ fn bench_layer_set(criterion: &mut Criterion) {
 criterion_group!(
     benches,
     bench_layer_set,
+    bench_skin_layers,
     bench_dynamic_lights,
     bench_entity_meshing,
     bench_hud_clone_and_cache,

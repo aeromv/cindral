@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.9.18 — 22 December 2026
+
+- New built-in resource pack, Cindral PvP: short swords, low fire that never covers the screen, clear glass, calmer blocks and orange diamond gear. It is part of the client and on by default, beneath your own packs. Turn it off in Resource Packs to get the normal look back.
+- New look for the Mods menu: category tabs, an All/Enabled filter, clearer rows, and cards that show the widget itself. Icons match their mod: Ping shows the connection bars, Health Display the heart.
+- New Better F3 mod: choose what the F3 screen shows, in which order, column and color.
+- New 3D Skin Layers mod: the outer layer of player skins as small voxels.
+- Color Enhancement is on for new players. The world is a little richer in color; switch it off or adjust it in the Mods menu.
+- Keystrokes, Health Display and Scoreboard are redrawn. Keys fade when released, the health number is darker with a clean edge, and the sidebar can be resized.
+- Video Settings: Tune for This PC picks a profile from your graphics card, processor and memory. Weak, Medium, Strong and Max FPS profiles can also be chosen by hand.
+- The GUI scale starts at Normal for new players.
+- Blocks buried in the ground are skipped before meshing, and terrain no longer looks up large textures when no pack has any.
+
 ## 0.9.17 — 8 December 2026
 
 - Ammo Display counts down as you use items. After the last one in your hand, the count stays for 3 seconds.

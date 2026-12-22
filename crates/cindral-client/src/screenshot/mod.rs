@@ -20,6 +20,7 @@ use crate::error::ClientError;
 use crate::game::Session;
 use crate::meshing::pool::default_worker_count;
 use crate::network::NetworkConfig;
+use crate::resources::game_files::load_packs;
 use crate::resources::terrain::TerrainTextures;
 use crate::resources::ui_font;
 use crate::world_view::WorldView;
@@ -58,7 +59,8 @@ pub fn run(args: &Args) -> Result<(), ClientError> {
 
     let deadline = Instant::now() + args.collect;
     let mut renderer = Renderer::new_offscreen(args.width, args.height)?;
-    let terrain = TerrainTextures::load().install(&mut renderer);
+    let terrain =
+        TerrainTextures::from_packs(&load_packs(&args.resource_packs)).install(&mut renderer);
     let mut world = WorldView::new(&terrain, default_worker_count())?;
 
     while Instant::now() < deadline {
@@ -92,7 +94,10 @@ pub fn run(args: &Args) -> Result<(), ClientError> {
     // acceptance screenshot shows the in-game layout. Without the GUI atlas
     // only the sprite-free parts (chat, titles, sidebar) appear.
     let installed = ui_font::install(&mut renderer, &ui_font::load().atlas)?;
-    let gui_atlas = crate::resources::official::load_gui_atlas();
+    let gui_atlas = Some(crate::resources::official::grow_atlas(
+        terrain.gui_atlas(),
+        &[],
+    ));
     if let Some(atlas) = gui_atlas.as_ref().filter(|atlas| !atlas.is_empty()) {
         if let Err(error) = renderer.set_gui_atlas(atlas.width(), atlas.height(), atlas.pixels()) {
             tracing::error!(%error, "GUI texture atlas rejected");

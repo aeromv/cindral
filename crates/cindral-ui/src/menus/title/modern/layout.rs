@@ -3,9 +3,9 @@
 //! The layout of the modern title screen, in GUI units times the GUI scale.
 //!
 //! Everything sits in one column on the left third of the screen, over a
-//! shade that darkens that side of the panorama: the logo, the "CINDRAL"
+//! shade that darkens that side of the landscape: the logo, the "CINDRAL"
 //! wordmark and a tagline, then Play, Options and Quit. The column is centred
-//! vertically and keeps a fixed margin from the left edge, so the panorama
+//! vertically and keeps a fixed margin from the left edge, so the landscape
 //! stays open on the right from the smallest window to a wide monitor.
 
 use crate::geom::Rect;

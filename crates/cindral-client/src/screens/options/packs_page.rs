@@ -21,6 +21,7 @@
 //! window asks for them with [`OptionsScreen::pack_icon_images`] and hands the
 //! regions back with [`OptionsScreen::assign_pack_icon_sheets`].
 
+use cindral_assets::cindral_pack;
 use cindral_assets::pack_discovery::DiscoveredPack;
 use cindral_assets::{DynamicImage, GuiAtlas, DYNAMIC_PREFIX};
 use cindral_core::lang::Lang;
@@ -223,7 +224,7 @@ impl Row {
         };
         Self {
             pack: Some(pack.name.clone()),
-            title: pack.name.clone(),
+            title: title_of(&pack.name).to_string(),
             description,
             compatible,
             format,
@@ -244,6 +245,15 @@ impl Row {
             icon: None,
             folder: None,
         }
+    }
+}
+
+/// The name shown for the pack `name`: the built-in one has a title.
+fn title_of(name: &str) -> &str {
+    if name == cindral_pack::ID {
+        cindral_pack::TITLE
+    } else {
+        name
     }
 }
 
@@ -435,7 +445,7 @@ impl OptionsScreen {
         available.extend(direct.into_iter().map(|index| {
             let pack = free[index];
             let mut row = Row::of(pack, self.icon_of(&pack.name), lang);
-            row.title = leaf(&pack.name).to_string();
+            row.title = leaf(title_of(&pack.name)).to_string();
             row
         }));
         let selected: Vec<Row> = self
@@ -837,14 +847,14 @@ mod tests {
         let names: Vec<_> = images.iter().map(|image| image.name.as_str()).collect();
         assert_eq!(
             names,
-            ["pack1", "pack2"],
+            ["pack0", "pack2", "pack3"],
             "indices follow the catalog; 2048 px is refused"
         );
-        // Both are shrunk to the atlas icon size, keeping their colour.
+        // All are shrunk to the atlas icon size, keeping their colour.
         for image in &images {
             assert_eq!((image.width, image.height), (ICON_TEXTURE, ICON_TEXTURE));
         }
-        assert_eq!(&images[1].pixels[..4], &[9, 9, 9, 255]);
+        assert_eq!(&images[2].pixels[..4], &[9, 9, 9, 255]);
     }
 
     #[test]

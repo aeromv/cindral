@@ -20,6 +20,7 @@
 use crate::context::Ui;
 use crate::draw::{Color, SpriteSheet};
 use crate::geom::Rect;
+use crate::menus::dusk::draw_dusk;
 use crate::theme::{fill_gradient, BackgroundSkin};
 use crate::widgets::gui_scale;
 
@@ -138,8 +139,27 @@ pub fn draw_menu_background(ui: &mut Ui) {
         fill_gradient(ui, viewport, (top, bottom));
         return;
     }
+    if dusk_band(ui, viewport) {
+        return;
+    }
     let (_, tile) = tile_pixels(ui);
     draw_dirt(ui, viewport, [viewport.x, viewport.y], tile, BAND_TINT);
+}
+
+/// Draws the part of the landscape behind `area` under its sheet, when the
+/// theme has one; whether it does.
+fn dusk_band(ui: &mut Ui, area: Rect) -> bool {
+    let BackgroundSkin::Dusk { shade, .. } = ui.theme().background else {
+        return false;
+    };
+    if !area.is_empty() {
+        let (scale, _) = tile_pixels(ui);
+        ui.push_clip(area);
+        draw_dusk(ui, 0.0, scale);
+        ui.draw().rect(area, shade);
+        ui.pop_clip();
+    }
+    true
 }
 
 /// Draws the container of a `GuiSlot` list (`drawContainerBackground`).
@@ -147,7 +167,9 @@ pub fn draw_menu_background(ui: &mut Ui) {
 /// `list` is the list rectangle in pixels and `scroll` the scroll offset in
 /// pixels: the dirt moves with the content, as it does in vanilla.
 pub fn draw_list_background(ui: &mut Ui, list: Rect, scroll: f32) {
-    if let BackgroundSkin::Gradient { list: fill, .. } = ui.theme().background {
+    if let BackgroundSkin::Gradient { list: fill, .. } | BackgroundSkin::Dusk { list: fill, .. } =
+        ui.theme().background
+    {
         ui.draw().rect(list, fill);
         return;
     }
@@ -178,6 +200,10 @@ pub fn draw_list_overlay(ui: &mut Ui, list: Rect) {
     {
         fill_gradient(ui, top, (from, to));
         fill_gradient(ui, bottom, (from, to));
+        return;
+    }
+    if dusk_band(ui, top) {
+        dusk_band(ui, bottom);
         return;
     }
     draw_dirt(ui, top, origin, tile, BAND_TINT);

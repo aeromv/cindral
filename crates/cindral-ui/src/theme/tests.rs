@@ -111,15 +111,36 @@ fn an_ember_slider_draws_its_handle_in_the_accent() {
 
 #[test]
 fn a_gradient_background_covers_the_viewport() {
-    let drawn = commands(ThemeId::Ember.theme(), draw_menu_background);
+    let drawn = commands(ThemeId::Amethyst.theme(), draw_menu_background);
     assert_eq!(
         drawn,
         [DrawCommand::VerticalGradient {
             rect: VIEW,
-            top: palette::EMBER_BACKDROP_TOP,
-            bottom: palette::EMBER_BACKDROP_BOTTOM,
+            top: palette::AMETHYST_BACKDROP,
+            bottom: palette::AMETHYST_BACKDROP,
         }]
     );
+}
+
+#[test]
+fn the_ember_landscape_covers_the_viewport_under_its_sheet() {
+    let drawn = commands(ThemeId::Ember.theme(), draw_menu_background);
+    let sheet = DrawCommand::Rect {
+        rect: VIEW,
+        color: palette::EMBER_SHADE,
+    };
+    assert!(drawn.contains(&sheet), "{drawn:?}");
+    // The sky and the ground meet: no row of the window is left bare.
+    let covered: f32 = drawn
+        .iter()
+        .filter_map(|command| match command {
+            DrawCommand::VerticalGradient { rect, .. } if rect.width == VIEW.width => {
+                Some(rect.height)
+            }
+            _ => None,
+        })
+        .sum();
+    assert!(covered >= VIEW.height * 0.7, "{covered}");
 }
 
 #[test]

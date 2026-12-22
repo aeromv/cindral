@@ -44,6 +44,12 @@ impl MenuFlow {
         self.mods.open_hud_editor(selected);
     }
 
+    /// Opens the mods menu on the settings of the mod `id`, for the
+    /// single-frame captures of `--hud-demo`.
+    pub fn open_mod(&mut self, id: &str) {
+        self.mods.open_mod(id);
+    }
+
     /// Opens the mods menu on its list of mods, for the single-frame captures
     /// of `--hud-demo`.
     pub fn open_mods_list(&mut self) {

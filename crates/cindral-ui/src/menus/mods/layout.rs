@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Where the parts of the panel pages of the mods menu sit: one panel centred
-//! on the screen, a sidebar of categories on its left and the page on its right
-//! (a header, a search row and the grid of cards, or the settings of one mod).
+//! on the screen, a bar with the logo and the categories along its top, and the
+//! page under it (a search row and the grid of cards, or one mod with its
+//! picture on the left and its settings on the right).
 //! Everything is computed in GUI units, half the logical pixels of the 1280 x
 //! 720 reference of the design, and returned in physical pixels.
 
@@ -10,55 +11,54 @@ use crate::geom::Rect;
 use crate::menus::common::Gui;
 
 /// Width of the panel, in GUI units, when the screen is wide enough.
-const PANEL_WIDTH: f32 = 500.0;
+const PANEL_WIDTH: f32 = 560.0;
 /// Height of the panel when the screen is tall enough.
-const PANEL_HEIGHT: f32 = 278.0;
-/// Where the panel's top edge sits when the screen is tall enough (56 px in
-/// the design).
-const PANEL_TOP: f32 = 28.0;
+const PANEL_HEIGHT: f32 = 304.0;
+/// Where the panel's top edge sits when the screen is tall enough.
+const PANEL_TOP: f32 = 22.0;
 /// Room kept free under the panel for the hotbar and a gap above it, so the
 /// panel never covers the hotbar.
-const HOTBAR_ROOM: f32 = 31.0;
+const HOTBAR_ROOM: f32 = 28.0;
 /// Space kept free between the panel and the other screen edges.
 const SCREEN_MARGIN: f32 = 8.0;
-/// Width of the sidebar.
-pub(super) const SIDEBAR_WIDTH: f32 = 96.0;
-/// Space between the sidebar edge and its content.
-pub(super) const SIDEBAR_PAD: f32 = 7.0;
-/// Space between the sidebar and the page, and between the page and the right
-/// edge of the panel.
-const PAGE_PAD_X: f32 = 12.0;
-/// Space above the header and under the footer.
-const PAGE_PAD_Y: f32 = 10.0;
+/// Space between the panel edge and the page, and under the footer.
+const PAGE_PAD_X: f32 = 10.0;
+const PAGE_PAD_Y: f32 = 5.0;
 /// Space between two rows of the page.
-pub(super) const GAP: f32 = 8.0;
+pub(super) const GAP: f32 = 7.0;
 /// Space between two cards, in a row and from one row to the next.
-const CARD_GAP: f32 = 6.0;
-/// Height of the header band, and the edge of the square close cross.
-const HEADER_HEIGHT: f32 = 17.0;
+const CARD_GAP: f32 = 5.0;
+/// Height of the bar with the categories.
+const BAR_HEIGHT: f32 = 29.0;
+/// Height of the buttons of that bar, and the edge of the square close cross.
+const BUTTON_HEIGHT: f32 = 17.0;
+/// Edge of the logo at the left of the bar.
+const BRAND_SIZE: f32 = 17.0;
+/// Widest a category tab gets.
+const TAB_WIDTH: f32 = 72.0;
+/// Width of the button that opens the HUD editor, and what is left of it (its
+/// icon) on a narrow panel.
+const EDIT_WIDTH: f32 = 66.0;
+const EDIT_NARROW: f32 = 19.0;
+/// The page width under which that button only shows its icon.
+const NARROW: f32 = 430.0;
 /// Height of the search row.
-const ROW_HEIGHT: f32 = 20.0;
+const ROW_HEIGHT: f32 = 19.0;
 /// Width of the All / Enabled segmented control.
-const FILTER_WIDTH: f32 = 100.0;
-/// Size of the back button of the settings page.
+const FILTER_WIDTH: f32 = 104.0;
+/// Width of the List / Cards segmented control.
+const MODE_WIDTH: f32 = 82.0;
+/// Width of the back button of the settings page.
 const BACK_WIDTH: f32 = 46.0;
-const BACK_HEIGHT: f32 = 15.0;
-/// Height of the band with the icon, the name and the switch of a mod.
-const MOD_HEADER_HEIGHT: f32 = 23.0;
+/// Width of the column with the picture of a mod on its settings page.
+const MOD_COLUMN: f32 = 168.0;
 /// Height of the footer line.
-const FOOTER_HEIGHT: f32 = 10.0;
-/// Height of the brand row of the sidebar and of the label under it.
-const BRAND_HEIGHT: f32 = 15.0;
-const SECTION_LABEL_HEIGHT: f32 = 8.0;
-/// Height of a sidebar item and the space between two.
-pub(super) const ITEM_HEIGHT: f32 = 19.0;
-pub(super) const ITEM_GAP: f32 = 2.0;
-/// Height of the button that opens the HUD editor.
-const EDIT_HEIGHT: f32 = 22.0;
+const FOOTER_HEIGHT: f32 = 13.0;
 /// Height of a mod card.
-pub(super) const CARD_HEIGHT: f32 = 54.0;
-/// Minimum list width for two legible columns; compact lists use one.
-const TWO_COLUMNS_FROM: f32 = 255.0;
+pub(super) const CARD_HEIGHT: f32 = 63.0;
+/// The narrowest a card may be, and the most in a row.
+const CARD_MIN_WIDTH: f32 = 120.0;
+const MAX_COLUMNS: usize = 4;
 
 /// The size the design was drawn for, in pixels, and how far the menu may
 /// scale from it.
@@ -86,19 +86,17 @@ pub(super) fn menu_gui(viewport: Rect) -> Gui {
 pub struct ModsLayout {
     /// The panel.
     pub panel: Rect,
-    /// The sidebar on its left.
-    pub sidebar: Rect,
-    /// The logo and the name of the brand at the top of the sidebar.
+    /// The bar along its top.
+    pub bar: Rect,
+    /// The logo at the left of the bar.
     pub brand: Rect,
-    /// The label over the categories.
-    pub section: Rect,
-    /// Where the first sidebar item is; the others follow, see [`item_rect`].
+    /// The first category tab; the others follow, see [`item_rect`].
     pub items: Rect,
-    /// The button of the sidebar that opens the HUD editor.
+    /// Where the number of enabled mods goes, right of the search row's controls.
+    pub count: Rect,
+    /// The button of the bar that opens the HUD editor.
     pub edit: Rect,
-    /// The header band of the page: the title, or the back button.
-    pub header: Rect,
-    /// The cross at the right end of the header.
+    /// The cross at the right end of the bar.
     pub close: Rect,
     /// The search box of the list page.
     pub search: Rect,
@@ -106,18 +104,18 @@ pub struct ModsLayout {
     pub filter: Rect,
     /// Switch between compact rows and cards.
     pub mode: Rect,
-    /// The back button of the settings page, at the left of the header.
+    /// The back button of the settings page.
     pub back: Rect,
     /// The button that restores the settings defaults.
     pub reset: Rect,
-    /// The band of the settings page with the icon, the name and the switch.
+    /// The column of the settings page with the picture, the name and the switch.
     pub mod_header: Rect,
     /// The area of the card grid.
     pub list: Rect,
-    /// The area of the settings of a mod, under its band.
+    /// The area of the settings of a mod, beside its picture.
     pub detail: Rect,
-    /// Where the hint is centred.
-    pub hint: [f32; 2],
+    /// The line at the bottom: what the pointed mod does, or a hint.
+    pub footer: Rect,
     /// Physical pixels per GUI unit.
     pub scale: f32,
 }
@@ -133,92 +131,72 @@ pub fn mods_layout(viewport: Rect) -> ModsLayout {
         .min(gui.height - HOTBAR_ROOM - height)
         .max(SCREEN_MARGIN)
         .floor();
-    let sidebar_width = SIDEBAR_WIDTH.min(width * 0.4);
+    let x = left + PAGE_PAD_X;
+    let inner = width - 2.0 * PAGE_PAD_X;
+    let right = x + inner;
 
-    let side_x = left + SIDEBAR_PAD;
-    let side_inner = sidebar_width - 2.0 * SIDEBAR_PAD;
-    let brand_y = top + PAGE_PAD_Y;
-    let section_y = brand_y + BRAND_HEIGHT + 8.0;
-    let items_y = section_y + SECTION_LABEL_HEIGHT + 4.0;
+    let button_y = top + (BAR_HEIGHT - BUTTON_HEIGHT) * 0.5;
+    let close_x = right - BUTTON_HEIGHT;
+    let edit_width = if inner < NARROW {
+        EDIT_NARROW
+    } else {
+        EDIT_WIDTH
+    };
+    let edit_x = close_x - 5.0 - edit_width;
+    let tabs_x = x + BRAND_SIZE + 9.0;
+    let tab_width = TAB_WIDTH.min((edit_x - 5.0 - tabs_x) * 0.25);
 
-    let x = left + sidebar_width + PAGE_PAD_X;
-    let inner = width - sidebar_width - 2.0 * PAGE_PAD_X;
-    let header_y = top + PAGE_PAD_Y;
-    let row_y = header_y + HEADER_HEIGHT + GAP;
-    let bottom = top + height - PAGE_PAD_Y - FOOTER_HEIGHT - GAP * 0.5;
+    let row_y = top + BAR_HEIGHT + GAP;
     let list_y = row_y + ROW_HEIGHT + GAP;
-    let mod_y = header_y + HEADER_HEIGHT + GAP;
-    let detail_y = mod_y + MOD_HEADER_HEIGHT + GAP;
-    let filter_width = FILTER_WIDTH.min(inner * 0.37);
-    let mode_width = 62.0_f32.min(inner * 0.26);
-    let filter_x = x + inner - filter_width - mode_width - 5.0;
-    let hint = gui.rect(
-        x + inner * 0.5,
-        bottom + FOOTER_HEIGHT * 0.5 + 2.0,
-        0.0,
-        0.0,
-    );
+    let footer_y = top + height - PAGE_PAD_Y - FOOTER_HEIGHT;
+    let bottom = footer_y - PAGE_PAD_Y;
+    let filter_width = FILTER_WIDTH.min(inner * 0.3);
+    let mode_width = MODE_WIDTH.min(inner * 0.24);
+    let mode_x = right - mode_width;
+    let filter_x = mode_x - 5.0 - filter_width;
+    let count_width = if inner < NARROW { 0.0 } else { 56.0 };
+    let count_x = filter_x - 6.0 - count_width;
+    let mod_width = MOD_COLUMN.min(inner * 0.36);
+    let detail_x = x + mod_width + 9.0;
     ModsLayout {
         panel: gui.rect(left, top, width, height),
-        sidebar: gui.rect(left, top, sidebar_width, height),
-        brand: gui.rect(side_x, brand_y, side_inner, BRAND_HEIGHT),
-        section: gui.rect(side_x + 3.0, section_y, side_inner, SECTION_LABEL_HEIGHT),
-        items: gui.rect(side_x, items_y, side_inner, ITEM_HEIGHT),
-        edit: gui.rect(
-            side_x,
-            top + height - PAGE_PAD_Y - EDIT_HEIGHT,
-            side_inner,
-            EDIT_HEIGHT,
-        ),
-        header: gui.rect(x, header_y, inner, HEADER_HEIGHT),
-        close: gui.rect(
-            x + inner - HEADER_HEIGHT,
-            header_y,
-            HEADER_HEIGHT,
-            HEADER_HEIGHT,
-        ),
-        search: gui.rect(x, row_y, (filter_x - x - 5.0).max(0.0), ROW_HEIGHT),
-        filter: gui.rect(filter_x, row_y, filter_width, ROW_HEIGHT),
-        mode: gui.rect(x + inner - mode_width, row_y, mode_width, ROW_HEIGHT),
-        back: gui.rect(
+        bar: gui.rect(left, top, width, BAR_HEIGHT),
+        brand: gui.rect(
             x,
-            header_y + (HEADER_HEIGHT - BACK_HEIGHT) * 0.5,
-            BACK_WIDTH,
-            BACK_HEIGHT,
+            top + (BAR_HEIGHT - BRAND_SIZE) * 0.5,
+            BRAND_SIZE,
+            BRAND_SIZE,
         ),
-        reset: gui.rect(
-            x + inner - HEADER_HEIGHT - 78.0,
-            header_y,
-            74.0,
-            HEADER_HEIGHT,
-        ),
-        mod_header: gui.rect(x, mod_y, inner, MOD_HEADER_HEIGHT),
+        items: gui.rect(tabs_x, top, tab_width, BAR_HEIGHT),
+        count: gui.rect(count_x, row_y, count_width, ROW_HEIGHT),
+        edit: gui.rect(edit_x, button_y, edit_width, BUTTON_HEIGHT),
+        close: gui.rect(close_x, button_y, BUTTON_HEIGHT, BUTTON_HEIGHT),
+        search: gui.rect(x, row_y, (count_x - x).max(0.0), ROW_HEIGHT),
+        filter: gui.rect(filter_x, row_y, filter_width, ROW_HEIGHT),
+        mode: gui.rect(mode_x, row_y, mode_width, ROW_HEIGHT),
+        back: gui.rect(x, row_y, BACK_WIDTH.min(mod_width), ROW_HEIGHT),
+        reset: gui.rect(right - 78.0, row_y, 78.0, ROW_HEIGHT),
+        mod_header: gui.rect(x, list_y, mod_width, bottom - list_y),
         list: gui.rect(x, list_y, inner, bottom - list_y),
-        detail: gui.rect(x, detail_y, inner, bottom - detail_y),
-        hint: [hint.x, hint.y],
+        detail: gui.rect(detail_x, list_y, right - detail_x, bottom - list_y),
+        footer: gui.rect(x, footer_y, inner, FOOTER_HEIGHT),
         scale: gui.scale,
     }
 }
 
-/// The rectangle of sidebar item number `index`, under the first one `items`.
+/// The rectangle of category tab number `index`, right of the first one `items`.
 #[must_use]
-pub(super) fn item_rect(items: Rect, scale: f32, index: usize) -> Rect {
-    Rect::new(
-        items.x,
-        items.y + index as f32 * (ITEM_HEIGHT + ITEM_GAP) * scale,
-        items.width,
-        items.height,
-    )
+pub(super) fn item_rect(items: Rect, index: usize) -> Rect {
+    Rect {
+        x: items.x + index as f32 * items.width,
+        ..items
+    }
 }
 
 /// How many columns of cards fit in an area `width_units` wide.
 #[must_use]
 pub(super) fn columns(width_units: f32) -> usize {
-    if width_units >= TWO_COLUMNS_FROM {
-        2
-    } else {
-        1
-    }
+    (((width_units + CARD_GAP) / (CARD_MIN_WIDTH + CARD_GAP)) as usize).clamp(1, MAX_COLUMNS)
 }
 
 /// The height in GUI units of `count` cards in `columns` columns.

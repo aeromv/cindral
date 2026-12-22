@@ -196,9 +196,10 @@ impl App {
         if std::thread::Builder::new()
             .name("pack-catalog".into())
             .spawn(move || {
-                use cindral_assets::pack_discovery::{discover_packs, discovery_stamp};
+                use cindral_assets::pack_discovery::discovery_stamp;
                 let next = discovery_stamp(&folder);
-                let packs = (stamp != Some(next)).then(|| discover_packs(&folder));
+                let packs =
+                    (stamp != Some(next)).then(|| crate::options::available_packs(Some(&folder)));
                 let _ = send.send((folder, next, packs));
             })
             .is_ok()

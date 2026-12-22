@@ -5,6 +5,7 @@
 
 use cindral_ui::FontAtlas;
 
+use super::pipelines::ChunkPipelines;
 use super::Renderer;
 use super::MAX_MIPMAP_LEVELS;
 use crate::block_atlas::{self, BlockAtlasError};
@@ -334,6 +335,7 @@ impl Renderer {
         });
         // The large textures of the previous array belong to it.
         self.hires = HiresBlocks::none(&self.device, &self.queue);
+        self.use_large_textures(false);
         self.rebind_block_groups(&view);
         self.atlas_cutout = cutout_layers(pixels, width as usize * height as usize * 4);
         self.apply_opaque_layers();
@@ -490,6 +492,7 @@ impl Renderer {
         self.atlas_cutout.clone_from(&self.procedural_cutout);
         self.apply_opaque_layers();
         self.hires = HiresBlocks::none(&self.device, &self.queue);
+        self.use_large_textures(false);
         let view = self.procedural_blocks.clone();
         self.rebind_block_groups(&view);
     }
@@ -535,6 +538,10 @@ impl Renderer {
     /// textures. Nothing happens without an official array, with no layers, or
     /// with more block layers than the shader's map covers.
     ///
+    /// `in_chunks` says whether a block of the world shows one of them. When
+    /// only items are large, which is the usual pack, the chunks keep the
+    /// shader without the lookup.
+    ///
     /// # Errors
     /// [`BlockAtlasError`] when the layers do not fit the device or their
     /// pixel count does not match; the block array stays as it was.
@@ -542,6 +549,7 @@ impl Renderer {
         &mut self,
         edge: u32,
         layers: &[(u32, &[u8])],
+        in_chunks: bool,
     ) -> Result<(), BlockAtlasError> {
         let Some((blocks, _, _)) = &self.official_blocks else {
             return Ok(());
@@ -577,8 +585,23 @@ impl Renderer {
             .map(|((layer, _), here)| (*layer, here))
             .collect();
         self.hires = HiresBlocks::with_map(&self.device, &self.queue, &texture, &pairs);
+        self.use_large_textures(in_chunks);
         self.rebind_block_groups(&view);
         Ok(())
+    }
+
+    /// Rebuilds the chunk pipelines when the lookup of the large textures is
+    /// needed and missing, or there and useless.
+    fn use_large_textures(&mut self, on: bool) {
+        if self.chunk_pipelines.large_textures != on {
+            self.chunk_pipelines = ChunkPipelines::new(
+                &self.device,
+                &self.terrain_shader,
+                &self.terrain_layout,
+                self.chunk_pipelines.format,
+                on,
+            );
+        }
     }
 
     /// Points the icon camera at a replaced block array and forgets the

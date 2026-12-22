@@ -176,7 +176,7 @@ options:
   --help, -h          print this help";
 
 /// The scenes of `--hud-demo`.
-pub const HUD_VIEWS: [&str; 35] = [
+pub const HUD_VIEWS: [&str; 37] = [
     "overview",
     "match-f3",
     "loading",
@@ -208,6 +208,8 @@ pub const HUD_VIEWS: [&str; 35] = [
     "achievements",
     "mods",
     "mods_list",
+    "mods-rows",
+    "mods-settings",
     "hud-editor",
     "hud-editor-list",
     "sign",

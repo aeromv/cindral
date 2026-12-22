@@ -42,7 +42,7 @@ pub use language::LanguageOptions;
 pub use menu::{MenuOptions, ThemeSetting};
 pub use mods::ModsOptions;
 pub use multiplayer::MultiplayerOptions;
-pub use packs::{ResourcePackOptions, PACKS_FOLDER};
+pub use packs::{available_packs, ResourcePackOptions, PACKS_FOLDER};
 pub use skin::{SkinOptions, SkinPart};
 pub use sound::{CategoryLabel, SoundCategory, SoundOptions};
 pub use video::{

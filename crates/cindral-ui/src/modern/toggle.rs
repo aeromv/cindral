@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! The on/off switch: a rounded track with a knob that sits at one end.
+//! The on/off switch: a notched track with a square knob that sits at one end.
 
 use crate::context::Ui;
 use crate::geom::Rect;
@@ -80,13 +80,12 @@ pub fn toggle(
     (hover, progress, speed): (f32, f32, f32),
 ) -> Option<bool> {
     let response = ui.response(id, track);
-    let off = mix(SURFACE_HOVER, [0.30, 0.33, 0.40, 0.9], hover);
+    let off = mix(SURFACE_HOVER, [0.36, 0.32, 0.30, 0.9], hover);
     let lit = mix(ACCENT, TEXT, hover * 0.15);
-    let radius = track.height * 0.5;
+    let notch = track.height / TOGGLE_HEIGHT;
     ui.draw()
-        .rounded_rect(track, radius, mix(off, lit, progress));
-    ui.draw()
-        .rounded_rect(knob_moving(track, progress, speed), radius, TEXT);
+        .notched_rect(track, notch, mix(off, lit, progress));
+    ui.draw().rect(knob_moving(track, progress, speed), TEXT);
     if response.clicked {
         ui.note_button_press();
         return Some(!on);

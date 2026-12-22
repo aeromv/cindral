@@ -4,6 +4,8 @@
 
 use std::path::{Path, PathBuf};
 
+use cindral_assets::cindral_pack;
+use cindral_assets::pack_discovery::{discover_packs, DiscoveredPack};
 use serde::{Deserialize, Serialize};
 
 /// The folder of the data directory that holds the packs, like the
@@ -11,13 +13,27 @@ use serde::{Deserialize, Serialize};
 pub const PACKS_FOLDER: &str = "resourcepacks";
 
 /// The enabled resource packs, in the order they are applied.
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ResourcePackOptions {
     /// File names (or folder names) inside the packs folder, lowest priority
     /// first: a later pack overrides an earlier one, as in
     /// `ResourcePackRepository.setRepositories`.
     pub enabled: Vec<String>,
+    /// Whether the built-in pack was put into the list once. Settings saved
+    /// before it existed lack this, and get it under the packs they have; a
+    /// player who then turns it off keeps it off.
+    #[serde(default)]
+    pub builtin_offered: bool,
+}
+
+impl Default for ResourcePackOptions {
+    fn default() -> Self {
+        Self {
+            enabled: vec![cindral_pack::ID.to_string()],
+            builtin_offered: true,
+        }
+    }
 }
 
 impl ResourcePackOptions {
@@ -25,9 +41,13 @@ impl ResourcePackOptions {
     /// separator or `..` (the file must lie inside the packs folder), and a
     /// repeated name.
     pub(super) fn clamp(&mut self) {
+        if !self.builtin_offered {
+            self.enabled.insert(0, cindral_pack::ID.to_string());
+            self.builtin_offered = true;
+        }
         let mut kept: Vec<String> = Vec::with_capacity(self.enabled.len());
         for name in self.enabled.drain(..) {
-            if is_pack_name(&name) && !kept.contains(&name) {
+            if (is_pack_name(&name) || name == cindral_pack::ID) && !kept.contains(&name) {
                 kept.push(name);
             }
         }
@@ -35,10 +55,30 @@ impl ResourcePackOptions {
     }
 
     /// The paths of the enabled packs inside `folder`, in application order.
+    /// The built-in pack has no file: its key stands for it
+    /// ([`crate::resources::game_files::load_packs`] knows it).
     #[must_use]
     pub fn paths_in(&self, folder: &Path) -> Vec<PathBuf> {
-        self.enabled.iter().map(|name| folder.join(name)).collect()
+        self.enabled
+            .iter()
+            .map(|name| {
+                if name == cindral_pack::ID {
+                    PathBuf::from(name)
+                } else {
+                    folder.join(name)
+                }
+            })
+            .collect()
     }
+}
+
+/// The packs the player can choose: the built-in one, which is a part of the
+/// program and cannot be deleted, then those of `folder`.
+#[must_use]
+pub fn available_packs(folder: Option<&Path>) -> Vec<DiscoveredPack> {
+    let mut packs = vec![cindral_pack::listing()];
+    packs.extend(folder.map(discover_packs).unwrap_or_default());
+    packs
 }
 
 /// Whether `name` names a pack that lies inside the packs folder: a file or
@@ -70,8 +110,36 @@ mod tests {
     use super::*;
 
     #[test]
-    fn no_pack_is_enabled_by_default() {
-        assert!(ResourcePackOptions::default().enabled.is_empty());
+    fn the_built_in_pack_is_on_by_default_and_has_no_file() {
+        let packs = ResourcePackOptions::default();
+        assert_eq!(packs.enabled, [cindral_pack::ID]);
+        assert_eq!(
+            packs.paths_in(Path::new("/data/resourcepacks")),
+            [PathBuf::from(cindral_pack::ID)]
+        );
+        assert!(
+            !is_pack_name(cindral_pack::ID),
+            "no file can take its place"
+        );
+    }
+
+    #[test]
+    fn older_settings_get_the_built_in_pack_once_under_their_own() {
+        let mut old: ResourcePackOptions = toml::from_str("enabled = [\"mine.zip\"]").unwrap();
+        old.clamp();
+        assert_eq!(old.enabled, [cindral_pack::ID, "mine.zip"]);
+        old.enabled.remove(0);
+        let text = toml::to_string(&old).unwrap();
+        let mut off: ResourcePackOptions = toml::from_str(&text).unwrap();
+        off.clamp();
+        assert_eq!(off.enabled, ["mine.zip"], "off stays off");
+    }
+
+    #[test]
+    fn the_built_in_pack_is_listed_even_without_a_folder() {
+        let packs = available_packs(None);
+        assert_eq!(packs.len(), 1);
+        assert_eq!(packs[0].name, cindral_pack::ID);
     }
 
     #[test]
@@ -94,6 +162,7 @@ mod tests {
             ]
             .map(String::from)
             .to_vec(),
+            builtin_offered: true,
         };
         packs.clamp();
         assert_eq!(packs.enabled, ["b.zip", "a"]);
@@ -108,6 +177,7 @@ mod tests {
             enabled: ["one.zip", "Folder/two.zip", "Folder/two.zip", "x/./y"]
                 .map(String::from)
                 .to_vec(),
+            builtin_offered: true,
         };
         packs.clamp();
         assert_eq!(packs.enabled, ["one.zip", "Folder/two.zip"]);
@@ -117,6 +187,7 @@ mod tests {
     fn the_path_of_a_nested_pack_stays_inside_the_folder() {
         let packs = ResourcePackOptions {
             enabled: vec!["Faithful/32x.zip".to_string()],
+            builtin_offered: true,
         };
         let folder = Path::new("/data/resourcepacks");
         assert_eq!(
@@ -129,6 +200,7 @@ mod tests {
     fn the_paths_keep_the_order_inside_the_folder() {
         let packs = ResourcePackOptions {
             enabled: vec!["low.zip".to_string(), "high".to_string()],
+            builtin_offered: true,
         };
         let folder = Path::new("/data/resourcepacks");
         assert_eq!(

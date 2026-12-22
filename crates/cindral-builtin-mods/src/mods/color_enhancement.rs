@@ -14,7 +14,7 @@ static META: ModMeta = ModMeta {
     name_key: "cindral.mods.color_enhancement.name",
     description_key: "cindral.mods.color_enhancement.desc",
     category: ModCategory::Visual,
-    default_enabled: false,
+    default_enabled: true,
 };
 
 const fn slider(

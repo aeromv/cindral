@@ -218,6 +218,7 @@ impl ModsScreen {
         let (font, brand) = fonts;
         let paint = Paint {
             brand,
+            game: font,
             scale: gui.scale,
         };
         let level = self.editor_level(partial_tick);
@@ -371,16 +372,16 @@ impl ModsScreen {
 
 /// Draws the body of a panel: a faint rim and the dark fill of the mods menu.
 pub(super) fn draw_panel(ui: &mut Ui, rect: Rect, scale: f32) {
-    let radius = theme::RADIUS * scale * 1.5;
+    let radius = 2.0 * scale;
     let rim = scale.max(1.0);
-    ui.draw().rounded_rect(rect, radius, PANEL_RIM);
+    ui.draw().notched_rect(rect, radius, PANEL_RIM);
     let inner = Rect::new(
         rect.x + rim,
         rect.y + rim,
         rect.width - 2.0 * rim,
         rect.height - 2.0 * rim,
     );
-    ui.draw().rounded_rect(inner, radius - rim, PANEL);
+    ui.draw().notched_rect(inner, radius, PANEL);
 }
 
 /// Draws the lines of the magnetic grid, one physical pixel thick.

@@ -22,6 +22,14 @@ pub enum BackgroundSkin {
         /// Fill of a list container, drawn over the gradient.
         list: Color,
     },
+    /// Cindral's own landscape (see `menus::dusk`) under a sheet that keeps the
+    /// controls readable.
+    Dusk {
+        /// The sheet over the landscape.
+        shade: Color,
+        /// Fill of a list container.
+        list: Color,
+    },
 }
 
 /// The part of a viewport-wide gradient that lies behind `area`, as the

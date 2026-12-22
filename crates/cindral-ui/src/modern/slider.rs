@@ -128,10 +128,9 @@ fn draw(ui: &mut Ui, rect: Rect, fraction: f32) {
         rect.width - 2.0 * knob,
         thickness,
     );
-    ui.draw()
-        .rounded_rect(track, thickness * 0.5, SURFACE_HOVER);
+    ui.draw().rect(track, SURFACE_HOVER);
     let filled = Rect::new(track.x, track.y, track.width * fraction, thickness);
-    ui.draw().rounded_rect(filled, thickness * 0.5, ACCENT);
+    ui.draw().rect(filled, ACCENT);
     let centre = track.x + track.width * fraction;
     let handle = Rect::new(
         centre - knob * 0.6,
@@ -139,5 +138,5 @@ fn draw(ui: &mut Ui, rect: Rect, fraction: f32) {
         knob * 1.2,
         rect.height * 0.6,
     );
-    ui.draw().rounded_rect(handle, handle.width * 0.5, TEXT);
+    ui.draw().notched_rect(handle, handle.width * 0.12, TEXT);
 }

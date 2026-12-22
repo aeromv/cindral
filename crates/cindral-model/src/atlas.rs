@@ -6,7 +6,7 @@
 //! [`AtlasLayout`], which sorts keys and reserves layer zero for a procedural
 //! missing-texture checker. The missing layer is original Cindral art.
 
-use std::collections::HashMap;
+use cindral_world::fast_hash::FastMap;
 
 /// Texture key used for missing or unknown block textures.
 pub const MISSING_TEXTURE: &str = "cindral/missing";
@@ -18,7 +18,7 @@ pub const MISSING_TEXTURE: &str = "cindral/missing";
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AtlasLayout {
     keys: Vec<String>,
-    index: HashMap<String, u32>,
+    index: FastMap<String, u32>,
 }
 
 impl AtlasLayout {

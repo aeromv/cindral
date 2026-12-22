@@ -64,6 +64,11 @@ struct HiresMap {
 };
 @group(0) @binding(4) var<uniform> hires_map: HiresMap;
 
+// Whether `sample_block` looks a layer up in `hires_map`. The chunk pipelines
+// turn it off while no texture is larger than the layers (the usual case):
+// the lookup and the explicit gradients cost every terrain pixel.
+override LARGE_TEXTURES: bool = true;
+
 struct VertexIn {
     @location(0) position: vec3<f32>,
     @location(1) normal: vec3<f32>,
@@ -85,11 +90,11 @@ struct VertexOut {
     // Block and sky light levels, 0..=15, interpolated; the lightmap is
     // sampled per fragment like the reference.
     @location(3) levels: vec2<f32>,
-    @location(4) ao: f32,
-    @location(5) shade: f32,
+    // Ambient occlusion times the face shade.
+    @location(4) shade: f32,
     // Constant over a quad, so flat interpolation loses no information.
-    @location(6) @interpolate(flat) tint: vec3<f32>,
-    @location(7) @interpolate(flat) uniform_light: u32,
+    @location(5) @interpolate(flat) tint: vec3<f32>,
+    @location(6) @interpolate(flat) uniform_light: u32,
 };
 
 // 1.8 face shading from `BlockModelRenderer.EnumNeighborInfo`: top 1.0,
@@ -122,9 +127,7 @@ fn terrain_vertex(in: VertexIn, shade: f32, uniform_light: u32) -> VertexOut {
     ) / 255.0;
 
     out.levels = vec2<f32>(f32(in.light & 0xFu), f32((in.light >> 4u) & 0xFu));
-    out.ao = 0.4 + 0.6 * (f32((in.light >> 8u) & 0xFu) / 15.0);
-
-    out.shade = shade;
+    out.shade = shade * (0.4 + 0.6 * (f32((in.light >> 8u) & 0xFu) / 15.0));
     out.uniform_light = uniform_light;
     return out;
 }
@@ -157,7 +160,7 @@ fn shade_fragment(in: VertexOut, texel: vec4<f32>) -> vec3<f32> {
     } else {
         light = lightmap_sample(block, in.levels.y);
     }
-    let lit = texel.rgb * in.tint * light * in.ao * in.shade;
+    let lit = texel.rgb * in.tint * light * in.shade;
     let fog_target = camera.fog_color * (0.15 + 0.85 * light);
     let distance = fog_distance(
         distance(in.world_position, camera.camera_pos),
@@ -172,6 +175,9 @@ fn shade_fragment(in: VertexOut, texel: vec4<f32>) -> vec3<f32> {
 // texture has a large copy, else from the first. The derivatives are taken
 // before the branch (they need uniform control flow) and handed to the sample.
 fn sample_block(uv: vec2<f32>, layer: u32) -> vec4<f32> {
+    if (!LARGE_TEXTURES) {
+        return textureSample(block_textures, block_sampler, uv, i32(layer));
+    }
     let dx = dpdx(uv);
     let dy = dpdy(uv);
     var slot = -1;

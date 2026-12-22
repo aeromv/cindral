@@ -216,7 +216,23 @@ pub(super) const HIDE_SCOREBOARD_SCORES: VisualMod = VisualMod(
         category: ModCategory::Hud,
         default_enabled: false,
     },
-    &[],
+    &[
+        SettingDef {
+            key: "hide_scores",
+            label_key: "cindral.mods.hide_scoreboard_scores.hide_scores",
+            kind: SettingKind::Toggle { default: true },
+        },
+        SettingDef {
+            key: "scale",
+            label_key: "cindral.mods.hide_scoreboard_scores.scale",
+            kind: SettingKind::Slider {
+                min: 0.5,
+                max: 1.5,
+                step: 0.05,
+                default: 1.0,
+            },
+        },
+    ],
 );
 
 pub(super) const HIDE_COORDINATES: VisualMod = VisualMod(

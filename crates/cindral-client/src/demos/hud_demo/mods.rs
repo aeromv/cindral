@@ -11,12 +11,13 @@ use cindral_ui::menus::ModsView;
 use cindral_ui::FontAtlas;
 
 use crate::mods::icons::ModIcons;
+use crate::mods::pictures::Pictures;
 use crate::mods::{hud_editor, menu};
 
 /// The mods menu of the demo: every built-in mod listed, three HUD mods on at
 /// their own corner of the screen.
 #[must_use]
-pub fn view(lang: &Lang, font: &FontAtlas, display: (u32, u32)) -> ModsView {
+pub fn view(lang: &Lang, font: &FontAtlas, display: (u32, u32), icons: &ModIcons<'_>) -> ModsView {
     let mut registry = match ModRegistry::new(mods::all()) {
         Ok(registry) => registry,
         Err(error) => {
@@ -38,13 +39,29 @@ pub fn view(lang: &Lang, font: &FontAtlas, display: (u32, u32)) -> ModsView {
         let _ = registry.set_enabled(id, true);
         let _ = registry.set_placement(id, placement);
     }
+    for id in [
+        "info_bar",
+        "armor_status",
+        "potion_effects",
+        "item_counter",
+        "custom_environment",
+        "clear_water",
+        "impact",
+        "keystrokes",
+        "toggle_sprint",
+    ] {
+        let _ = registry.set_enabled(id, true);
+    }
     registry.update(&ModContext {
         fps: 144,
         position: [123.4, 64.0, -56.7],
         ..ModContext::default()
     });
-    ModsView {
-        hud: hud_editor::build(&registry, lang, font, display, &ModIcons::default()),
+    let mut view = ModsView {
+        hud: hud_editor::build(&registry, lang, font, display, icons),
+        cards_layout: true,
         ..menu::build(&registry, lang)
-    }
+    };
+    Pictures::new().fill(&mut view, &registry, icons);
+    view
 }

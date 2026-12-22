@@ -95,12 +95,20 @@ know.
 Press **Right Shift** to open the Mods list directly. Every mod has its own
 settings, and you can move and resize everything on the HUD.
 
-**On screen:** FPS, CPS, Keystrokes, Ping, Coordinates, Direction HUD,
-Reach Display, Combo Counter, Item Counter (pots, gapples, pearls,
-arrows), Armor Status, Potion Effects, Clock, Memory.
+There are 38. Show them as a list or as cards, filter them by category, or
+search.
 
-**Gameplay and look:** Toggle Sprint, Zoom (C), 1.7 Animations,
-Fullbright, No Hurt Cam, Hit Color, No Enchants, Motion Blur, Color Enhancement, Capes.
+**HUD:** Info Bar, Status Bar, Armor Status, Potion Effects, Ammo Display
+(pots, gapples, pearls, arrows), Direction Bar, Small Boss Bar, Tablist
+Customization, Combo Counter, Scoreboard, Keystrokes, Hide Coordinates,
+Health Display, Better F3, FPS, Coordinates, CPS, Ping, Clock.
+
+**Gameplay:** Toggle Sprint, Zoom (C), Back View (V), No Hurt Cam, 1.7
+Animations.
+
+**Visual:** Custom Environment, Dynamic Lights, Motion Blur, Low Fire, Clear
+Water, Impact, Hit Color, See Own Nickname, WorldEdit CUI, Color
+Enhancement, Fullbright, No Enchants, Capes, 3D Skin Layers.
 
 None of them play for you: nothing clicks, aims, reaches or moves on its
 own.
@@ -130,6 +138,11 @@ if you don't want that.
 </table>
 
 ## Resource packs
+
+Cindral PvP is built in and on by default: short swords, low fire, clear glass
+and calmer blocks, made from the textures of your own Minecraft. It is listed
+in **Options → Resource Packs** like any other pack; move it out to get the
+normal look back.
 
 Put packs in `%APPDATA%\cindral\resourcepacks` and turn them on in
 **Options → Resource Packs**. PvP packs and server packs work, including
@@ -179,6 +192,11 @@ cargo build --release
 The game is `target/release/cindral.exe` (`cindral` on Linux and macOS).
 On Linux you need the ALSA headers first (`libasound2-dev` on Debian and
 Ubuntu).
+
+Local development and test builds omit debug symbols and incremental caches
+to keep `target/debug` small. When debugging needs symbols, use
+`cargo build -p cindral-client --config profile.dev.debug=2`.
+Use `cargo clean --profile dev` to reclaim old development artifacts.
 
 Useful launch options:
 

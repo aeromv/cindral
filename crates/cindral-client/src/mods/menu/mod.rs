@@ -9,11 +9,13 @@
 
 use crate::mods::hud_editor;
 use cindral_builtin_mods::{
-    ModCategory, ModRegistry, ModView, RegistryError, SettingDef, SettingKind, SettingValue,
+    ListRow, ModCategory, ModRegistry, ModView, RegistryError, SettingDef, SettingKind,
+    SettingValue,
 };
 use cindral_core::lang::Lang;
 use cindral_ui::menus::{
-    ModCardView, ModValue, ModsOutcome, ModsView, SettingControl, SettingView,
+    ListRowView, ModCardView, ModPicture, ModValue, ModsOutcome, ModsView, SettingControl,
+    SettingView,
 };
 
 /// Builds what the menu lists: the categories, then the mods of each category in
@@ -129,6 +131,7 @@ fn card(view: &ModView<'_>, category: usize, lang: &Lang) -> ModCardView {
         category,
         enabled: view.enabled,
         settings,
+        picture: ModPicture::default(),
     }
 }
 
@@ -158,6 +161,28 @@ fn control(def: &SettingDef, view: &ModView<'_>, lang: &Lang) -> SettingControl 
                 .unwrap_or(0),
         },
         SettingKind::Color { .. } => SettingControl::Color(settings.text(def.key).to_owned()),
+        SettingKind::List { items } => SettingControl::List {
+            columns: ["cindral.mods.list.left", "cindral.mods.list.right"]
+                .map(|key| lang.tr(key).to_owned()),
+            rows: settings
+                .list(def.key)
+                .iter()
+                .map(|row| {
+                    let item = items.iter().find(|item| item.id == row.id);
+                    ListRowView {
+                        id: row.id.clone(),
+                        label: item.map_or_else(
+                            || row.id.clone(),
+                            |item| lang.tr(item.label_key).to_owned(),
+                        ),
+                        shown: row.shown,
+                        right: row.right,
+                        label_color: row.label.clone(),
+                        value_color: row.value.clone(),
+                    }
+                })
+                .collect(),
+        },
     }
 }
 
@@ -185,6 +210,17 @@ fn setting_value(value: &ModValue) -> SettingValue {
         ModValue::Bool(on) => SettingValue::Bool(*on),
         ModValue::Number(number) => SettingValue::Number(*number),
         ModValue::Text(text) => SettingValue::Text(text.clone()),
+        ModValue::List(rows) => SettingValue::List(
+            rows.iter()
+                .map(|row| ListRow {
+                    id: row.id.clone(),
+                    shown: row.shown,
+                    right: row.right,
+                    label: row.label_color.clone(),
+                    value: row.value_color.clone(),
+                })
+                .collect(),
+        ),
     }
 }
 

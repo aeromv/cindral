@@ -59,9 +59,8 @@ impl ThemeId {
             Self::Ember => Theme {
                 widgets: WidgetSkin::Flat(EMBER),
                 font: FontSkin::Hd,
-                background: BackgroundSkin::Gradient {
-                    top: palette::EMBER_BACKDROP_TOP,
-                    bottom: palette::EMBER_BACKDROP_BOTTOM,
+                background: BackgroundSkin::Dusk {
+                    shade: palette::EMBER_SHADE,
                     list: palette::EMBER_LIST,
                 },
             },

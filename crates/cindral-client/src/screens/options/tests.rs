@@ -157,14 +157,19 @@ fn the_video_root_lists_the_options_in_optifine_order() {
     let mut options = Options::default();
     click_widget(&mut screen, &mut options, "nav:video");
     frame(&mut screen, &mut options, vec![]);
-    // Row 0 starts at top + 4 = 36; Render Distance is the right column.
+    // Row 0 starts at top + 4 = 36 and picks a profile; the options of
+    // OptiFine follow from row 1. Render Distance is the right column.
     assert_eq!(
-        screen.rect_of("video:graphics"),
+        screen.rect_of("video:tune"),
         Some(gui_rect(58.0, 36.0, 150.0, 20.0))
     );
     assert_eq!(
+        screen.rect_of("video:graphics"),
+        Some(gui_rect(58.0, 61.0, 150.0, 20.0))
+    );
+    assert_eq!(
         screen.rect_of("video:renderDistance"),
-        Some(gui_rect(218.0, 36.0, 150.0, 20.0))
+        Some(gui_rect(218.0, 61.0, 150.0, 20.0))
     );
     assert_eq!(
         screen.rect_of("done"),
@@ -496,27 +501,47 @@ fn picking_a_language_sets_the_code_and_signals_the_reload() {
     assert_eq!(options.language.code, "en_US");
 }
 
+/// The key of the pack every catalog holds.
+const BUILT_IN: &str = cindral_assets::cindral_pack::ID;
+
 #[test]
 fn the_resource_pack_page_moves_packs_between_the_lists() {
     let mut screen = catalog_screen();
     let mut options = Options::default();
     click_widget(&mut screen, &mut options, "resourcepacks");
-    assert!(screen.pack_draft().is_empty());
+    assert_eq!(screen.pack_draft(), [BUILT_IN]);
     click_widget(&mut screen, &mut options, "pack:icon:Available:0");
-    assert_eq!(screen.pack_draft(), ["a.zip"]);
+    assert_eq!(screen.pack_draft(), ["a.zip", BUILT_IN]);
     // The next pack goes on top: highest priority first.
     click_widget(&mut screen, &mut options, "pack:icon:Available:0");
-    assert_eq!(screen.pack_draft(), ["b.zip", "a.zip"]);
+    assert_eq!(screen.pack_draft(), ["b.zip", "a.zip", BUILT_IN]);
     click_widget(&mut screen, &mut options, "pack:down:Selected:0");
-    assert_eq!(screen.pack_draft(), ["a.zip", "b.zip"]);
+    assert_eq!(screen.pack_draft(), ["a.zip", "b.zip", BUILT_IN]);
     click_widget(&mut screen, &mut options, "pack:up:Selected:1");
-    assert_eq!(screen.pack_draft(), ["b.zip", "a.zip"]);
+    assert_eq!(screen.pack_draft(), ["b.zip", "a.zip", BUILT_IN]);
     click_widget(&mut screen, &mut options, "pack:out:Selected:0");
-    assert_eq!(screen.pack_draft(), ["a.zip"]);
-    assert!(
-        options.resource_packs.enabled.is_empty(),
+    assert_eq!(screen.pack_draft(), ["a.zip", BUILT_IN]);
+    assert_eq!(
+        options.resource_packs.enabled,
+        [BUILT_IN],
         "a draft until Done"
     );
+}
+
+#[test]
+fn the_built_in_pack_can_be_turned_off_and_on_again() {
+    let mut screen = catalog_screen();
+    let mut options = Options::default();
+    click_widget(&mut screen, &mut options, "resourcepacks");
+    click_widget(&mut screen, &mut options, "pack:out:Selected:0");
+    let outcome = click_widget(&mut screen, &mut options, "done");
+    assert!(outcome.packs_changed);
+    assert!(options.resource_packs.enabled.is_empty(), "the plain game");
+    // It is offered like any other pack, first of the list.
+    click_widget(&mut screen, &mut options, "resourcepacks");
+    click_widget(&mut screen, &mut options, "pack:icon:Available:0");
+    click_widget(&mut screen, &mut options, "done");
+    assert_eq!(options.resource_packs.enabled, [BUILT_IN]);
 }
 
 #[test]
@@ -525,15 +550,15 @@ fn an_incompatible_pack_asks_before_it_is_enabled() {
     let mut options = Options::default();
     click_widget(&mut screen, &mut options, "resourcepacks");
     click_widget(&mut screen, &mut options, "pack:icon:Available:2");
-    assert!(screen.pack_draft().is_empty(), "the question comes first");
+    assert_eq!(screen.pack_draft(), [BUILT_IN], "the question comes first");
     // No: nothing changes.
     let layout = cindral_ui::menus::confirm_layout(VIEWPORT);
     frame(&mut screen, &mut options, click(layout.no));
-    assert!(screen.pack_draft().is_empty());
+    assert_eq!(screen.pack_draft(), [BUILT_IN]);
     // Yes: the pack is enabled.
     click_widget(&mut screen, &mut options, "pack:icon:Available:2");
     frame(&mut screen, &mut options, click(layout.yes));
-    assert_eq!(screen.pack_draft(), ["old.zip"]);
+    assert_eq!(screen.pack_draft(), ["old.zip", BUILT_IN]);
 }
 
 #[test]
@@ -547,11 +572,11 @@ fn done_applies_the_pack_draft_lowest_priority_first_and_signals_the_reload() {
     assert!(outcome.packs_changed && outcome.changed);
     assert_eq!(screen.page(), Page::Main);
     // The top of the list (b.zip) is the highest priority, so it loads last.
-    assert_eq!(options.resource_packs.enabled, ["a.zip", "b.zip"]);
+    assert_eq!(options.resource_packs.enabled, [BUILT_IN, "a.zip", "b.zip"]);
 
     // Opening and leaving again without a change does not reload.
     click_widget(&mut screen, &mut options, "resourcepacks");
-    assert_eq!(screen.pack_draft(), ["b.zip", "a.zip"]);
+    assert_eq!(screen.pack_draft(), ["b.zip", "a.zip", BUILT_IN]);
     let outcome = click_widget(&mut screen, &mut options, "done");
     assert!(!outcome.packs_changed);
 }
@@ -598,7 +623,7 @@ fn the_video_buttons_cycle_and_toggle_their_options() {
     click_widget(&mut screen, &mut options, "video:viewBobbing");
     assert!(!options.video.view_bobbing);
     click_widget(&mut screen, &mut options, "video:guiScale");
-    assert_eq!(options.video.gui_scale, 1);
+    assert_eq!(options.video.gui_scale, 3, "after Normal, the default");
 
     open_video(&mut screen, &mut options, VideoPage::Animations);
     click_widget(&mut screen, &mut options, "video:animatedWater");
@@ -615,6 +640,21 @@ fn the_video_buttons_cycle_and_toggle_their_options() {
     open_video(&mut screen, &mut options, VideoPage::Other);
     click_widget(&mut screen, &mut options, "video:fullscreen");
     assert!(options.video.fullscreen);
+}
+
+#[test]
+fn a_profile_button_sets_its_preset() {
+    use crate::options::VideoPreset;
+    let mut screen = OptionsScreen::new();
+    let mut options = Options::default();
+    open_video(&mut screen, &mut options, VideoPage::Root);
+    click_widget(&mut screen, &mut options, "video-nav:profiles");
+    assert_eq!(screen.page(), Page::Video(VideoPage::Profiles));
+    for preset in VideoPreset::ALL {
+        let id = format!("video:preset:{}", preset.name());
+        assert!(click_widget(&mut screen, &mut options, &id).changed);
+        assert_eq!(VideoPreset::of(&options.video), Some(preset));
+    }
 }
 
 #[test]
@@ -802,6 +842,7 @@ fn a_tiny_window_draws_every_page_without_panicking() {
     for page in [
         Page::Main,
         Page::Video(VideoPage::Root),
+        Page::Video(VideoPage::Profiles),
         Page::Video(VideoPage::Details),
         Page::Video(VideoPage::Quality),
         Page::Video(VideoPage::Performance),

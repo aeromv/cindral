@@ -36,7 +36,7 @@ mod tripwire;
 mod vine;
 mod wall;
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 use std::sync::OnceLock;
 
 use cindral_model::{definition, BlockModel, BlockModelSet};
@@ -95,7 +95,7 @@ impl Overrides {
 /// that once per distinct block look.
 #[derive(Debug, Default)]
 pub(crate) struct ModelMemo<'a> {
-    models: HashMap<(BlockState, Overrides), Option<&'a BlockModel>>,
+    models: cindral_world::fast_hash::FastMap<(BlockState, Overrides), Option<&'a BlockModel>>,
 }
 
 /// The baked model of `state` at `position` with its neighbour-dependent

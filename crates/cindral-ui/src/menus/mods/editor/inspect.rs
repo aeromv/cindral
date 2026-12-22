@@ -65,13 +65,13 @@ impl Rows<'_> {
         (row, live)
     }
 
-    /// The title of a section, small and muted.
+    /// The title of a section.
     fn section(&mut self, ui: &mut Ui, title: &str) {
         self.y += SECTION_GAP * self.paint.scale;
         let (row, _) = self.next(8.0);
-        let style = (theme::TEXT_SIZE_SMALL, theme::ACCENT, Align::Left);
+        let style = (theme::TEXT_SIZE_BODY, theme::TEXT, Align::Left);
         let at = (row.x, row.y + row.height * 0.5);
-        self.paint.text(ui, &title.to_uppercase(), at, style);
+        self.paint.text(ui, title, at, style);
     }
 
     /// The label of a row, at its left, on the line whose middle is `middle`.
@@ -491,10 +491,10 @@ impl ModsScreen {
                             rect.width + 2.0 * scale,
                             rect.height + 2.0 * scale,
                         );
-                        ui.draw().rounded_rect(ring, 2.0 * scale, theme::TEXT);
+                        ui.draw().notched_rect(ring, scale, theme::TEXT);
                     }
                     let fill = parse_hex(preset).unwrap_or(theme::TEXT);
-                    ui.draw().rounded_rect(rect, 1.5 * scale, fill);
+                    ui.draw().notched_rect(rect, scale, fill);
                     if response.clicked && live {
                         ui.note_button_press();
                         picked = Some(ModValue::Text((*preset).to_owned()));
@@ -502,6 +502,9 @@ impl ModsScreen {
                 }
                 picked
             }
+            // shortcut: the dock has no room for an ordered list; no HUD widget
+            // has one yet, add rows here when one does.
+            SettingControl::List { .. } => None,
         }
     }
 }

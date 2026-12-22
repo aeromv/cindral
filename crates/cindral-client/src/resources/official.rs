@@ -135,6 +135,7 @@ pub(crate) fn load_en_us_lang() -> Option<String> {
 /// Loads the GUI atlas from the verified client jar and adds the brand art.
 ///
 /// Always `Some`: without a jar the atlas holds the brand art alone.
+#[cfg(test)]
 pub(crate) fn load_gui_atlas() -> Option<cindral_assets::GuiAtlas> {
     if let Ok(base) = crate::resources::models::ModelResources::get_or_load_base() {
         return Some(grow_atlas(Some(base.gui_atlas()), &[]));

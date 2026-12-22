@@ -5,7 +5,7 @@
 //! hotbar) and the boss bar.
 
 use cindral_ui::screens::{gui_scale_option, ScaledResolution};
-use cindral_ui::{DrawList, FontAtlas, Rect, SpriteSheet};
+use cindral_ui::{DrawList, FontAtlas, Rect, SpriteSheet, TextStyle};
 
 use super::crosshair::draw_crosshair;
 use super::vitals::draw_vitals;
@@ -71,6 +71,32 @@ impl<'a> Canvas<'a> {
     }
 }
 
+/// The deep red of the health number, and the edge around it that keeps it
+/// readable on any ground.
+const HEALTH_INK: [f32; 4] = [0.80, 0.075, 0.095, 1.0];
+const HEALTH_EDGE: [f32; 4] = [0.055, 0.0, 0.005, 0.92];
+
+/// The health in points, with a decimal only when it has one.
+fn health_text(health: f32) -> String {
+    let tenths = (health.max(0.0) * 10.0).round() / 10.0;
+    if tenths.fract() == 0.0 {
+        format!("{tenths:.0}")
+    } else {
+        format!("{tenths:.1}")
+    }
+}
+
+/// Draws the health number at `(x, y)` GUI units, edged on every side as the
+/// experience level is.
+fn draw_health(list: &mut DrawList, text: &str, (x, y): (f32, f32), scale: f32) {
+    let edge = TextStyle::new(scale, HEALTH_EDGE);
+    for (dx, dy) in [(-1.0, 0.0), (1.0, 0.0), (0.0, -1.0), (0.0, 1.0)] {
+        list.text([(x + dx) * scale, (y + dy) * scale], text, edge);
+    }
+    let ink = TextStyle::new(scale, HEALTH_INK);
+    list.text([x * scale, y * scale], text, ink);
+}
+
 /// Draws every `icons.png` element of the HUD.
 pub(super) fn draw_icons_layer(
     list: &mut DrawList,
@@ -88,24 +114,10 @@ pub(super) fn draw_icons_layer(
         if let Some(vitals) = &state.vitals {
             draw_vitals(&mut canvas, vitals, icons);
             if state.show_health_number {
-                let health = format!("{:.1}", state.health.max(0.0));
-                let x = (canvas.width / 2 - 94) as f32 - font.measure(&health, 1.0);
+                let health = health_text(state.health);
+                let x = (canvas.width / 2 - 95) as f32 - font.measure(&health, 1.0);
                 let y = (canvas.height - 39) as f32;
-                let runs = [crate::hud::ChatRunView {
-                    text: health,
-                    color: [255, 82, 69],
-                    ..Default::default()
-                }];
-                super::runs::draw_runs(
-                    canvas.list,
-                    font,
-                    state,
-                    [x * canvas.scale, y * canvas.scale],
-                    &runs,
-                    canvas.scale,
-                    1.0,
-                    true,
-                );
+                draw_health(canvas.list, &health, (x, y), canvas.scale);
             }
         }
     }

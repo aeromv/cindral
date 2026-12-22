@@ -18,6 +18,7 @@ fn matches(card: &ModCardView, query: &str) -> bool {
         "potion_effects" => "potion effects display",
         "item_counter" => "ammo display item counter",
         "direction_hud" => "direction bar direction hud",
+        "hide_scoreboard_scores" => "hide scoreboard scores sidebar",
         _ => "",
     };
     query.is_empty()
@@ -57,6 +58,7 @@ mod tests {
             category,
             enabled: false,
             settings: Vec::new(),
+            picture: Default::default(),
         }
     }
 

@@ -67,9 +67,12 @@ fn disabled_button_ignores_pointer() {
 }
 
 #[test]
-fn button_draws_rounded_surface_and_brand_text() {
+fn button_draws_its_surface_and_brand_text() {
     let (_, commands) = frame(UiInput::default(), |ui| labelled(ui, true, None));
-    assert!(matches!(commands[0], DrawCommand::RoundedRect { .. }));
+    assert!(matches!(
+        commands[0],
+        DrawCommand::Rect { color, .. } if color == theme::SURFACE
+    ));
     let brand_text = commands.iter().any(|command| {
         matches!(command, DrawCommand::Text { text, style, .. }
             if text == "Play" && style.face == FontFace::Brand)
@@ -123,7 +126,7 @@ fn hover_blends_surface_colour() {
             ModernButton::new(id, BUTTON, "x").show(ui, &FontAtlas::fallback(), 3.0, level)
         });
         match commands[0] {
-            DrawCommand::RoundedRect { color, .. } => color,
+            DrawCommand::Rect { color, .. } => color,
             _ => unreachable!("the surface is drawn first"),
         }
     };
@@ -149,12 +152,12 @@ fn vignette_covers_the_viewport() {
 }
 
 #[test]
-fn panel_is_a_rounded_rect() {
+fn a_panel_has_its_corners_cut() {
     let (_, commands) = frame(UiInput::default(), |ui| panel(ui, BUTTON, 3.0));
     assert!(matches!(
         commands[0],
-        DrawCommand::RoundedRect { radius, color, .. }
-            if radius == theme::RADIUS * 3.0 && color == theme::SURFACE
+        DrawCommand::Rect { rect, color }
+            if rect.x == BUTTON.x + 3.0 && color == theme::SURFACE
     ));
 }
 

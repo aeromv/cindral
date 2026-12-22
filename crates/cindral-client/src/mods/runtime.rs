@@ -18,10 +18,12 @@ use cindral_model::entity::BipedStyle;
 use cindral_render::{ColorEnhancementSettings, MotionBlurSettings, MotionBlurVersion};
 use cindral_ui::menus::{HudEditorOutcome, ModsOutcome};
 
+use crate::debug::better_f3::BetterF3;
 use crate::input::InputState;
+use crate::mods::pictures::Pictures;
 use crate::mods::zoom::ZoomSettings;
 use crate::options::ModsOptions;
-use crate::scene::entity::{CapeSettings, OwnCape};
+use crate::scene::entity::{CapeSettings, OwnCape, SkinLayerSettings};
 
 /// The id of the Motion Blur mod, whose settings the renderer is given.
 const MOTION_BLUR_ID: &str = "motion_blur";
@@ -38,9 +40,24 @@ const NO_HURT_CAM_ID: &str = "no_hurt_cam";
 
 /// The id of the 1.7 Animations mod, whose toggles the game thread is given.
 const LEGACY_ANIMATIONS_ID: &str = "legacy_animations";
+/// The id of the 3D Skin Layers mod, whose settings the entity textures are
+/// given.
+const SKIN_LAYERS_ID: &str = "skin_layers_3d";
+/// The part toggles of the 3D Skin Layers mod with their skin-part bits.
+const SKIN_LAYER_PARTS: [(&str, u8); 6] = [
+    ("head", 0x40),
+    ("body", 0x02),
+    ("left_sleeve", 0x04),
+    ("right_sleeve", 0x08),
+    ("left_pants", 0x10),
+    ("right_pants", 0x20),
+];
 
 /// The id of the Capes mod, whose settings the entity textures are given.
 const CAPES_ID: &str = "capes";
+
+/// The id of the Better F3 mod.
+const BETTER_F3_ID: &str = "better_f3";
 
 /// The setting of the Capes mod that picks the local player's provider.
 const CAPES_OWN_SOURCE: &str = "own_source";
@@ -91,6 +108,8 @@ pub struct ModsRuntime {
     registry: ModRegistry,
     left_clicks: u32,
     right_clicks: u32,
+    /// The pictures of the mods menu, made when it first opens.
+    pictures: std::cell::OnceCell<Pictures>,
     /// The changes made since the mods menu opened, to undo and redo.
     history: History,
     /// The state when the mods menu opened, which "cancel" goes back to.
@@ -112,6 +131,7 @@ impl ModsRuntime {
             registry,
             left_clicks: 0,
             right_clicks: 0,
+            pictures: std::cell::OnceCell::new(),
             history: History::default(),
             origin: None,
         };
@@ -307,6 +327,34 @@ impl ModsRuntime {
             .any(|view| view.meta.id.as_str() == "no_enchants" && view.enabled)
     }
 
+    /// The 3D Skin Layers settings while the mod is on, `None` while it is off.
+    /// Read every frame, so a change in the menu applies at once.
+    #[must_use]
+    pub fn skin_layers(&self) -> Option<SkinLayerSettings> {
+        let settings = self.enabled(SKIN_LAYERS_ID)?;
+        Some(SkinLayerSettings {
+            parts: SKIN_LAYER_PARTS
+                .iter()
+                .filter(|(key, _)| settings.bool(key))
+                .fold(0, |parts, (_, bit)| parts | bit),
+            first_person_arm: settings.bool("first_person_arm"),
+            skulls: settings.bool("skulls"),
+            lod_distance: settings.number("lod_distance"),
+            head_size: settings.number("head_size"),
+            body_size: settings.number("body_size"),
+            fast: settings.bool("fast_render"),
+        })
+    }
+
+    /// The Better F3 screen while its mod is on, `None` for the vanilla one.
+    #[must_use]
+    pub fn better_f3(&self) -> Option<BetterF3> {
+        self.registry
+            .mods()
+            .find(|view| view.meta.id.as_str() == BETTER_F3_ID && view.enabled)
+            .map(|view| BetterF3::read(view.settings))
+    }
+
     /// Whether the Fullbright mod is on: the world is lit at full strength.
     #[must_use]
     pub fn fullbright(&self) -> bool {
@@ -328,6 +376,12 @@ impl ModsRuntime {
     #[must_use]
     pub fn registry(&self) -> &ModRegistry {
         &self.registry
+    }
+
+    /// The pictures of the mods menu.
+    #[must_use]
+    pub fn pictures(&self) -> &Pictures {
+        self.pictures.get_or_init(Pictures::new)
     }
 
     /// The registry, for the mods menu to change a setting.
@@ -498,19 +552,19 @@ mod tests {
     }
 
     #[test]
-    fn color_enhancement_is_opt_in_can_be_reset_and_survives_reload() {
+    fn color_enhancement_starts_on_can_be_reset_and_survives_reload() {
         use cindral_ui::menus::ModValue;
         let mut mods = ModsRuntime::new(&ModsOptions::default());
         let id = "color_enhancement".to_owned();
-        assert_eq!(mods.color_enhancement(), None);
-        assert_eq!(
-            mods.apply_change(&ModsOutcome::Toggle {
-                id: id.clone(),
-                enabled: true
-            }),
-            Ok(true)
-        );
         let defaults = mods.color_enhancement().unwrap();
+        for enabled in [false, true] {
+            let toggle = ModsOutcome::Toggle {
+                id: id.clone(),
+                enabled,
+            };
+            assert_eq!(mods.apply_change(&toggle), Ok(true));
+            assert_eq!(mods.color_enhancement(), enabled.then_some(defaults));
+        }
         let outcome = ModsOutcome::Set {
             id: id.clone(),
             key: "saturation".into(),
@@ -583,6 +637,66 @@ mod tests {
             .set_enabled(CAPES_ID, false)
             .expect("the mod exists");
         assert_eq!(runtime.capes(), None);
+    }
+
+    #[test]
+    fn the_skin_layers_follow_the_switch_and_survive_a_restart() {
+        use cindral_builtin_mods::SettingValue;
+        let mut runtime = ModsRuntime::new(&ModsOptions::default());
+        assert_eq!(runtime.skin_layers(), None, "off by default");
+        let registry = runtime.registry_mut();
+        registry
+            .set_enabled(SKIN_LAYERS_ID, true)
+            .expect("the mod exists");
+        let defaults = SkinLayerSettings {
+            parts: 0x7E,
+            first_person_arm: true,
+            skulls: true,
+            lod_distance: 12.0,
+            head_size: 1.15,
+            body_size: 1.15,
+            fast: false,
+        };
+        let read = runtime.skin_layers().expect("on");
+        assert_eq!(read.parts, defaults.parts);
+        assert_eq!(read.lod_distance, defaults.lod_distance);
+        let registry = runtime.registry_mut();
+        let toggles = SKIN_LAYER_PARTS
+            .map(|(key, _)| key)
+            .into_iter()
+            .chain(["first_person_arm", "skulls"]);
+        for key in toggles {
+            registry
+                .set_setting(SKIN_LAYERS_ID, key, &SettingValue::Bool(false))
+                .expect("the setting exists");
+        }
+        for (key, value) in [
+            ("lod_distance", 30.0),
+            ("head_size", 1.2),
+            ("body_size", 1.1),
+        ] {
+            registry
+                .set_setting(SKIN_LAYERS_ID, key, &SettingValue::Number(value))
+                .expect("the setting exists");
+        }
+        registry
+            .set_setting(SKIN_LAYERS_ID, "fast_render", &SettingValue::Bool(true))
+            .expect("the setting exists");
+        let changed = runtime.skin_layers().expect("on");
+        assert_eq!(changed.parts, 0);
+        assert!(!changed.first_person_arm && !changed.skulls && changed.fast);
+        let saved = toml::to_string(&runtime.config()).expect("serializes");
+        let restarted = ModsRuntime::new(&toml::from_str(&saved).expect("parses"));
+        assert_eq!(restarted.skin_layers(), Some(changed));
+
+        let broken = "[skin_layers_3d]\nenabled = true\n[skin_layers_3d.settings]\n\
+                      head = \"maybe\"\nlod_distance = [1]\nhead_size = 99.0\n";
+        let repaired = ModsRuntime::new(&toml::from_str(broken).expect("parses"))
+            .skin_layers()
+            .expect("on");
+        assert_eq!(repaired.parts, defaults.parts);
+        assert_eq!(repaired.lod_distance, defaults.lod_distance);
+        assert_eq!(repaired.head_size, 1.25, "clamped to the slider");
     }
 
     #[test]

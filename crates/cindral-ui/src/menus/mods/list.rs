@@ -19,7 +19,17 @@ use super::view::ModsView;
 /// GUI units one wheel notch scrolls.
 const WHEEL_STEP: f32 = 12.0;
 const HEADING: f32 = 15.0;
-const ROW: f32 = 25.0;
+/// Height of a dense row with the space under it, and the space between two
+/// columns of them.
+const ROW: f32 = 31.0;
+const ROW_SPACE: f32 = 4.0;
+/// The narrowest a dense row may be, in GUI units.
+const ROW_MIN_WIDTH: f32 = 200.0;
+
+/// How many columns of dense rows fit in an area `width` GUI units wide.
+pub(super) fn row_columns(width: f32) -> usize {
+    (((width + ROW_SPACE) / (ROW_MIN_WIDTH + ROW_SPACE)) as usize).clamp(1, 2)
+}
 
 fn section(view: &ModsView, index: usize, groups: bool) -> usize {
     if groups {
@@ -31,7 +41,7 @@ fn section(view: &ModsView, index: usize, groups: bool) -> usize {
 
 fn group_rows(count: usize, columns: usize, compact: bool) -> f32 {
     if compact {
-        count as f32 * ROW
+        count.div_ceil(columns.max(1)) as f32 * ROW
     } else {
         content_height(count, columns)
     }
@@ -51,9 +61,9 @@ pub(super) fn layout_scroll(
     let compact = !view.cards_layout;
     let grid_columns = columns(width);
     let (from, to) = if compact {
-        (1, grid_columns)
+        (row_columns(width), grid_columns)
     } else {
-        (grid_columns, 1)
+        (grid_columns, row_columns(width))
     };
     let mut y = 0.0;
     let mut next = 0.0;
@@ -61,7 +71,7 @@ pub(super) fn layout_scroll(
         if is_compact {
             ROW
         } else {
-            content_height(1, 1) + 6.0
+            content_height(2, 1) - content_height(1, 1)
         }
     };
     for items in shown.chunk_by(|a, b| section(view, *a, groups) == section(view, *b, groups)) {
@@ -95,15 +105,16 @@ pub(super) struct ListAction {
 
 /// Draws the cards `shown` (indices in `view.cards`) in `area`, scrolled by
 /// `offset` GUI units (updated from the wheel), and reports a click. `empty`
-/// is the text shown when no card is left.
+/// is the text shown when no card is left. Also returns the index in
+/// `view.cards` of the card under the pointer.
 pub(super) fn list(
     ui: &mut Ui,
     paint: Paint<'_>,
     area: Rect,
     (view, shown, groups): (&ModsView, &[usize], bool),
-    (offset, empty, states): (&mut f32, &str, [&str; 2]),
+    (offset, empty): (&mut f32, &str),
     (motion, bar): (&mut Motion, &mut BarGrab),
-) -> Option<ListAction> {
+) -> (Option<ListAction>, Option<usize>) {
     if shown.is_empty() {
         let centre = (area.x + area.width * 0.5, area.y + area.height * 0.4);
         let size = theme::TEXT_SIZE_BODY * 1.1;
@@ -117,13 +128,14 @@ pub(super) fn list(
         );
         let text_at = (centre.0, centre.1 + 14.0 * paint.scale);
         paint.text(ui, empty, text_at, (size, muted, Align::Center));
-        return None;
+        return (None, None);
     }
     let compact = !view.cards_layout;
+    let width = area.width / paint.scale;
     let columns = if compact {
-        1
+        row_columns(width)
     } else {
-        columns(area.width / paint.scale)
+        columns(width)
     };
     let section = |index| section(view, index, groups);
     let chunks = || shown.chunk_by(|a, b| section(*a) == section(*b));
@@ -141,6 +153,7 @@ pub(super) fn list(
         .glide("scroll", *offset, bar.is_active())
         .clamp(0.0, max_offset);
     let mut result = None;
+    let mut pointed = None;
     ui.push_clip(area);
     let mut y = area.y - glided * paint.scale;
     for items in chunks() {
@@ -153,8 +166,8 @@ pub(super) fn list(
                 paint.text(
                     ui,
                     title,
-                    (area.x + 4.0 * paint.scale, y + 6.0 * paint.scale),
-                    (theme::TEXT_SIZE_SMALL, theme::TEXT_MUTED, Align::Left),
+                    (area.x + paint.scale, y + 6.5 * paint.scale),
+                    (theme::TEXT_SIZE_BODY, theme::TEXT_MUTED, Align::Left),
                 );
             }
             y += HEADING * paint.scale;
@@ -163,11 +176,13 @@ pub(super) fn list(
         for (slot, &index) in items.iter().enumerate() {
             let (opacity, rise) = motion.row(slot);
             let mut rect = if compact {
+                let space = ROW_SPACE * paint.scale;
+                let width = (band.width - space * (columns - 1) as f32) / columns as f32;
                 Rect::new(
-                    band.x,
-                    y + slot as f32 * ROW * paint.scale,
-                    band.width,
-                    (ROW - 2.0) * paint.scale,
+                    band.x + (slot % columns) as f32 * (width + space),
+                    y + (slot / columns) as f32 * ROW * paint.scale,
+                    width,
+                    (ROW - ROW_SPACE) * paint.scale,
                 )
             } else {
                 card_rect(band, paint.scale, slot, (columns, 0.0))
@@ -178,11 +193,15 @@ pub(super) fn list(
             }
             let item = &view.cards[index];
             ui.draw().set_opacity(opacity);
-            let action = if compact {
-                compact_card(ui, paint, rect, item, states)
+            let on = motion.hover(&format!("on/{}", item.id), item.enabled);
+            let (action, hovered) = if compact {
+                compact_card(ui, paint, rect, (item, on))
             } else {
-                card(ui, paint, rect, item, states)
+                card(ui, paint, rect, (item, on))
             };
+            if hovered {
+                pointed = Some(index);
+            }
             if let Some(action) = action {
                 result = Some(ListAction {
                     id: item.id.clone(),
@@ -196,7 +215,7 @@ pub(super) fn list(
     ui.draw().set_opacity(motion.panel_opacity());
     ui.pop_clip();
     draw_scroll_bar(ui, area, height, glided, (*bar, motion));
-    result
+    (result, pointed)
 }
 
 /// Applies this frame's wheel input to the scroll `offset` of a list whose

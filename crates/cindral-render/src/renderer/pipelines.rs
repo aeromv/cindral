@@ -135,34 +135,85 @@ impl TerrainPipelineState {
     }
 }
 
+/// Whether a chunk pipeline looks for textures larger than the layers of the
+/// block array (`hires_blocks.rs`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct LargeTextures(pub(super) bool);
+
+/// The three pipelines of the chunk passes.
+///
+/// They cover most of the screen, so they are built without the lookup of the
+/// large textures while no texture needs it.
+pub(super) struct ChunkPipelines {
+    pub(super) solid: wgpu::RenderPipeline,
+    pub(super) cutout: wgpu::RenderPipeline,
+    pub(super) transparent: wgpu::RenderPipeline,
+    /// The render target they draw into.
+    pub(super) format: wgpu::TextureFormat,
+    /// Whether they look the large textures up.
+    pub(super) large_textures: bool,
+}
+
+impl ChunkPipelines {
+    pub(super) fn new(
+        device: &wgpu::Device,
+        shader: &wgpu::ShaderModule,
+        layout: &wgpu::BindGroupLayout,
+        format: wgpu::TextureFormat,
+        large_textures: bool,
+    ) -> Self {
+        let build = |state| {
+            let chunk = Some(LargeTextures(large_textures));
+            create_terrain_pipeline(device, shader, layout, format, state, chunk)
+        };
+        Self {
+            solid: build(TerrainPipelineState::solid()),
+            cutout: build(TerrainPipelineState::opaque()),
+            transparent: build(TerrainPipelineState::transparent()),
+            format,
+            large_textures,
+        }
+    }
+}
+
+/// Builds a terrain pipeline: over the packed vertices of the chunk arena with
+/// `chunk`, over plain [`Vertex`]es without.
 pub(super) fn create_terrain_pipeline(
     device: &wgpu::Device,
     shader: &wgpu::ShaderModule,
     bind_group_layout: &wgpu::BindGroupLayout,
     format: wgpu::TextureFormat,
     state: TerrainPipelineState,
-    chunk: bool,
+    chunk: Option<LargeTextures>,
 ) -> wgpu::RenderPipeline {
     let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
         label: Some("terrain pipeline layout"),
         bind_group_layouts: &[Some(bind_group_layout)],
         immediate_size: 0,
     });
+    let constants = [(
+        "LARGE_TEXTURES",
+        f64::from(u8::from(chunk.is_none_or(|LargeTextures(on)| on))),
+    )];
     device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
         label: Some(state.label),
         layout: Some(&layout),
         vertex: wgpu::VertexState {
             module: shader,
-            entry_point: Some(if chunk { "vs_chunk" } else { "vs_main" }),
+            entry_point: Some(if chunk.is_some() {
+                "vs_chunk"
+            } else {
+                "vs_main"
+            }),
             compilation_options: wgpu::PipelineCompilationOptions::default(),
             buffers: &[Some(wgpu::VertexBufferLayout {
-                array_stride: if chunk {
+                array_stride: if chunk.is_some() {
                     crate::arena::VERTEX_BYTES
                 } else {
                     std::mem::size_of::<Vertex>() as u64
                 },
                 step_mode: wgpu::VertexStepMode::Vertex,
-                attributes: if chunk {
+                attributes: if chunk.is_some() {
                     &CHUNK_ATTRIBUTES
                 } else {
                     &TERRAIN_ATTRIBUTES
@@ -189,7 +240,10 @@ pub(super) fn create_terrain_pipeline(
         fragment: Some(wgpu::FragmentState {
             module: shader,
             entry_point: Some(state.fragment_entry),
-            compilation_options: wgpu::PipelineCompilationOptions::default(),
+            compilation_options: wgpu::PipelineCompilationOptions {
+                constants: &constants,
+                ..Default::default()
+            },
             targets: &[Some(wgpu::ColorTargetState {
                 format,
                 blend: Some(state.blend),

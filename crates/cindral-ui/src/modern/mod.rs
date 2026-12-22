@@ -3,7 +3,7 @@
 //! Reusable widgets for Cindral's own screens (ADR-0056).
 //!
 //! The look follows the PvP clients: translucent dark surfaces over the
-//! panorama, rounded corners, a sans-serif face and a short hover fade. The
+//! panorama, corners cut by one pixel, a sans-serif face and a short hover fade. The
 //! vanilla screens never use these widgets.
 //!
 //! Every length of [`theme`] is in GUI units; callers multiply by the GUI

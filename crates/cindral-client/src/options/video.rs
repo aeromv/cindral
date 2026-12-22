@@ -15,7 +15,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 
 use super::video_sections::{
     lenient, AnimationOptions, DetailOptions, OffFastFancy, OtherOptions, PerformanceOptions,
-    QualityOptions,
+    QualityOptions, RainChoice, TreesChoice,
 };
 
 /// The render distance range, in chunks. Vanilla stops at 16; OptiFine, and
@@ -227,7 +227,7 @@ impl Default for VideoOptions {
             clouds: MAX_CLOUD_SETTING,
             particles: 0,
             smooth_lighting: MAX_SMOOTH_LIGHTING,
-            gui_scale: 0,
+            gui_scale: 2,
             gamma: 0.0,
             view_bobbing: true,
             dynamic_fov: true,
@@ -304,6 +304,30 @@ impl VideoPreset {
         }
     }
 
+    /// Every preset, from the lightest to the richest, then the PvP one.
+    pub const ALL: [Self; 4] = [Self::Low, Self::Medium, Self::High, Self::Pvp];
+
+    /// The name [`Self::parse`] reads.
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Low => "low",
+            Self::Medium => "medium",
+            Self::High => "high",
+            Self::Pvp => "pvp",
+        }
+    }
+
+    /// The preset `video` is set to, `None` once an option it covers differs.
+    #[must_use]
+    pub fn of(video: &VideoOptions) -> Option<Self> {
+        Self::ALL.into_iter().find(|preset| {
+            let mut set = video.clone();
+            preset.apply(&mut set);
+            set == *video
+        })
+    }
+
     /// Sets the options this preset is about; the others (FOV, brightness,
     /// GUI scale, fullscreen) are left as they are.
     pub fn apply(self, video: &mut VideoOptions) {
@@ -312,12 +336,7 @@ impl VideoPreset {
             Self::Low => (6, 0, 0, MAX_PARTICLE_SETTING),
             Self::Medium => (8, 1, 1, 1),
             Self::Pvp => (4, 0, 0, 1),
-            Self::High => (
-                high.render_distance,
-                high.smooth_lighting,
-                high.clouds,
-                high.particles,
-            ),
+            Self::High => (12, high.smooth_lighting, high.clouds, high.particles),
         };
         video.render_distance = distance;
         video.smooth_lighting = lighting;
@@ -333,10 +352,38 @@ impl VideoPreset {
         } else {
             high.render_scale
         };
-        if self == Self::Pvp {
-            video.vsync = false;
-            video.max_fps = UNLIMITED_FPS;
-        }
+        video.vsync = self != Self::Pvp && high.vsync;
+        video.max_fps = if self == Self::Pvp {
+            UNLIMITED_FPS
+        } else {
+            high.max_fps
+        };
+        video.dynamic_lights = OffFastFancy::Off;
+        // What follows the graphics setting follows this preset with it.
+        video.details.trees = if light {
+            TreesChoice::Fast
+        } else {
+            TreesChoice::default()
+        };
+        video.details.rain = if light {
+            RainChoice::Fast
+        } else {
+            RainChoice::default()
+        };
+        video.details.smooth_biomes = !light;
+        video.quality.connected_textures = if light {
+            OffFastFancy::Off
+        } else {
+            OffFastFancy::Fast
+        };
+        video.animations.void_particles = !light;
+        video.animations.rain_splash = !light;
+        video.animations.dripping_particles = !light;
+        // A weak processor uploads less per frame, so a new chunk costs no
+        // visible stutter.
+        video.performance.chunk_updates = if light { 2 } else { 4 };
+        video.performance.dynamic_updates = true;
+        video.performance.smart_animations = true;
     }
 }
 
@@ -349,7 +396,7 @@ mod tests {
     fn the_defaults_match_game_settings() {
         let video = VideoOptions::default();
         assert_eq!(video.smooth_lighting, 2);
-        assert_eq!(video.gui_scale, 0);
+        assert_eq!(video.gui_scale, 2, "normal");
         assert_eq!(video.gamma, 0.0);
         assert!(video.view_bobbing && video.vsync && !video.fullscreen);
         assert!(video.dynamic_fov, "vanilla always widens the view");
@@ -390,6 +437,23 @@ mod tests {
             options.video.particle_setting().lang_key(),
             "options.particles.minimal"
         );
+    }
+
+    #[test]
+    fn a_preset_is_recognised_until_one_of_its_options_changes() {
+        for preset in VideoPreset::ALL {
+            let mut video = VideoOptions {
+                fov: 95.0,
+                gui_scale: 3,
+                ..VideoOptions::default()
+            };
+            preset.apply(&mut video);
+            assert_eq!(VideoPreset::of(&video), Some(preset));
+            assert_eq!((video.fov, video.gui_scale), (95.0, 3), "left alone");
+            assert_eq!(VideoPreset::parse(preset.name()), Some(preset));
+            video.render_distance = 17;
+            assert_eq!(VideoPreset::of(&video), None);
+        }
     }
 
     #[test]

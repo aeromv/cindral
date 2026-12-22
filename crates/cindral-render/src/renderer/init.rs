@@ -10,7 +10,7 @@ use winit::window::Window;
 
 use super::pipelines::{
     create_overlay_pipeline, create_overlay_pipeline_with_entry, create_terrain_pipeline,
-    TerrainPipelineState, TERRAIN_WGSL,
+    ChunkPipelines, TerrainPipelineState, TERRAIN_WGSL,
 };
 use super::resources;
 use super::surface::{
@@ -236,40 +236,18 @@ impl Renderer {
             &terrain_layout,
             format,
             TerrainPipelineState::opaque(),
-            false,
+            None,
         );
-        let chunk_cutout_pipeline = create_terrain_pipeline(
-            &device,
-            &terrain_shader,
-            &terrain_layout,
-            format,
-            TerrainPipelineState::opaque(),
-            true,
-        );
-        let chunk_transparent_pipeline = create_terrain_pipeline(
-            &device,
-            &terrain_shader,
-            &terrain_layout,
-            format,
-            TerrainPipelineState::transparent(),
-            true,
-        );
+        let chunk_pipelines =
+            ChunkPipelines::new(&device, &terrain_shader, &terrain_layout, format, false);
         let quad_indices = QuadIndices::new(&device);
-        let terrain_solid_pipeline = create_terrain_pipeline(
-            &device,
-            &terrain_shader,
-            &terrain_layout,
-            format,
-            TerrainPipelineState::solid(),
-            true,
-        );
         let terrain_transparent_pipeline = create_terrain_pipeline(
             &device,
             &terrain_shader,
             &terrain_layout,
             format,
             TerrainPipelineState::transparent(),
-            false,
+            None,
         );
         let crack_pipeline = create_terrain_pipeline(
             &device,
@@ -277,7 +255,7 @@ impl Renderer {
             &terrain_layout,
             format,
             TerrainPipelineState::cracks(),
-            false,
+            None,
         );
         let overlay_pipeline = create_overlay_pipeline(
             &device,
@@ -384,7 +362,7 @@ impl Renderer {
             &terrain_layout,
             format,
             TerrainPipelineState::icon(),
-            false,
+            None,
         );
         let icon_bind_group = create_terrain_bind_group(
             &device,
@@ -443,9 +421,8 @@ impl Renderer {
             local_camera_bind_group,
             local_terrain_bind_group,
             terrain_pipeline,
-            terrain_solid_pipeline,
-            chunk_transparent_pipeline,
-            chunk_cutout_pipeline,
+            chunk_pipelines,
+            terrain_shader,
             quad_indices,
             procedural_cutout: cutout_layers(
                 &block_data,

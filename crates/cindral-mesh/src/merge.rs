@@ -24,7 +24,7 @@
 //! quad) and the section spans are rebuilt, so cave culling and the
 //! solid/cutout split of the renderer work unchanged.
 
-use std::collections::{HashMap, HashSet};
+use cindral_world::fast_hash::{FastMap, FastSet};
 
 use crate::mesh::{Mesh, VertexSpan};
 use crate::Vertex;
@@ -126,8 +126,8 @@ fn merge_span(vertices: &[Vertex], out: &mut Vec<Vertex>) {
 
     // An exact rectangle used twice on the same side of a plane is an overlay
     // over a base face: merging either could let them z-fight.
-    let mut seen = HashSet::new();
-    let mut doubled = HashSet::new();
+    let mut seen = FastSet::with_capacity_and_hasher(quads.len(), Default::default());
+    let mut doubled = FastSet::default();
     for candidate in candidates.iter().flatten() {
         let place = place_key(candidate);
         if !seen.insert(place) {
@@ -135,7 +135,7 @@ fn merge_span(vertices: &[Vertex], out: &mut Vec<Vertex>) {
         }
     }
 
-    let mut groups: HashMap<Key, (Vec<Rect>, [f64; 4])> = HashMap::new();
+    let mut groups: FastMap<Key, (Vec<Rect>, [f64; 4])> = FastMap::default();
     // (order, merged vertices) of everything emitted.
     let mut emitted: Vec<(usize, [Vertex; 4])> = Vec::with_capacity(quads.len());
     for (index, candidate) in candidates.into_iter().enumerate() {

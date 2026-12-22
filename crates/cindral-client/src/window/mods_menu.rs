@@ -67,10 +67,12 @@ pub(super) fn view_for(
     if screen == Screen::Mods {
         let mut hud = hud_editor::build(mods.registry(), lang, font, display, icons);
         hud.history = mods.history_state();
-        ModsView {
+        let mut view = ModsView {
             hud,
             ..menu::build(mods.registry(), lang)
-        }
+        };
+        mods.pictures().fill(&mut view, mods.registry(), icons);
+        view
     } else {
         ModsView::default()
     }

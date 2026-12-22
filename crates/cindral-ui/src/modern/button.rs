@@ -10,8 +10,8 @@ use crate::text::FontAtlas;
 
 use super::text::{draw_text, measure_text, Align};
 use super::theme::{
-    mix, with_opacity, ACCENT, ACCENT_BRIGHT, DISABLED_OPACITY, HOVER_FADE_STEP, RADIUS, SPACING,
-    SURFACE, SURFACE_DISABLED, SURFACE_HOVER, TEXT, TEXT_SIZE_BODY,
+    mix, with_opacity, ACCENT, ACCENT_BRIGHT, DISABLED_OPACITY, HOVER_FADE_STEP, SPACING, SURFACE,
+    SURFACE_DISABLED, SURFACE_HOVER, TEXT, TEXT_SIZE_BODY,
 };
 
 /// Share of the button height the icon of a labelled button takes.
@@ -58,7 +58,7 @@ impl HoverFade {
     }
 }
 
-/// A translucent rounded button with a centred brand label and an optional
+/// A translucent button with a centred brand label and an optional
 /// icon to its left.
 ///
 /// ```
@@ -146,7 +146,7 @@ impl<'a> ModernButton<'a> {
         draw_surface(
             ui,
             self.rect,
-            RADIUS * scale,
+            scale,
             (fade, self.enabled, self.primary),
             self.alpha,
         );
@@ -179,10 +179,10 @@ fn respond(ui: &mut Ui, id: WidgetId, rect: Rect, enabled: bool) -> UiResponse {
     response
 }
 
-/// Draws the rounded background, blended towards the hover colour by the
+/// Draws the notched background, blended towards the hover colour by the
 /// first of `state` (`fade`), dimmed when the second (`enabled`) is false, and
 /// scaled by `alpha`.
-fn draw_surface(ui: &mut Ui, rect: Rect, radius: f32, state: (f32, bool, bool), alpha: f32) {
+fn draw_surface(ui: &mut Ui, rect: Rect, scale: f32, state: (f32, bool, bool), alpha: f32) {
     let (fade, enabled, primary) = state;
     let color = match (enabled, primary) {
         (false, _) => SURFACE_DISABLED,
@@ -190,13 +190,13 @@ fn draw_surface(ui: &mut Ui, rect: Rect, radius: f32, state: (f32, bool, bool), 
         (true, false) => mix(SURFACE, SURFACE_HOVER, fade),
     };
     ui.draw()
-        .rounded_rect(rect, radius, with_opacity(color, alpha));
+        .notched_rect(rect, scale, with_opacity(color, alpha));
     if enabled && !primary && fade > 0.0 {
         // An ember bar on the left edge grows in with the hover.
         let bar = Rect::new(
             rect.x,
             rect.y + rect.height * 0.25,
-            (radius * 0.6).max(1.0),
+            (1.5 * scale).max(1.0),
             rect.height * 0.5,
         );
         ui.draw().rect(bar, with_opacity(ACCENT, alpha * fade));

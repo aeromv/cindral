@@ -22,8 +22,9 @@ use cindral_ui::{FontAtlas, Rect, Ui};
 
 use super::layout::{Gui, BUTTON_H, HALF_W, VIDEO_ROW};
 use super::{option_label, OptionsScreen, Outcome, Page};
+use crate::options::machine::tuned_preset;
 use crate::options::video_spec::{set_all, specs_on, Control, OptionSpec, VideoPage};
-use crate::options::{Options, VideoOptions};
+use crate::options::{Options, VideoOptions, VideoPreset};
 
 /// The colour of a tooltip line (OptiFine's light grey).
 const TOOLTIP_RGB: u32 = 0xDC_DC_DC;
@@ -39,6 +40,10 @@ enum Item {
     Option(&'static OptionSpec),
     /// A button to a sub-page.
     Open(VideoPage),
+    /// Picks the preset that suits this machine.
+    Tune,
+    /// Sets one preset.
+    Preset(VideoPreset),
     /// "All ON" / "All OFF" of the Animations page.
     All { on: bool },
     /// "Reset Video Settings..." of the Other page.
@@ -51,9 +56,24 @@ impl Item {
         match self {
             Self::Option(spec) => format!("video:{}", spec.id),
             Self::Open(page) => format!("video-nav:{}", page.name()),
+            Self::Tune => "video:tune".to_string(),
+            Self::Preset(preset) => format!("video:preset:{}", preset.name()),
             Self::All { on: true } => "video:allOn".to_string(),
             Self::All { on: false } => "video:allOff".to_string(),
             Self::Reset => "video:reset".to_string(),
+        }
+    }
+
+    /// The name of its tooltip, for a button that has one.
+    fn tooltip(self) -> Option<&'static str> {
+        match self {
+            Self::Option(spec) => Some(spec.id),
+            Self::Tune => Some("auto"),
+            Self::Preset(VideoPreset::Low) => Some("profileLow"),
+            Self::Preset(VideoPreset::Medium) => Some("profileMedium"),
+            Self::Preset(VideoPreset::High) => Some("profileHigh"),
+            Self::Preset(VideoPreset::Pvp) => Some("profilePvp"),
+            Self::Open(_) | Self::All { .. } | Self::Reset => None,
         }
     }
 }
@@ -62,7 +82,12 @@ impl Item {
 fn items(page: VideoPage) -> Vec<Item> {
     let mut items: Vec<Item> = specs_on(page).map(Item::Option).collect();
     match page {
-        VideoPage::Root => items.extend(VideoPage::SUB_PAGES.map(Item::Open)),
+        // What suits the machine comes first: most players need nothing else.
+        VideoPage::Root => {
+            items.splice(..0, [Item::Tune, Item::Open(VideoPage::Profiles)]);
+            items.extend(VideoPage::SUB_PAGES.map(Item::Open));
+        }
+        VideoPage::Profiles => items.extend(VideoPreset::ALL.map(Item::Preset)),
         VideoPage::Animations => {
             items.extend([Item::All { on: true }, Item::All { on: false }]);
         }
@@ -115,10 +140,8 @@ impl OptionsScreen {
                 rect: gui.rect(x, y, HALF_W, BUTTON_H),
                 inside: y >= top && y + BUTTON_H <= bottom,
             };
-            if let Item::Option(spec) = item {
-                if slot.inside && ui.is_hovered(slot.rect) {
-                    hovered = Some(spec.id);
-                }
+            if slot.inside && ui.is_hovered(slot.rect) {
+                hovered = item.tooltip().or(hovered);
             }
             self.video_item(ui, atlas, options, lang, item, slot, outcome);
         }
@@ -166,10 +189,32 @@ impl OptionsScreen {
             }
             Item::Open(page) => {
                 let key = format!("cindral.options.video.{}", page.name());
-                let label = lang.tr(&key).to_string();
+                let label = if page == VideoPage::Profiles {
+                    let preset = VideoPreset::of(&options.video);
+                    lang.tr(&key).replace("%s", preset_name(lang, preset))
+                } else {
+                    lang.tr(&key).to_string()
+                };
                 if self.live_button(ui, atlas, &id, slot, &label) {
                     self.page = Page::Video(page);
                     self.scroll = 0.0;
+                }
+            }
+            Item::Tune => {
+                let label = lang.tr("cindral.options.video.auto");
+                if self.live_button(ui, atlas, &id, slot, label) {
+                    tuned_preset().apply(&mut options.video);
+                    outcome.changed = true;
+                }
+            }
+            Item::Preset(preset) => {
+                let mut label = preset_name(lang, Some(preset)).to_string();
+                if VideoPreset::of(&options.video) == Some(preset) {
+                    label = format!("> {label} <");
+                }
+                if self.live_button(ui, atlas, &id, slot, &label) {
+                    preset.apply(&mut options.video);
+                    outcome.changed = true;
                 }
             }
             Item::All { on } => {
@@ -297,6 +342,17 @@ impl OptionsScreen {
     }
 }
 
+/// The name of `preset`, or of options that follow none.
+fn preset_name(lang: &Lang, preset: Option<VideoPreset>) -> &str {
+    lang.tr(match preset {
+        Some(VideoPreset::Low) => "cindral.options.video.profile.low",
+        Some(VideoPreset::Medium) => "cindral.options.video.profile.medium",
+        Some(VideoPreset::High) => "cindral.options.video.profile.high",
+        Some(VideoPreset::Pvp) => "cindral.options.video.profile.pvp",
+        None => "cindral.options.video.profile.custom",
+    })
+}
+
 /// The lines of the tooltip of option `id`: `cindral.options.tooltip.<id>.N`
 /// from 1 until the first missing key. A line ending in `!` is a warning,
 /// drawn red as OptiFine does.
@@ -322,7 +378,10 @@ mod tests {
     #[test]
     fn every_page_lists_its_options_then_its_extra_buttons() {
         let root = items(VideoPage::Root);
-        assert!(matches!(root.first(), Some(Item::Option(spec)) if spec.id == "graphics"));
+        assert!(matches!(root[0], Item::Tune));
+        assert!(matches!(root[1], Item::Open(VideoPage::Profiles)));
+        assert!(matches!(root[2], Item::Option(spec) if spec.id == "graphics"));
+        assert_eq!(items(VideoPage::Profiles).len(), VideoPreset::ALL.len());
         assert!(matches!(root.last(), Some(Item::Open(VideoPage::Other))));
         assert!(matches!(
             items(VideoPage::Animations).last(),
@@ -353,6 +412,10 @@ mod tests {
             for spec in VIDEO_SPECS {
                 let rows = tooltip_rows(&lang, spec.id);
                 assert!(!rows.is_empty(), "{code}: no tooltip for {}", spec.id);
+            }
+            for preset in VideoPreset::ALL {
+                let id = Item::Preset(preset).tooltip().expect("a preset has one");
+                assert!(!tooltip_rows(&lang, id).is_empty(), "{code}: {id}");
             }
         }
     }

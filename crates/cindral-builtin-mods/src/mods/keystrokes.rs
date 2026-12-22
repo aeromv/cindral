@@ -47,17 +47,38 @@ const SETTINGS: &[SettingDef] = hud_settings![
 ];
 
 /// The side of a key box, in GUI units.
-const KEY: f32 = 22.0;
+const KEY: f32 = 20.0;
+/// The height of the mouse buttons with their clicks under the name.
+const BUTTON: f32 = 22.0;
 /// The gap between two boxes.
 const GAP: f32 = 2.0;
 /// The height of the space bar box.
-const SPACE_HEIGHT: f32 = 10.0;
+const SPACE_HEIGHT: f32 = 11.0;
+/// How long a key stays lit after it is let go, in milliseconds.
+const FADE_MS: f32 = 140.0;
 
 /// The keystrokes mod.
 #[derive(Default)]
 pub(super) struct Keystrokes {
     left: ClickWindow,
     right: ClickWindow,
+    /// How lit each key is: forward, left, back, right, the two buttons, jump.
+    light: [f32; 7],
+    last_ms: u64,
+}
+
+/// The keys in the order of [`Keystrokes::light`].
+fn held(ctx: &ModContext) -> [bool; 7] {
+    let keys = ctx.keys;
+    [
+        keys.forward,
+        keys.left,
+        keys.back,
+        keys.right,
+        keys.attack,
+        keys.use_item,
+        keys.jump,
+    ]
 }
 
 impl BuiltinMod for Keystrokes {
@@ -78,41 +99,51 @@ impl BuiltinMod for Keystrokes {
     fn update(&mut self, ctx: &ModContext, _settings: &ModSettings) {
         self.left.record(ctx.now_ms, ctx.left_clicks);
         self.right.record(ctx.now_ms, ctx.right_clicks);
+        let passed = ctx.now_ms.saturating_sub(self.last_ms) as f32 / FADE_MS;
+        self.last_ms = ctx.now_ms;
+        for (light, held) in self.light.iter_mut().zip(held(ctx)) {
+            *light = if held {
+                1.0
+            } else {
+                (*light - passed).max(0.0)
+            };
+        }
     }
 
     fn draw(&self, ctx: &ModContext, settings: &ModSettings, out: &mut HudContent) {
         let color = parse_color(settings.text("color"));
-        let keys = ctx.keys;
+        let down = held(ctx);
+        // A held key is lit at once, also before the first update.
+        let light = |key: usize| if down[key] { 1.0 } else { self.light[key] };
         let step = KEY + GAP;
         let width = 3.0 * KEY + 2.0 * GAP;
-        out.cell([step, 0.0, KEY, KEY], keys.forward, color)
-            .push('W');
-        out.cell([0.0, step, KEY, KEY], keys.left, color).push('A');
-        out.cell([step, step, KEY, KEY], keys.back, color).push('S');
-        out.cell([2.0 * step, step, KEY, KEY], keys.right, color)
-            .push('D');
+        let places = [(step, 0.0), (0.0, step), (step, step), (2.0 * step, step)];
+        for (key, ((x, y), name)) in places.into_iter().zip(['W', 'A', 'S', 'D']).enumerate() {
+            out.cell([x, y, KEY, KEY], light(key), color)
+                .text
+                .push(name);
+        }
         let mut y = 2.0 * step;
         if settings.bool("mouse") {
             let half = (width - GAP) / 2.0;
             let cps = settings.bool("cps") && !ctx.separate_click_readout;
+            let height = if cps { BUTTON } else { KEY };
             let buttons = [
-                (0.0, "LMB", keys.attack, self.left.total),
-                (half + GAP, "RMB", keys.use_item, self.right.total),
+                (0.0, "LMB", 4, self.left.total),
+                (half + GAP, "RMB", 5, self.right.total),
             ];
-            for (x, name, held, clicks) in buttons {
-                let text = out.cell([x, y, half, KEY], held, color);
-                // Writing into a `String` cannot fail.
-                let _ = if cps {
-                    write!(text, "{clicks} CPS")
-                } else {
-                    write!(text, "{name}")
-                };
+            for (x, name, key, clicks) in buttons {
+                let cell = out.cell([x, y, half, height], light(key), color);
+                cell.text.push_str(name);
+                if cps {
+                    // Writing into a `String` cannot fail.
+                    let _ = write!(cell.detail, "{clicks}");
+                }
             }
-            y += step;
+            y += height + GAP;
         }
         if settings.bool("space") {
-            out.cell([0.0, y, width, SPACE_HEIGHT], keys.jump, color)
-                .push_str("---");
+            out.cell([0.0, y, width, SPACE_HEIGHT], light(6), color).bar = true;
         }
     }
 }
@@ -148,10 +179,10 @@ mod tests {
         let lit: Vec<_> = out
             .cells()
             .iter()
-            .filter(|cell| cell.pressed)
+            .filter(|cell| cell.light > 0.0)
             .map(|cell| cell.text.as_str())
             .collect();
-        assert_eq!(lit, ["W", "0 CPS"]);
+        assert_eq!(lit, ["W", "LMB"]);
         assert_eq!(out.cells().len(), 7, "WASD, two buttons, the space bar");
     }
 
@@ -170,8 +201,29 @@ mod tests {
             );
         }
         let out = draw(&keystrokes, &ModContext::default(), &settings);
-        assert_eq!(out.cells()[4].text, "6 CPS");
-        assert_eq!(out.cells()[5].text, "0 CPS");
+        assert_eq!(out.cells()[4].detail, "6");
+        assert_eq!(out.cells()[5].detail, "0");
+    }
+
+    #[test]
+    fn a_key_fades_after_it_is_let_go() {
+        let mut keystrokes = Keystrokes::default();
+        let settings = ModSettings::defaults(SETTINGS);
+        let at = |now_ms, forward| ModContext {
+            now_ms,
+            keys: KeyState {
+                forward,
+                ..KeyState::default()
+            },
+            ..ModContext::default()
+        };
+        keystrokes.update(&at(1000, true), &settings);
+        keystrokes.update(&at(1070, false), &settings);
+        let half = draw(&keystrokes, &at(1070, false), &settings).cells()[0].light;
+        assert!((half - 0.5).abs() < 1e-5, "{half}");
+        keystrokes.update(&at(1200, false), &settings);
+        let out = draw(&keystrokes, &at(1200, false), &settings);
+        assert!(out.cells().iter().all(|cell| cell.light == 0.0));
     }
 
     #[test]

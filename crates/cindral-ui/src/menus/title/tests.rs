@@ -77,18 +77,21 @@ fn the_modern_screen_has_three_buttons_and_an_open_right_side() {
     let mut screen = opened();
     // The three buttons share one size.
     assert_eq!(layout.quit.width, layout.play.width);
-    // The panorama side of the screen answers nothing.
+    // The open side of the screen answers nothing.
     let corner = Rect::new(VIEWPORT.width - 80.0, 200.0, 80.0, 40.0);
     assert_eq!(
         show(&mut screen, click_at(corner), TitleStyle::Modern),
         None
     );
     let drawn = commands(&mut screen, MenuArt::default(), TitleStyle::Modern);
-    let round_buttons = drawn
+    let labels = drawn
         .iter()
-        .filter(|command| matches!(command, DrawCommand::RoundedRect { .. }))
+        .filter(|command| {
+            matches!(command, DrawCommand::Text { text, .. }
+                if text.starts_with("cindral.title.") || text == "menu.quit" || text == "Quit Game")
+        })
         .count();
-    assert_eq!(round_buttons, 3, "Play, Options and Quit");
+    assert!(labels >= 3, "Play, Options and Quit: {drawn:?}");
 }
 
 #[test]
@@ -100,7 +103,7 @@ fn the_style_selects_the_screen_that_answers_the_click() {
         show(&mut screen, click, TitleStyle::Classic),
         Some(TitleOutcome::Multiplayer)
     );
-    // The same spot is the open panorama on the modern screen.
+    // The same spot is open on the modern screen.
     let open = click_at(Rect::new(
         VIEWPORT.width * 0.75,
         classic.multiplayer.y,

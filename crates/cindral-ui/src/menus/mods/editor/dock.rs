@@ -15,13 +15,13 @@ use crate::text::FontAtlas;
 
 use super::super::button::icon_button;
 use super::super::hud_layer::{HudEditorOutcome, HudEntryView, HudPresetKind};
-use super::super::style::{hover_level, Paint, ACCENT_TINT, NAME_SIZE};
+use super::super::style::{hover_level, Paint, NAME_SIZE};
 use super::super::view::{ModsOutcome, ModsView};
 use super::super::{ModsScreen, BLINK_TICKS};
 use super::{draw_panel, DockLayout, ACTION, GAP, TAB_SETTINGS, TAB_WIDGETS};
 
 /// The fill under the panel of the dock.
-const DOCK_BASE: Color = [0.05, 0.055, 0.07, 0.86];
+const DOCK_BASE: Color = [0.092, 0.082, 0.079, 0.93];
 /// Size of the text of a chip, in GUI units.
 const CHIP_TEXT: f32 = 6.0;
 /// Height of the search box of the list.
@@ -54,7 +54,7 @@ pub(in crate::menus::mods) fn chip(
         mix(theme::SURFACE, theme::SURFACE_HOVER, hover)
     };
     ui.draw()
-        .rounded_rect(rect, theme::RADIUS * paint.scale, with_opacity(fill, dim));
+        .notched_rect(rect, paint.scale, with_opacity(fill, dim));
     let color = if active {
         theme::TEXT
     } else {
@@ -107,7 +107,7 @@ pub(super) fn draw_lock(ui: &mut Ui, at: (f32, f32), size: f32, color: Color) {
         size * 0.8,
         size * 0.55,
     );
-    ui.draw().rounded_rect(body, size * 0.1, color);
+    ui.draw().notched_rect(body, size * 0.1, color);
     let bar = size * 0.12;
     let (left, right, top) = (
         at.0 - size * 0.25,
@@ -155,8 +155,7 @@ impl ModsScreen {
     ) -> Option<ModsOutcome> {
         let scale = paint.scale;
         // Opaque enough that a widget under the dock does not show through it.
-        ui.draw()
-            .rounded_rect(layout.dock, theme::RADIUS * scale * 1.5, DOCK_BASE);
+        ui.draw().notched_rect(layout.dock, 2.0 * scale, DOCK_BASE);
         draw_panel(ui, layout.dock, scale);
         // A hairline between the tab, which scrolls, and the actions.
         let rule = Rect::new(
@@ -258,11 +257,11 @@ impl ModsScreen {
                 .motion
                 .hover(&format!("editor/row/{}", entry.id), ui.is_hovered(row));
             let fill = if selected {
-                with_opacity(ACCENT_TINT, 1.5)
+                with_opacity(theme::ACCENT, 0.16)
             } else {
                 [1.0, 1.0, 1.0, 0.05 * hover]
             };
-            ui.draw().rounded_rect(row, theme::RADIUS * scale, fill);
+            ui.draw().notched_rect(row, scale, fill);
             if selected {
                 let bar = Rect::new(
                     row.x,
@@ -270,7 +269,7 @@ impl ModsScreen {
                     1.5 * scale,
                     row.height - 6.0 * scale,
                 );
-                ui.draw().rounded_rect(bar, 0.75 * scale, theme::ACCENT);
+                ui.draw().rect(bar, theme::ACCENT);
             }
             let hidden = self.editor.hidden.contains(&entry.id);
             let color = if entry.enabled && !hidden {

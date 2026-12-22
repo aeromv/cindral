@@ -144,9 +144,9 @@ pub fn link_prompt(
     let top = (gui.height - 114.0) * 0.5;
     let viewport = ui.viewport();
     ui.draw().rect(viewport, theme::VIGNETTE);
-    ui.draw().rounded_rect(
+    ui.draw().notched_rect(
         gui.rect(cx - width * 0.5, top, width, 114.0),
-        3.0 * gui.scale,
+        gui.scale,
         theme::BACKDROP_TOP,
     );
     let title = gui.rect(cx, top + 13.0, 0.0, 0.0);

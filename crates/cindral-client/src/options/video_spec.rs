@@ -38,6 +38,8 @@ use super::video_sections::{
 pub enum VideoPage {
     /// The root page, with the buttons to the other pages.
     Root,
+    /// The presets for a weak, a medium and a strong machine.
+    Profiles,
     /// Clouds, shadows and the other details of the scene.
     Details,
     /// Texture quality: mipmaps and, later, the pack features.
@@ -65,6 +67,7 @@ impl VideoPage {
     pub fn name(self) -> &'static str {
         match self {
             Self::Root => "root",
+            Self::Profiles => "profiles",
             Self::Details => "details",
             Self::Quality => "quality",
             Self::Performance => "performance",

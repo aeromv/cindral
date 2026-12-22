@@ -2,7 +2,7 @@
 
 //! The modern title screen (ADR-0056), Cindral's own design.
 //!
-//! Over the panorama, darkened on the left: one column with the Cindral
+//! Over a dusk landscape that drifts by (see `menus::dusk`): one column with the Cindral
 //! logo, the "CINDRAL" wordmark in the brand face and a tagline, then **Play**
 //! in the ember accent (it opens the server list), **Options** and **Quit**.
 //! The version and the non-affiliation credit sit in the bottom corners.
@@ -35,15 +35,16 @@ use cindral_core::lang::Lang;
 use crate::context::Ui;
 use crate::geom::Rect;
 use crate::menus::common::Gui;
-use crate::menus::panorama::{PanoramaBackground, PanoramaView};
-use crate::modern::{draw_text, theme, vignette, Align, HoverFade, ModernButton};
+use crate::menus::dusk::draw_dusk;
+use crate::menus::panorama::PanoramaView;
+use crate::modern::{draw_text, theme, Align, HoverFade, ModernButton};
 
 use super::{TitleInfo, TitleOutcome};
 
 /// How many vertical strips draw the shade behind the column.
 const SHADE_STRIPS: u32 = 64;
 /// Opacity of the shade at the left edge.
-const SHADE_STRENGTH: f32 = 0.62;
+const SHADE_STRENGTH: f32 = 0.55;
 
 /// The buttons of the screen, in [`ModernTitle::fades`] order.
 const BUTTONS: [TitleOutcome; 3] = [
@@ -52,11 +53,12 @@ const BUTTONS: [TitleOutcome; 3] = [
     TitleOutcome::Quit,
 ];
 
-/// The modern title screen state: the panorama clock, the hover fades and the
+/// The modern title screen state: the clock of the landscape, the hover fades and the
 /// opening animation.
 #[derive(Debug, Clone, Default)]
 pub struct ModernTitle {
-    panorama: PanoramaBackground,
+    /// Ticks the landscape has drifted.
+    ticks: u32,
     fades: [HoverFade; BUTTONS.len()],
     hovered: [bool; BUTTONS.len()],
     /// Ticks the opening has run, up to [`INTRO_TICKS`]; they only count
@@ -67,7 +69,7 @@ pub struct ModernTitle {
 }
 
 impl ModernTitle {
-    /// Creates the screen with the panorama at its start angle.
+    /// Creates the screen at the start of its opening.
     #[must_use]
     pub fn new() -> Self {
         Self::default()
@@ -86,9 +88,9 @@ impl ModernTitle {
         self.unfocused = false;
     }
 
-    /// Advances the panorama, the hover fades and the opening by one game tick.
+    /// Advances the landscape, the hover fades and the opening by one game tick.
     pub fn tick(&mut self) {
-        self.panorama.tick();
+        self.ticks = self.ticks.wrapping_add(1);
         if !self.unfocused {
             self.intro_ticks = (self.intro_ticks + 1).min(INTRO_TICKS);
         }
@@ -115,20 +117,20 @@ impl ModernTitle {
         self.fades[index].level(1.0)
     }
 
-    /// Draws one frame and returns the entry the player chose, with the
-    /// panorama the renderer must draw below the UI.
+    /// Draws one frame and returns the entry the player chose. This
+    /// screen covers the window itself, so there is never a panorama to draw.
     pub fn show(
         &mut self,
         ui: &mut Ui,
         lang: &Lang,
         info: &TitleInfo<'_>,
     ) -> (Option<TitleOutcome>, Option<PanoramaView>) {
-        let view = self.panorama.draw(ui, info.panorama, info.partial_tick);
         let viewport = ui.viewport();
         let gui = Gui::new(viewport);
         let layout = modern_title_layout(viewport);
         let brand = info.brand_font;
-        vignette(ui, viewport);
+        let time = self.ticks as f32 + info.partial_tick;
+        draw_dusk(ui, time, gui.scale);
         left_shade(ui, viewport);
 
         let elapsed = self.intro_elapsed(info.partial_tick);
@@ -191,12 +193,12 @@ impl ModernTitle {
             .into_iter()
             .zip(responses)
             .find_map(|(outcome, response)| response.clicked.then_some(outcome));
-        (outcome, view)
+        (outcome, None)
     }
 }
 
 /// Darkens the left part of `viewport`, strongest at the edge and fading to
-/// nothing, so the column reads over any panorama.
+/// nothing, so the column reads over the sky.
 fn left_shade(ui: &mut Ui, viewport: Rect) {
     let width = viewport.width * layout::SHADE_SHARE;
     let strip = width / SHADE_STRIPS as f32;

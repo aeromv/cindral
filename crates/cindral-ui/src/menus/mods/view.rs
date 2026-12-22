@@ -6,6 +6,8 @@
 //! its registry into these plain types (texts already translated) and applies
 //! the [`ModsOutcome`] the menu answers with.
 
+use crate::mod_widget::ModWidgetView;
+
 use super::hud_layer::{HudEditorOutcome, HudEditorView};
 
 /// The value of a setting as the menu edits it.
@@ -17,6 +19,25 @@ pub enum ModValue {
     Number(f32),
     /// The key of a choice, or a `#rrggbb` color.
     Text(String),
+    /// The rows of an ordered list, in their new order.
+    List(Vec<ListRowView>),
+}
+
+/// One row of an ordered list setting.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ListRowView {
+    /// Identifier sent back with the list.
+    pub id: String,
+    /// Translated name.
+    pub label: String,
+    /// Whether it is on.
+    pub shown: bool,
+    /// In the right column rather than the left one.
+    pub right: bool,
+    /// `#rrggbb` of its labels.
+    pub label_color: String,
+    /// `#rrggbb` of its values.
+    pub value_color: String,
 }
 
 /// How a setting is edited, with its current state.
@@ -44,6 +65,13 @@ pub enum SettingControl {
     },
     /// A `#rrggbb` color.
     Color(String),
+    /// Items to show or hide, order, put in a column and color.
+    List {
+        /// Translated letters of the left and the right column.
+        columns: [String; 2],
+        /// The items, in order.
+        rows: Vec<ListRowView>,
+    },
 }
 
 /// One setting of a mod.
@@ -72,6 +100,31 @@ pub struct ModCardView {
     pub enabled: bool,
     /// The options of the mod, in display order.
     pub settings: Vec<SettingView>,
+    /// What stands for the mod on its card.
+    pub picture: ModPicture,
+}
+
+/// What stands for a mod: its own widget with sample values, or something of
+/// Minecraft, an item or a sprite of its screens. Any may be missing (no
+/// widget, or no assets yet).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ModPicture {
+    /// The widget of a HUD mod as the game draws it; its position and scale
+    /// are the menu's to choose.
+    pub widget: Option<ModWidgetView>,
+    /// The icon key of the item.
+    pub item: Option<u64>,
+    /// A sprite of the GUI atlas; it wins over the item.
+    pub sprite: Option<ModSprite>,
+}
+
+/// A sprite that stands for a mod, such as the ping bars of the player list.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ModSprite {
+    /// The source rectangle in atlas coordinates.
+    pub src: [f32; 4],
+    /// Width over height, so that it keeps its shape.
+    pub aspect: f32,
 }
 
 /// Everything the menu lists.

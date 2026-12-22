@@ -8,7 +8,7 @@ use cindral_world::{BlockKind, BlockState, ChunkPos};
 
 use crate::face::{Face, FaceDef, ALL_FACES, FACE_DEFS};
 use crate::lighting::{quad_light, Lighting};
-use crate::visibility::Connectivity;
+use crate::visibility::{Connectivity, OpaqueCells};
 use crate::{fluid, tint, BlockSource, Mesh, Vertex};
 
 /// Builds the mesh for one chunk column with the legacy procedural cubes.
@@ -51,7 +51,9 @@ pub fn mesh_chunk_lit<S: BlockSource + ?Sized>(
 /// bottom, and returns the mesh with its [`SectionSpan`]s.
 ///
 /// The order of the cells (y, then z, then x) is the one the mesher always
-/// had; a section that holds only air is skipped without reading a block.
+/// had; a section that holds only air is skipped without reading a block, and
+/// so is an opaque block shut in by six others: most of the ground, of which
+/// nothing shows.
 pub(crate) fn mesh_sections<S: BlockSource + ?Sized>(
     pos: ChunkPos,
     source: &S,
@@ -60,17 +62,27 @@ pub(crate) fn mesh_sections<S: BlockSource + ?Sized>(
     let mut mesh = Mesh::default();
     for section in 0..16_usize {
         let start = mesh.section_start();
-        if !source.section_is_empty(pos, section) {
+        let connectivity = if !source.section_is_empty(pos, section) {
+            let cells = OpaqueCells::of_section(source, pos, section);
             let (base_x, base_y, base_z) = (pos.x * 16, section as i32 * 16, pos.z * 16);
-            for y in base_y..base_y + 16 {
-                for z in base_z..base_z + 16 {
-                    for x in base_x..base_x + 16 {
-                        emit(&mut mesh, [x, y, z]);
+            for y in 0..16 {
+                for z in 0..16 {
+                    let mut seen = !cells.buried(y, z) & 0xFFFF;
+                    while seen != 0 {
+                        let x = seen.trailing_zeros() as i32;
+                        seen &= seen - 1;
+                        emit(
+                            &mut mesh,
+                            [base_x + x, base_y + y as i32, base_z + z as i32],
+                        );
                     }
                 }
             }
-        }
-        mesh.finish_section(start, Connectivity::of_section(source, pos, section));
+            Connectivity::of_cells(&cells)
+        } else {
+            Connectivity::OPEN
+        };
+        mesh.finish_section(start, connectivity);
     }
     mesh
 }

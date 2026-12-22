@@ -4,7 +4,7 @@
 //! (ADR-0065): measures each one, resolves its placement on the screen and hands
 //! over a [`ModWidgetView`].
 
-use cindral_builtin_mods::{HudStyle, HudWidget, Shadow};
+use cindral_builtin_mods::{HudContent, HudStyle, HudWidget, Shadow};
 use cindral_render::{
     gui_scale, measure_mod_widget_view, ModCell, ModLabel, ModLine, ModTick, ModWidgetView,
     ShadowStyle, WidgetStyle,
@@ -33,6 +33,63 @@ fn widget_style(style: &HudStyle) -> WidgetStyle {
     }
 }
 
+/// What the renderer draws for `content`, at the origin and at scale 1.
+pub(crate) fn widget_view(content: &HudContent, icons: &ModIcons<'_>) -> ModWidgetView {
+    let lines: Vec<ModLine> = content
+        .lines()
+        .iter()
+        .map(|line| ModLine {
+            icon: icons.resolve(line.icon),
+            detail: line.detail.clone(),
+            detail_color: line.detail_color,
+            inline_detail: line.inline_detail,
+            stacked_icon: line.stacked_icon,
+            ..ModLine::new(line.text.as_str(), line.color)
+        })
+        .collect();
+    let cells: Vec<ModCell> = content
+        .cells()
+        .iter()
+        .map(|cell| ModCell {
+            rect: cell.rect,
+            light: cell.light,
+            color: cell.color,
+            text: cell.text.clone(),
+            detail: cell.detail.clone(),
+            bar: cell.bar,
+        })
+        .collect();
+    let labels = content
+        .labels()
+        .iter()
+        .map(|label| ModLabel {
+            at: label.at,
+            text: label.text.clone(),
+            color: label.color,
+            alpha: label.alpha,
+            scale: label.scale,
+        })
+        .collect();
+    let ticks = content
+        .ticks()
+        .iter()
+        .map(|tick| ModTick {
+            rect: tick.rect,
+            color: tick.color,
+            alpha: tick.alpha,
+        })
+        .collect();
+    ModWidgetView {
+        lines,
+        cells,
+        labels,
+        ticks,
+        reserve: content.reserve,
+        style: widget_style(&content.style),
+        ..ModWidgetView::default()
+    }
+}
+
 /// The views of `widgets` on a window of `display` pixels.
 ///
 /// The placement is resolved in GUI units (window size divided by the GUI scale),
@@ -52,61 +109,7 @@ pub fn mod_widget_views<'a>(
     let mut views: Vec<_> = widgets
         .filter(|widget| !widget.content.is_empty())
         .map(|widget| {
-            let lines: Vec<ModLine> = widget
-                .content
-                .lines()
-                .iter()
-                .map(|line| ModLine {
-                    icon: icons.resolve(line.icon),
-                    detail: line.detail.clone(),
-                    detail_color: line.detail_color,
-                    inline_detail: line.inline_detail,
-                    stacked_icon: line.stacked_icon,
-                    ..ModLine::new(line.text.as_str(), line.color)
-                })
-                .collect();
-            let cells: Vec<ModCell> = widget
-                .content
-                .cells()
-                .iter()
-                .map(|cell| ModCell {
-                    rect: cell.rect,
-                    pressed: cell.pressed,
-                    color: cell.color,
-                    text: cell.text.clone(),
-                })
-                .collect();
-            let labels = widget
-                .content
-                .labels()
-                .iter()
-                .map(|label| ModLabel {
-                    at: label.at,
-                    text: label.text.clone(),
-                    color: label.color,
-                    alpha: label.alpha,
-                    scale: label.scale,
-                })
-                .collect();
-            let ticks = widget
-                .content
-                .ticks()
-                .iter()
-                .map(|tick| ModTick {
-                    rect: tick.rect,
-                    color: tick.color,
-                    alpha: tick.alpha,
-                })
-                .collect();
-            let mut view = ModWidgetView {
-                lines,
-                cells,
-                labels,
-                ticks,
-                reserve: widget.content.reserve,
-                style: widget_style(&widget.content.style),
-                ..ModWidgetView::default()
-            };
+            let mut view = widget_view(widget.content, icons);
             // Measured at scale 1: `HudPlacement::rect` applies the widget scale.
             let rect = widget
                 .placement

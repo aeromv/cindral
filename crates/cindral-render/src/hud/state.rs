@@ -11,6 +11,7 @@ use std::time::Instant;
 
 use super::overlay_views::{ActionBarView, BossView, SidebarView, TabListView, TitleView};
 use cindral_game::chat::{ClickEvent, HoverEvent};
+use cindral_game::debug_f3::LineStyle;
 use cindral_game::hud::{vitals_view, BottomBar, HeldNameView, VitalsInput, VitalsView};
 use cindral_game::inventory::effect_list::EffectLine;
 use cindral_game::server::effects::ActiveEffect;
@@ -112,18 +113,58 @@ pub struct HudState {
     pub show_health_number: bool,
     /// Hide numeric sidebar ranks and leave the server's text.
     pub hide_sidebar_scores: bool,
+    /// The size of the sidebar, `1.0` as in the game.
+    pub sidebar_scale: f32,
     /// Extra GUI units of space below chat history for lower HUD widgets.
     pub chat_hud_clearance: u32,
 }
 
 /// The two columns of the vanilla F3 screen, as built by
 /// `cindral_game::debug_f3::DebugF3Lines`.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct DebugF3View {
     /// The left column; empty strings are blank rows.
     pub left: Vec<String>,
     /// The right column; may carry the `\u{a7}a` / `\u{a7}c` colour prefixes.
     pub right: Vec<String>,
+    /// How Better F3 draws the columns; `None` is the vanilla look.
+    pub style: Option<DebugF3Style>,
+}
+
+impl DebugF3View {
+    /// Keeps the lines `keep` accepts in both columns, each with its style.
+    pub fn retain(&mut self, keep: impl Fn(&str) -> bool) {
+        let filter = |lines: &mut Vec<String>, styles: Option<&mut Vec<LineStyle>>| {
+            if let Some(styles) = styles {
+                let mut kept = lines.iter().map(|line| keep(line));
+                styles.retain(|_| kept.next().unwrap_or(true));
+            }
+            lines.retain(|line| keep(line));
+        };
+        let (left, right) = match &mut self.style {
+            Some(style) => (Some(&mut style.left), Some(&mut style.right)),
+            None => (None, None),
+        };
+        filter(&mut self.left, left);
+        filter(&mut self.right, right);
+    }
+}
+
+/// The look of the Better F3 screen.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DebugF3Style {
+    /// One style per line of the left column.
+    pub left: Vec<LineStyle>,
+    /// One style per line of the right column.
+    pub right: Vec<LineStyle>,
+    /// Draw the vanilla text shadow.
+    pub shadow: bool,
+    /// The band behind each line, `None` for no band.
+    pub band: Option<cindral_ui::Color>,
+    /// Size of the screen, `1.0` is vanilla.
+    pub scale: f32,
+    /// How far the columns have slid in, `0.0` out of the screen to `1.0`.
+    pub slide: f32,
 }
 
 /// The timers the Lagometer graphs, in microseconds, oldest sample first.
@@ -291,6 +332,7 @@ impl Default for HudState {
             small_boss_bar: false,
             show_health_number: false,
             hide_sidebar_scores: false,
+            sidebar_scale: 1.0,
             chat_hud_clearance: 0,
         }
     }

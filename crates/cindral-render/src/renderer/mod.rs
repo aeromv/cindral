@@ -232,9 +232,11 @@ pub struct Renderer {
     terrain_pipeline: wgpu::RenderPipeline,
     /// The opaque pipeline without `discard`, for the quads whose texture has
     /// no cutout texel (F2-2a).
-    terrain_solid_pipeline: wgpu::RenderPipeline,
-    chunk_transparent_pipeline: wgpu::RenderPipeline,
-    chunk_cutout_pipeline: wgpu::RenderPipeline,
+    /// The pipelines of the chunk passes, rebuilt when large textures come
+    /// or go.
+    chunk_pipelines: pipelines::ChunkPipelines,
+    /// What [`Self::chunk_pipelines`] is built from.
+    terrain_shader: wgpu::ShaderModule,
     /// The index buffer every chunk pass is drawn with (F2-2d).
     quad_indices: QuadIndices,
     /// Which layers of the bound block array need the alpha test: the

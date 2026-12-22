@@ -11,10 +11,12 @@ use crate::draw::Color;
 /// `wanted_px / BRAND_PIXEL_SIZE`.
 pub use crate::brand_font::BRAND_PIXEL_SIZE;
 
-/// Fill of buttons and panels at rest: warm charcoal glass.
-pub const SURFACE: Color = [0.12, 0.115, 0.12, 0.66];
+/// Fill of buttons and panels at rest: warm basalt.
+pub const SURFACE: Color = [0.215, 0.193, 0.184, 0.80];
+/// Fill of what is sunk into a panel: fields, and the picture of a mod.
+pub const WELL: Color = [0.058, 0.051, 0.050, 0.92];
 /// Fill of a hovered button.
-pub const SURFACE_HOVER: Color = [0.20, 0.17, 0.155, 0.88];
+pub const SURFACE_HOVER: Color = [0.315, 0.272, 0.252, 0.92];
 /// Fill of a disabled button.
 pub const SURFACE_DISABLED: Color = [0.06, 0.06, 0.07, 0.32];
 /// The highlight colour of the brand: ember orange.
@@ -34,8 +36,6 @@ pub const BACKDROP_BOTTOM: Color = [0.030, 0.028, 0.032, 1.0];
 /// Factor applied to the alpha of text and icons on a disabled widget.
 pub const DISABLED_OPACITY: f32 = 0.4;
 
-/// Corner radius of buttons and panels.
-pub const RADIUS: f32 = 2.5;
 /// The gap between neighbouring widgets and between an icon and its label.
 pub const SPACING: f32 = 4.0;
 /// Height of a standard button.

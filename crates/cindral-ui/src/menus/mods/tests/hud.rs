@@ -94,14 +94,15 @@ fn a_drag_that_starts_under_the_panel_places_nothing() {
 }
 
 #[test]
-fn a_widget_beside_the_open_panel_is_still_movable() {
-    // The panel fills the width of the test screen; the hotbar strip under it
-    // is free.
-    let panel = mods_layout(VIEWPORT).panel;
+fn the_open_panel_hides_the_widgets_and_the_first_page_moves_them() {
     let position = [100.0, 215.0];
-    assert!(inside(position)[1] > panel.bottom());
     let view = view_with(vec![widget("fps", position)]);
-    let outcome = drag_from(&mut on_list(), &view, inside(position));
+    assert_eq!(
+        drag_from(&mut on_list(), &view, inside(position)),
+        None,
+        "behind the panel nothing is drawn or grabbed"
+    );
+    let outcome = drag_from(&mut ModsScreen::default(), &view, inside(position));
     let Some(ModsOutcome::Hud(HudEditorOutcome::Placed { id, rect, .. })) = outcome else {
         panic!("expected a placement, got {outcome:?}");
     };
@@ -112,10 +113,9 @@ fn a_widget_beside_the_open_panel_is_still_movable() {
 
 #[test]
 fn the_gear_of_a_widget_opens_the_settings_of_its_mod() {
-    // The widget stands left of the panel; its mod is the first card.
     let position = [2.0, 40.0];
     let view = view_with(vec![widget("fps", position)]);
-    let mut screen = on_list();
+    let mut screen = ModsScreen::default();
     // The pointer over the widget makes the gear appear.
     show_view(
         &mut screen,

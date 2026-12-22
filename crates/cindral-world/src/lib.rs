@@ -34,6 +34,7 @@ pub mod block;
 pub mod chunk;
 mod chunk_map;
 pub mod error;
+pub mod fast_hash;
 pub mod fluid;
 pub mod light;
 pub mod pos;

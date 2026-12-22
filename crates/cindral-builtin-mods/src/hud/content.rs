@@ -51,12 +51,16 @@ pub struct HudLine {
 pub struct HudCell {
     /// `[x, y, width, height]` in GUI units, from the top-left corner of the widget.
     pub rect: [f32; 4],
-    /// Whether the box is lit (the key is held).
-    pub pressed: bool,
+    /// How lit the box is: `1.0` while the key is held, fading to `0.0` after.
+    pub light: f32,
     /// Color of the text as `0xRRGGBB`.
     pub color: u32,
     /// The text, centered in the box.
     pub text: String,
+    /// A second text under the first, empty for none.
+    pub detail: String,
+    /// Draws a short bar instead of a text: the space bar.
+    pub bar: bool,
 }
 
 /// A text placed freely in a widget, centered on a point and faded: the numbers
@@ -121,7 +125,7 @@ impl HudContent {
         self.reserve = [0.0; 2];
     }
 
-    /// Starts a new line of the given color and returns its (empty) text to write into.
+    /// Starts a new line of the given color and returns the text to write into.
     pub fn line(&mut self, color: u32) -> &mut String {
         &mut self.icon_line(HudIcon::None, color).text
     }
@@ -144,18 +148,20 @@ impl HudContent {
         line
     }
 
-    /// Starts a new box at `rect` and returns its (empty) text to write into.
-    pub fn cell(&mut self, rect: [f32; 4], pressed: bool, color: u32) -> &mut String {
+    /// Starts a new box at `rect` and returns the text to write into.
+    pub fn cell(&mut self, rect: [f32; 4], light: f32, color: u32) -> &mut HudCell {
         if self.cells_used == self.cells.len() {
             self.cells.push(HudCell::default());
         }
         let cell = &mut self.cells[self.cells_used];
         self.cells_used += 1;
         cell.rect = rect;
-        cell.pressed = pressed;
+        cell.light = light;
         cell.color = color;
+        cell.bar = false;
         cell.text.clear();
-        &mut cell.text
+        cell.detail.clear();
+        cell
     }
 
     /// Starts a new free text centered on `at` and returns its (empty) text to
@@ -287,18 +293,18 @@ mod tests {
     #[test]
     fn cells_are_kept_in_order_and_cleared_with_the_lines() {
         let mut c = HudContent::default();
-        c.cell([0.0, 0.0, 22.0, 22.0], true, 1).push('W');
-        c.cell([24.0, 0.0, 22.0, 22.0], false, 2).push('A');
+        c.cell([0.0, 0.0, 22.0, 22.0], 1.0, 1).text.push('W');
+        c.cell([24.0, 0.0, 22.0, 22.0], 0.0, 2).text.push('A');
         let cells: Vec<_> = c
             .cells()
             .iter()
-            .map(|k| (k.text.as_str(), k.pressed))
+            .map(|k| (k.text.as_str(), k.light > 0.5))
             .collect();
         assert_eq!(cells, [("W", true), ("A", false)]);
         c.clear();
         assert!(c.cells().is_empty());
         assert_eq!(
-            c.cell([0.0; 4], false, 0),
+            c.cell([0.0; 4], 0.0, 0).text,
             "",
             "a reused box has no old text"
         );

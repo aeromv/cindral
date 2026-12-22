@@ -13,6 +13,7 @@ mod settings;
 
 use super::card::controls;
 use super::layout::{card_rect, columns, item_rect};
+use super::ordered_list::{part_rect, Part};
 use super::settings_panel::{choice_button, row_rect, slider_track, swatch_rect, toggle_track};
 use super::*;
 use crate::draw::DrawCommand;
@@ -29,6 +30,7 @@ fn card(id: &str, name: &str, category: usize, settings: Vec<SettingView>) -> Mo
         category,
         enabled: false,
         settings,
+        picture: ModPicture::default(),
     }
 }
 
@@ -113,11 +115,7 @@ fn show(screen: &mut ModsScreen, input: UiInput) -> Option<ModsOutcome> {
 
 fn texts(screen: &mut ModsScreen, view: &ModsView) -> Vec<String> {
     let atlas = FontAtlas::fallback();
-    let lang = Lang::from_texts(
-        "en_US",
-        Some("cindral.mods.state.enabled=Enabled\ncindral.mods.state.disabled=Disabled"),
-        None,
-    );
+    let lang = Lang::from_texts("en_US", None, None);
     frame(UiInput::default(), |ui| {
         screen.show(ui, (&atlas, &atlas), &lang, view, (&no_snap, 0.0));
         ui.draw()
@@ -161,9 +159,9 @@ fn the_panel_is_centred_and_holds_every_part() {
     let half_unit = layout.scale * 0.5;
     assert!((layout.panel.x + layout.panel.width * 0.5 - centre).abs() <= half_unit);
     for part in [
-        layout.sidebar,
+        layout.bar,
+        layout.brand,
         layout.edit,
-        layout.header,
         layout.close,
         layout.search,
         layout.filter,
@@ -177,7 +175,7 @@ fn the_panel_is_centred_and_holds_every_part() {
     }
     assert!(layout.search.bottom() <= layout.list.y);
     assert!(layout.search.right() <= layout.filter.x);
-    assert!(layout.mod_header.bottom() <= layout.detail.y);
+    assert!(layout.mod_header.right() <= layout.detail.x);
 }
 
 #[test]

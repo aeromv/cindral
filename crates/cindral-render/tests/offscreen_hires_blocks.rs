@@ -94,7 +94,7 @@ fn a_large_texture_replaces_the_shrunk_copy_and_keeps_its_detail() {
     assert_eq!(left, right, "the copy is one flat colour");
 
     renderer
-        .set_hires_blocks(4, &[(1, &large())])
+        .set_hires_blocks(4, &[(1, &large())], false)
         .expect("large texture");
     let [left, right] = probe(&mut renderer, 1);
     assert!(left[1] > 200 && left[0] < 60, "green half: {left:?}");
@@ -106,7 +106,7 @@ fn a_large_texture_replaces_the_shrunk_copy_and_keeps_its_detail() {
 fn a_layer_without_a_large_copy_keeps_the_block_array() {
     let mut renderer = renderer();
     renderer
-        .set_hires_blocks(4, &[(1, &large())])
+        .set_hires_blocks(4, &[(1, &large())], false)
         .expect("large texture");
     let [left, right] = probe(&mut renderer, 0);
     assert!(left[0] > 200 && left[2] < 60, "layer 0 stays red: {left:?}");
@@ -118,7 +118,7 @@ fn a_layer_without_a_large_copy_keeps_the_block_array() {
 fn a_new_block_array_forgets_the_large_textures_of_the_old_one() {
     let mut renderer = renderer();
     renderer
-        .set_hires_blocks(4, &[(1, &large())])
+        .set_hires_blocks(4, &[(1, &large())], false)
         .expect("large texture");
     renderer.set_block_atlas(2, 2, 2, &atlas()).expect("atlas");
     let [left, right] = probe(&mut renderer, 1);
@@ -130,7 +130,9 @@ fn a_new_block_array_forgets_the_large_textures_of_the_old_one() {
 #[ignore = "requires a GPU adapter"]
 fn a_wrong_pixel_count_is_refused_and_changes_nothing() {
     let mut renderer = renderer();
-    assert!(renderer.set_hires_blocks(4, &[(1, &[0; 10])]).is_err());
+    assert!(renderer
+        .set_hires_blocks(4, &[(1, &[0; 10])], true)
+        .is_err());
     let [left, _] = probe(&mut renderer, 1);
     assert!(
         left[2] > 200 && left[0] < 60,

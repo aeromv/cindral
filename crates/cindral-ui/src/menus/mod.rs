@@ -18,6 +18,7 @@ mod common;
 pub mod confirm;
 pub mod connecting;
 pub mod disconnected;
+pub(crate) mod dusk;
 mod hover_arrows;
 pub mod loading;
 pub mod mods;
@@ -53,8 +54,8 @@ pub use disconnected::{DisconnectedOutcome, DisconnectedScreen};
 pub use loading::{LoadingScreen, LoadingView};
 pub use mods::{
     landing_layout, mods_layout, HudEditorOutcome, HudEditorView, HudEntryView, HudPresetKind,
-    HudWidgetView, ModCardView, ModValue, ModsLayout, ModsOutcome, ModsScreen, ModsView,
-    SettingControl, SettingView, Snap,
+    HudWidgetView, ListRowView, ModCardView, ModPicture, ModSprite, ModValue, ModsLayout,
+    ModsOutcome, ModsScreen, ModsView, SettingControl, SettingView, Snap,
 };
 pub use pack_mode::ResourcePackMode;
 pub use panorama::{

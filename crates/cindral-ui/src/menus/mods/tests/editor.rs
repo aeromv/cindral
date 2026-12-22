@@ -384,15 +384,15 @@ fn the_settings_tab_shows_only_what_the_widget_has() {
     screen.editor.tab = TAB_SETTINGS;
     let shown = texts(&mut screen, &editor_view());
     // `fps` has options (see `view()`), so it has a look to edit.
-    assert!(has_text(&shown, "CINDRAL.MODS.EDITOR.APPEARANCE"));
-    assert!(has_text(&shown, "CINDRAL.MODS.EDITOR.POSITION"));
+    assert!(has_text(&shown, "cindral.mods.editor.appearance"));
+    assert!(has_text(&shown, "cindral.mods.editor.position"));
 
     // `ping` is off and has no card here: neither a place nor a look.
     screen.hud.select(Some("ping".into()));
     let shown = texts(&mut screen, &editor_view());
-    assert!(!has_text(&shown, "CINDRAL.MODS.EDITOR.POSITION"));
-    assert!(!has_text(&shown, "CINDRAL.MODS.EDITOR.APPEARANCE"));
-    assert!(has_text(&shown, "CINDRAL.MODS.EDITOR.BEHAVIOR"));
+    assert!(!has_text(&shown, "cindral.mods.editor.position"));
+    assert!(!has_text(&shown, "cindral.mods.editor.appearance"));
+    assert!(has_text(&shown, "cindral.mods.editor.behavior"));
 
     screen.hud.select(None);
     let shown = texts(&mut screen, &editor_view());

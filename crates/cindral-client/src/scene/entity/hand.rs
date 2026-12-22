@@ -3,9 +3,12 @@
 //! The first-person arm mesh.
 
 use cindral_game::hand::HandPose;
-use cindral_model::entity::HumanoidModel;
+use cindral_model::entity::{HumanoidModel, TextureSlot};
 use cindral_render::EntityVertex;
 use glam::{Mat4, Vec3};
+
+use super::skin_layers::ArmVoxels;
+use super::skins::SkinLookup;
 
 /// The vertices of the first-person arm in camera space.
 ///
@@ -36,6 +39,23 @@ pub fn hand_vertices(
             light: HAND_LIGHT,
         })
         .collect()
+}
+
+/// [`hand_vertices`] for the hand drawn with `skin`, with a voxel sleeve when
+/// the 3D Skin Layers mod asks for it.
+pub(super) fn skinned_hand_vertices(
+    pose: &HandPose,
+    bob: Mat4,
+    skin: (TextureSlot, bool, u8),
+    skins: &dyn SkinLookup,
+) -> Vec<EntityVertex> {
+    let (sleeves, flat) = ArmVoxels::new(skin, skins);
+    let mut vertices = hand_vertices(pose, bob, (skin.1, flat));
+    if let Some(sleeves) = sleeves.filter(|_| pose.shows_arm) {
+        let to_camera = bob * pose.arm_matrix();
+        sleeves.append(false, &to_camera, HAND_LIGHT, &mut vertices);
+    }
+    vertices
 }
 
 /// The packed light of the hand (bits 4..=7 are the sky light).

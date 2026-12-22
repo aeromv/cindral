@@ -13,6 +13,8 @@
 //! texts are original Cindral or generic player names.
 
 use cindral_assets::GuiAtlas;
+
+use crate::resources::models::ModelResources;
 use cindral_core::lang::Lang;
 use cindral_game::chat::ChatInput;
 use cindral_game::hud::{vitals_view, BottomBar, VitalsInput};
@@ -214,6 +216,7 @@ fn scripted_packets() -> Vec<PlayEvent> {
 /// The HUD of the demo: the vitals and the hotbar around the server data.
 fn scene_hud() -> HudState {
     let mut hud = hud_after(scripted_packets(), PLAYER, SCENE_TICKS);
+    hud.show_health_number = true;
     hud.vitals = Some(vitals_view(&VitalsInput {
         health: 14.0,
         food: 17,
@@ -336,6 +339,8 @@ fn is_menu_view(view: &str) -> bool {
             | "achievements"
             | "mods"
             | "mods_list"
+            | "mods-rows"
+            | "mods-settings"
             | "hud-editor"
             | "hud-editor-list"
     )
@@ -375,7 +380,9 @@ fn menu_scene(
         "disconnected" => Screen::Disconnected,
         "stats" | "stats-blocks" | "stats-items" => Screen::Stats,
         "achievements" => Screen::Achievements,
-        "mods" | "mods_list" | "hud-editor" | "hud-editor-list" => Screen::Mods,
+        "mods" | "mods_list" | "mods-rows" | "mods-settings" | "hud-editor" | "hud-editor-list" => {
+            Screen::Mods
+        }
         _ => Screen::ServerList,
     };
     let lang = crate::language::load(Lang::DEFAULT_CODE);
@@ -383,11 +390,21 @@ fn menu_scene(
         flow.begin_add(&lang);
     }
     let stats = stats::sample_statistics();
-    let mods = if screen == Screen::Mods {
-        mods::view(&lang, atlas, (width, height))
+    let mut mods = if screen == Screen::Mods {
+        mods::view(
+            &lang,
+            atlas,
+            (width, height),
+            &crate::mods::icons::ModIcons {
+                items: Some(items),
+                gui_atlas,
+                ..Default::default()
+            },
+        )
     } else {
         cindral_ui::menus::ModsView::default()
     };
+    mods.cards_layout = view != "mods-rows";
     if screen == Screen::Disconnected {
         let refused = ConnectionEnd::from_error(
             EndPhase::Connecting,
@@ -429,7 +446,8 @@ fn menu_scene(
         ui.recycle_output(output);
     }
     match view {
-        "mods_list" => flow.open_mods_list(),
+        "mods_list" | "mods-rows" => flow.open_mods_list(),
+        "mods-settings" => flow.open_mod("keystrokes"),
         "hud-editor" => flow.open_hud_editor(Some("cps")),
         "hud-editor-list" => flow.open_hud_editor(None),
         _ => {}
@@ -565,7 +583,7 @@ fn build(
         }
         "title" | "title-modern" | "title-update" | "servers" | "server-edit" | "connecting"
         | "disconnected" | "stats" | "stats-blocks" | "stats-items" | "achievements" | "mods"
-        | "mods_list" | "hud-editor" | "hud-editor-list" => {
+        | "mods_list" | "mods-rows" | "mods-settings" | "hud-editor" | "hud-editor-list" => {
             let items = ItemView::new(None, DialFrames::default());
             let scene = (None, None, items);
             let fonts = (atlas, None);
@@ -728,7 +746,20 @@ pub fn run(args: &Args) -> Result<(), ClientError> {
         HUD_VIEWS[0]
     };
     let font = themed_font(view, ui_font::load(), args.height);
-    let gui_atlas = crate::resources::official::load_gui_atlas();
+    // As a new player sees it: with the built-in pack, unless others are named.
+    let builtin = [std::path::PathBuf::from(cindral_assets::cindral_pack::ID)];
+    let packs = if args.resource_packs.is_empty() {
+        &builtin[..]
+    } else {
+        &args.resource_packs
+    };
+    let resources = ModelResources::load_with_pack_paths(packs).ok();
+    let gui_atlas = Some(crate::resources::official::grow_atlas(
+        resources
+            .as_ref()
+            .map(|loaded| loaded.resources().gui_atlas()),
+        &[],
+    ));
     // The server list shows an icon of its own, so its atlas grows by one.
     let gui_atlas = match view {
         "servers" => Some(crate::resources::official::grow_atlas(
@@ -768,7 +799,7 @@ pub fn run(args: &Args) -> Result<(), ClientError> {
         font.source
     };
     let items = stats::needs_items(view)
-        .then(|| stats::load_items(&mut renderer))
+        .then(|| stats::load_items(&mut renderer, resources.as_ref()?))
         .flatten();
     let (mut demo, panorama) = if is_menu_view(view) {
         let textures = if matches!(view, "title" | "title-modern" | "title-update") {

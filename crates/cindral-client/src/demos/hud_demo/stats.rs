@@ -18,7 +18,16 @@ use crate::resources::models::ModelResources;
 pub(crate) fn needs_items(view: &str) -> bool {
     matches!(
         view,
-        "stats" | "stats-blocks" | "stats-items" | "achievements" | "mods" | "mods_list"
+        "stats"
+            | "stats-blocks"
+            | "stats-items"
+            | "achievements"
+            | "mods"
+            | "mods_list"
+            | "mods-rows"
+            | "mods-settings"
+            | "hud-editor"
+            | "hud-editor-list"
     )
 }
 
@@ -83,10 +92,12 @@ pub(crate) fn sample_statistics() -> Vec<(String, i32)> {
         .collect()
 }
 
-/// Loads the item models of the user's jar and gives `renderer` the block
-/// atlas their icons are drawn from; `None` without a jar.
-pub(crate) fn load_items(renderer: &mut Renderer) -> Option<Arc<ItemResources>> {
-    let resources = ModelResources::load().ok()?;
+/// Gives `renderer` the textures the item icons are drawn from and returns the
+/// item models; `None` when it takes no such textures.
+pub(crate) fn load_items(
+    renderer: &mut Renderer,
+    resources: &ModelResources,
+) -> Option<Arc<ItemResources>> {
     let atlas = resources.atlas();
     renderer
         .set_block_atlas(
@@ -95,6 +106,14 @@ pub(crate) fn load_items(renderer: &mut Renderer) -> Option<Arc<ItemResources>> 
             atlas.layers(),
             atlas.pixels(),
         )
+        .ok()?;
+    let large: Vec<(u32, &[u8])> = atlas
+        .hires_layers()
+        .iter()
+        .map(|one| (one.layer, one.pixels.as_slice()))
+        .collect();
+    renderer
+        .set_hires_blocks(atlas.hires_edge(), &large, false)
         .ok()?;
     Some(resources.items())
 }

@@ -7,9 +7,10 @@
 //! 1. the **landing** page: the logo, the "CINDRAL" wordmark and one **Mods**
 //!    button over the game, with a close cross in the top right corner of the
 //!    screen. Used by the HUD demo; gameplay starts on the list.
-//! 2. the **list**: a panel with a sidebar of categories, a search box, an
-//!    All / Enabled filter and a grid of cards, each with an on/off switch and
-//!    a gear that opens
+//! 2. the **list**: a panel with the categories along its top, a search box,
+//!    an All / Enabled filter and a grid of cards. A card shows the mod itself
+//!    (its widget, or a Minecraft item); a click switches it on or off, and its
+//!    gear opens
 //! 3. the **settings** page of that mod, generated from its [`SettingView`]s.
 //!
 //! Gameplay opens the list directly. The cross closes the menu, and Escape
@@ -33,15 +34,17 @@ mod landing_layout;
 mod layout;
 mod list;
 mod motion;
+mod ordered_list;
 mod pages;
+mod picture;
 mod scrollbar;
 mod search;
 mod segmented;
 mod settings_panel;
-mod sidebar;
 mod style;
 #[cfg(test)]
 mod tests;
+mod topbar;
 mod view;
 
 pub use hud_layer::{
@@ -49,12 +52,14 @@ pub use hud_layer::{
 };
 pub use landing_layout::{landing_layout, LandingLayout};
 pub use layout::{mods_layout, ModsLayout};
-pub use view::{ModCardView, ModValue, ModsOutcome, ModsView, SettingControl, SettingView};
+pub use view::{
+    ListRowView, ModCardView, ModPicture, ModSprite, ModValue, ModsOutcome, ModsView,
+    SettingControl, SettingView,
+};
 
 use cindral_core::lang::Lang;
 
 use crate::context::Ui;
-use crate::geom::Rect;
 use crate::menus::common::escape_pressed;
 use crate::modern::theme::with_opacity;
 use crate::modern::SliderDrag;
@@ -75,7 +80,7 @@ enum Page {
     /// The logo, the Mods button and the cross.
     #[default]
     Landing,
-    /// The panel with the sidebar, the search box and the cards.
+    /// The panel with the categories, the search box and the cards.
     List,
     /// The settings of the mod with this id.
     Settings(String),
@@ -130,6 +135,13 @@ impl ModsScreen {
     pub fn open_list(&mut self) {
         self.page = Page::List;
         self.entered = Page::List;
+    }
+
+    /// Opens directly on the settings of the mod `id`, for a capture of a
+    /// single frame.
+    pub fn open_mod(&mut self, id: &str) {
+        self.open_settings(id.to_owned());
+        self.entered = self.page.clone();
     }
 
     /// Enters the gameplay menu and restores its last list or settings page.
@@ -240,19 +252,17 @@ impl ModsScreen {
 
         let landing = landing_layout(viewport);
         let on_landing = self.page == Page::Landing;
-        let landing_blocked = [landing.mods, landing.close];
-        let panel_blocked = [mods_layout(viewport).panel];
-        let blocked: &[Rect] = if on_landing {
-            &landing_blocked
-        } else {
-            &panel_blocked
-        };
         let zones = HudZones {
             snap,
-            blocked,
+            blocked: &[landing.mods, landing.close],
             grid: None,
         };
-        let hud = self.hud.show(ui, fonts, &view.hud, zones);
+        // The panel stands alone: widgets half hidden behind it only clutter it.
+        let hud = if on_landing {
+            self.hud.show(ui, fonts, &view.hud, zones)
+        } else {
+            None
+        };
         // The gear of a widget opens the settings of its mod; the client never sees it.
         let opened = match &hud {
             Some(HudEditorOutcome::OpenSettings { id }) => Some(id.clone()),
@@ -265,7 +275,7 @@ impl ModsScreen {
         } else {
             let opacity = self.motion.panel_opacity();
             ui.draw().set_opacity(opacity);
-            let page = self.panel_page(ui, brand, lang, view);
+            let page = self.panel_page(ui, fonts, lang, view);
             ui.draw().set_opacity(1.0);
             page
         };

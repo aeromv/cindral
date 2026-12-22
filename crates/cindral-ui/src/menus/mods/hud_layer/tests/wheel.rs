@@ -72,9 +72,11 @@ fn the_widget_is_drawn_where_it_is_dropped_in_the_frame_of_the_drop() {
         };
         screen.show(ui, (&font, &font), &view, zones);
         ui.draw().commands().iter().find_map(|c| match c {
-            DrawCommand::RoundedRect { rect, .. } if rect.width < 200.0 * SCALE => Some(rect.x),
+            DrawCommand::Rect { rect, .. } if rect.width < 200.0 * SCALE => Some(rect.x),
             _ => None,
         })
     });
-    assert_eq!(first_panel, Some((start.x + 40.0) * SCALE));
+    // The panel starts with its top row, one cut corner further right.
+    let notch = (2.0 / 3.0 * SCALE).round();
+    assert_eq!(first_panel, Some((start.x + 40.0) * SCALE + notch));
 }

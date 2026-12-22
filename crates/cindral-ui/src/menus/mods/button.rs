@@ -28,7 +28,7 @@ pub(super) fn icon_button(
         ui.note_button_press();
     }
     let tile = with_opacity(theme::TEXT, 0.14 * fade);
-    ui.draw().rounded_rect(rect, theme::RADIUS * scale, tile);
+    ui.draw().notched_rect(rect, scale, tile);
     let side = rect.width.min(rect.height) * 0.85;
     let centre = (rect.x + rect.width * 0.5, rect.y + rect.height * 0.5);
     let colour = mix(theme::TEXT_MUTED, theme::TEXT, fade);
@@ -36,7 +36,7 @@ pub(super) fn icon_button(
     response
 }
 
-/// Draws the Mods button and reports its interaction state: a dark rounded
+/// Draws the Mods button and reports its interaction state: a dark
 /// card with a thin rim that lights up in the accent colour under the pointer,
 /// a gear and the label in tracked capitals, centred together.
 ///
@@ -58,9 +58,8 @@ pub(super) fn mods_button(
 
     // The rim is the whole card in its colour; the fill goes over it, one rim
     // width in from every edge.
-    let radius = theme::RADIUS * scale;
     let rim = mix(RIM, RIM_HOVER, fade);
-    ui.draw().rounded_rect(rect, radius, rim);
+    ui.draw().notched_rect(rect, scale, rim);
     let inset = (RIM_WIDTH * scale).max(1.0);
     let inner = Rect::new(
         rect.x + inset,
@@ -69,8 +68,7 @@ pub(super) fn mods_button(
         rect.height - 2.0 * inset,
     );
     let fill = mix(theme::SURFACE, theme::SURFACE_HOVER, fade);
-    ui.draw()
-        .rounded_rect(inner, (radius - inset).max(0.0), fill);
+    ui.draw().notched_rect(inner, scale, fill);
 
     // The icon and the label are centred together.
     let label = label.to_uppercase();

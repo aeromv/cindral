@@ -135,8 +135,7 @@ pub(super) fn draw_scroll_bar(
         bar.thumb,
     );
     let alpha = 0.22 + 0.33 * level;
-    ui.draw()
-        .rounded_rect(rect, width * 0.5, [1.0, 1.0, 1.0, alpha]);
+    ui.draw().rect(rect, [1.0, 1.0, 1.0, alpha]);
 }
 
 #[cfg(test)]

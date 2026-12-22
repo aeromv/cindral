@@ -15,7 +15,7 @@ use crate::scene::block_entity::{BannerDesigns, BlockEntityMeshes};
 use cindral_game::entity::EntityRenderSnapshot;
 use cindral_game::hand::HandPose;
 use cindral_mesh::item::ItemMesh;
-use cindral_model::entity::{BipedStyle, TextureSlot};
+use cindral_model::entity::{BipedStyle, SkinVoxels, TextureSlot};
 use cindral_render::{EntityTexture, EntityVertex, Renderer};
 use cindral_ui::FontAtlas;
 use glam::{Mat4, Vec3};
@@ -25,15 +25,16 @@ use super::banner_cache::BannerCache;
 use super::capes::{CapeSet, CapeSettings};
 use super::custom_models::{CemImage, CustomModels};
 use super::fire::{FireStrip, FireStrips};
-use super::hand::hand_vertices;
+use super::hand::skinned_hand_vertices;
 use super::horse_coat::horse_coat;
 use super::mesh_entities_with;
 use super::mobs::skin_slot;
 use super::player::has_slim_arms;
 use super::random_entities::{RandomEntities, RandomImage};
+use super::skin_layers::{ArmVoxels, SkinLayerSettings, VoxelCache};
 use super::skins::{SkinKind, SkinLookup, SkinSet};
 use super::specs::{texture_specs, TextureSpec};
-use crate::scene::map::{map_arm_vertices, MapBatch};
+use crate::scene::map::{map_arm_vertices, MapBatch, ARM_LIGHT};
 
 /// Loads the picture at `path` from the packs or the jar, or falls back to
 /// the procedural one.
@@ -84,6 +85,14 @@ pub struct EntityTextures {
     skins: RefCell<SkinSet>,
     /// The third-party capes of players (ADR-0081).
     capes: RefCell<CapeSet>,
+    /// What the 3D Skin Layers mod asks for, `None` while it is off.
+    skin_layers: Cell<Option<SkinLayerSettings>>,
+    /// The skin pixels and the voxel meshes of the 3D Skin Layers.
+    voxels: RefCell<VoxelCache>,
+    /// The voxel vertices of the last frame, kept for their buffers.
+    // shortcut: a slot keeps the capacity of its largest frame until the textures
+    // are reloaded; trim it if memory with many skins matters.
+    voxel_batches: RefCell<HashMap<TextureSlot, Vec<EntityVertex>>>,
     /// The custom entity models of the packs (ADR-0089).
     custom_models: CustomModels,
     /// The alternative mob textures of the packs (ADR-0089).
@@ -250,7 +259,11 @@ impl EntityTextures {
         } = images;
         let mut textures = HashMap::new();
         let mut fire_strips = FireStrips::default();
+        let mut voxels = VoxelCache::default();
         for spec in specs {
+            if matches!(spec.slot, TextureSlot::Steve | TextureSlot::Alex) {
+                voxels.insert(spec.slot, spec.rgba.clone());
+            }
             if let Some((sprite, strip)) = spec.fire_strip {
                 if let Some(slot) = fire_strips.0.get_mut(sprite) {
                     *slot = strip;
@@ -285,6 +298,9 @@ impl EntityTextures {
             files,
             skins: RefCell::new(SkinSet::new()),
             capes: RefCell::new(CapeSet::new()),
+            skin_layers: Cell::new(None),
+            voxels: RefCell::new(voxels),
+            voxel_batches: RefCell::default(),
             banners: RefCell::default(),
             sign_font: RefCell::new(None),
             cull_view: Cell::new(None),
@@ -412,11 +428,25 @@ impl EntityTextures {
         self.capes.borrow_mut().configure(settings, own_uuid);
     }
 
+    /// Sets what the 3D Skin Layers mod asks for (`None` while it is off)
+    ///.
+    pub fn set_skin_layers(&self, settings: Option<SkinLayerSettings>) {
+        self.skin_layers.set(settings);
+    }
+
+    /// What [`Self::set_skin_layers`] was last given: the GUI icons of player
+    /// heads are redrawn when it changes.
+    pub(crate) fn skin_layer_settings(&self) -> Option<SkinLayerSettings> {
+        self.skin_layers.get()
+    }
+
     /// Turns the skins, capes and third-party capes that finished
     /// downloading into GPU textures.
     fn collect_downloads(&self, renderer: &Renderer) {
         let mut textures = self.textures.borrow_mut();
-        self.skins.borrow_mut().collect(renderer, &mut textures);
+        self.skins
+            .borrow_mut()
+            .collect(renderer, &mut textures, &mut self.voxels.borrow_mut());
         let mut uploaded = Vec::new();
         let mut stale = false;
         self.capes.borrow_mut().collect(
@@ -451,7 +481,7 @@ impl EntityTextures {
 
     /// Uploads the first-person hand, or hides it when `pose` shows no arm.
     pub fn upload_hand(&self, pose: &HandPose, bob: Mat4, skin: HandSkin, renderer: &mut Renderer) {
-        let vertices = hand_vertices(pose, bob, (skin.1, skin.2));
+        let vertices = skinned_hand_vertices(pose, bob, skin, self);
         let textures = self.textures.borrow();
         match (vertices.is_empty(), textures.get(&skin.0)) {
             (false, Some(skin)) => renderer.set_hand(&vertices, skin.bind_group()),
@@ -490,7 +520,7 @@ impl EntityTextures {
         item: (TextureSlot, &[EntityVertex]),
         renderer: &mut Renderer,
     ) {
-        let arm = hand_vertices(pose, bob, (skin.1, skin.2));
+        let arm = skinned_hand_vertices(pose, bob, skin, self);
         let textures = self.textures.borrow();
         let (Some(skin), Some(texture)) = (textures.get(&skin.0), textures.get(&item.0)) else {
             return renderer.clear_hand();
@@ -510,7 +540,13 @@ impl EntityTextures {
         map: &[MapBatch],
         renderer: &mut Renderer,
     ) {
-        let arms = map_arm_vertices(pose, bob, (skin.1, skin.2));
+        let (sleeves, flat) = ArmVoxels::new(skin, self);
+        let mut arms = map_arm_vertices(pose, bob, (skin.1, flat));
+        if let Some(sleeves) = sleeves {
+            for (left, matrix) in [false, true].into_iter().zip(pose.map_arm_matrices()) {
+                sleeves.append(left, &(bob * matrix), ARM_LIGHT, &mut arms);
+            }
+        }
         let textures = self.textures.borrow();
         let Some(skin) = textures.get(&skin.0) else {
             return renderer.clear_hand();
@@ -541,13 +577,16 @@ impl EntityTextures {
             hand_swing: self.hand_swing.get(),
         };
         self.random_entities.observe(snapshots, |_, _| None);
+        let mut voxel_batches = self.voxel_batches.borrow_mut();
         let mut meshed = mesh_entities_with(
+            &mut voxel_batches,
             snapshots,
             self,
             eye,
             super::Viewer {
                 spectator: self.viewer_is_spectator.get(),
                 style: self.biped_style.get(),
+                camera: Some(self.camera.get()),
             },
             self.cull_view.get(),
         );
@@ -563,6 +602,7 @@ impl EntityTextures {
         self.compose_missing_coats(meshed.solid.keys(), renderer);
         let textures = self.textures.borrow();
         let mut solid = bound_batches(&meshed.solid, &textures);
+        solid.extend(bound_batches(&voxel_batches, &textures));
         solid.extend(extra.iter().map(|b| (b.vertices.as_slice(), &b.bind_group)));
         renderer.upload_entities(&solid);
         let additive = bound_batches(&meshed.additive, &textures);
@@ -602,7 +642,9 @@ impl EntityTextures {
         renderer: &mut Renderer,
     ) {
         self.collect_downloads(renderer);
+        let mut voxel_batches = HashMap::new();
         let meshed = mesh_entities_with(
+            &mut voxel_batches,
             std::slice::from_ref(body),
             self,
             super::Eye::default(),
@@ -617,6 +659,7 @@ impl EntityTextures {
         let mut posed: Vec<(TextureSlot, Vec<EntityVertex>)> = meshed
             .solid
             .into_iter()
+            .chain(voxel_batches)
             .filter(|(_, vertices)| !vertices.is_empty())
             .collect();
         for vertex in posed.iter_mut().flat_map(|(_, vertices)| vertices) {
@@ -722,6 +765,14 @@ impl SkinLookup for EntityTextures {
 
     fn custom_cape(&self, uuid: u128, name: &str) -> Option<u32> {
         self.capes.borrow_mut().lookup(uuid, name)
+    }
+
+    fn skin_layers(&self) -> Option<SkinLayerSettings> {
+        self.skin_layers.get()
+    }
+
+    fn skin_voxels(&self, slot: TextureSlot, is_slim: bool) -> Option<Arc<SkinVoxels>> {
+        self.voxels.borrow_mut().mesh(slot, is_slim)
     }
 
     fn custom_models(&self) -> Option<&CustomModels> {

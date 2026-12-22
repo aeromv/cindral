@@ -16,7 +16,7 @@ static META: ModMeta = ModMeta {
     id: ModId::new("legacy_animations"),
     name_key: "cindral.mods.legacy_animations.name",
     description_key: "cindral.mods.legacy_animations.desc",
-    category: ModCategory::Visual,
+    category: ModCategory::Gameplay,
     default_enabled: false,
 };
 
@@ -69,7 +69,7 @@ mod tests {
     #[test]
     fn it_is_a_visual_mod_that_starts_off_with_every_animation_selected() {
         let m = LegacyAnimations;
-        assert_eq!(m.meta().category, ModCategory::Visual);
+        assert_eq!(m.meta().category, ModCategory::Gameplay);
         assert!(!m.meta().default_enabled, "the 1.8 look is the default");
         assert!(m.hud().is_none(), "it draws no widget");
         let settings = ModSettings::defaults(m.settings());
