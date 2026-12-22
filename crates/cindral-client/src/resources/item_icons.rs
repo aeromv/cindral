@@ -58,6 +58,9 @@ const EXPERIENCE_BOTTLE: i16 = 384;
 const NETHER_STAR: i16 = 399;
 /// The written book (`ItemEditableBook.hasEffect` is always true).
 const WRITTEN_BOOK: i16 = 387;
+/// The most steps the body of a sprite has along an edge. A larger picture is
+/// followed at this many: finer steps are too small to see in the hand.
+const BODY_EDGE: u32 = 128;
 
 /// The baked item models and the atlas layer layout they index.
 #[derive(Debug)]
@@ -73,6 +76,20 @@ pub struct ItemResources {
     custom: OnceLock<Arc<CustomItems>>,
 }
 
+/// The silhouette of a square picture, in at most [`BODY_EDGE`] steps.
+fn outline(pixels: &[u8], edge: u32) -> Option<SpriteMask> {
+    if edge <= BODY_EDGE {
+        return SpriteMask::from_rgba(edge, edge, pixels);
+    }
+    let at = |step: u32| ((step * 2 + 1) * edge / (BODY_EDGE * 2)) as usize;
+    let steps: Option<Vec<u8>> = (0..BODY_EDGE)
+        .flat_map(|y| (0..BODY_EDGE).map(move |x| (at(y) * edge as usize + at(x)) * 4))
+        .map(|start| pixels.get(start..start + 4))
+        .collect::<Option<Vec<_>>>()
+        .map(|texels| texels.concat());
+    SpriteMask::from_rgba(BODY_EDGE, BODY_EDGE, &steps?)
+}
+
 impl ItemResources {
     /// Bakes every item model of `resources`.
     ///
@@ -85,6 +102,15 @@ impl ItemResources {
         let atlas = resources.atlas();
         let masks = |key: &str| {
             let layer = atlas.layout().layer(key)? as usize;
+            // The sides sample the texture the front does, so they need its
+            // outline: that of a shrunk copy leaves gaps between the steps.
+            let large = atlas
+                .hires_layers()
+                .iter()
+                .find(|large| large.layer as usize == layer);
+            if let Some(large) = large {
+                return outline(&large.pixels, atlas.hires_edge());
+            }
             let (width, height) = (atlas.width(), atlas.height());
             let size = width as usize * height as usize * 4;
             let pixels = atlas.pixels().get(layer * size..(layer + 1) * size)?;
@@ -454,6 +480,51 @@ mod tests {
         assert_eq!(unpack_key(key), (298, 0, Some(0x12_3456)));
         let key = icon_key(&stack(1, 3), items::lookup(1), None, DialFrames::default());
         assert_eq!(unpack_key(key), (1, 3, None));
+    }
+
+    #[test]
+    fn the_outline_of_a_large_sprite_keeps_its_shape_in_fewer_steps() {
+        // A 64 pixel staircase drawn at 256 pixels.
+        let stairs = |edge: u32, scale: u32| -> Vec<u8> {
+            (0..edge * edge)
+                .flat_map(|at| {
+                    let (x, y) = (at % edge / scale, at / edge / scale);
+                    [9, 9, 9, if x <= y { 255 } else { 0 }]
+                })
+                .collect()
+        };
+        assert_eq!(
+            outline(&stairs(256, 4), 256),
+            SpriteMask::from_rgba(128, 128, &stairs(128, 2))
+        );
+        assert_eq!(
+            outline(&stairs(64, 1), 64),
+            SpriteMask::from_rgba(64, 64, &stairs(64, 1))
+        );
+        assert_eq!(outline(&[0; 8], 256), None);
+    }
+
+    /// The sides of a held item sample the same picture as its front, so they
+    /// follow the outline of that one, not of the copy among the blocks.
+    #[test]
+    #[ignore = "requires the official 1.8.8 client jar"]
+    fn the_body_of_a_smooth_sword_has_no_gaps() {
+        use crate::resources::models::ModelResources;
+        let packs = crate::resources::game_files::load_packs(&["cindral:pvp".into()]);
+        let loaded = ModelResources::load_with_packs(&packs).expect("the pack");
+        let items = ItemResources::load(loaded.resources()).expect("item models");
+        let sword = items
+            .models()
+            .model_by_name("diamond_sword")
+            .expect("sword");
+        let cindral_model::item::ItemGeometry::Quads(quads) = &sword.geometry else {
+            panic!("a sword is a flat sprite with a body");
+        };
+        let odd = quads
+            .iter()
+            .flat_map(|quad| quad.positions)
+            .any(|at| (at[0] * 64.0).round() as i64 % 2 != 0);
+        assert!(odd, "64 steps along an edge, not 32");
     }
 
     #[test]

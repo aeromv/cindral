@@ -10,6 +10,7 @@
 - Keystrokes, Health Display and Scoreboard are redrawn. Keys fade when released, the health number is darker with a clean edge, and the sidebar can be resized.
 - Video Settings: Tune for This PC picks a profile from your graphics card, processor and memory. Weak, Medium, Strong and Max FPS profiles can also be chosen by hand.
 - The GUI scale starts at Normal for new players.
+- Held items from packs with large textures have solid sides, without gaps between the steps.
 - Blocks buried in the ground are skipped before meshing, and terrain no longer looks up large textures when no pack has any.
 
 ## 0.9.17 — 8 December 2026
