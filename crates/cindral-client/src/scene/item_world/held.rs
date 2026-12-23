@@ -16,7 +16,7 @@ use cindral_game::item_use::FISHING_ROD;
 use cindral_game::items::{self, ItemKind, ToolKind};
 use cindral_mesh::item::ItemStyle;
 use cindral_model::display::DisplayContext;
-use cindral_model::entity::{witch_nose_angles, ArmPose, BipedStyle, ModelPart, BLOCKING_ARM};
+use cindral_model::entity::{witch_nose_angles, ArmPose, BipedStyle, ModelPart};
 use cindral_model::item::pose::{held_pose, legacy_flat_held_pose};
 use cindral_model::item::ItemModel;
 use cindral_model::ModelQuad;
@@ -39,9 +39,6 @@ const FULL_3D_PLAIN: [i16; 3] = [280, 352, 369];
 /// The nose pivot lies 2 model units above the neck, which is 24 up in this
 /// crate's y-up models (`villagerNose.setRotationPoint(0, -2, 0)`).
 const WITCH_NOSE_PIVOT: [f32; 3] = [0.0, 26.0, 0.0];
-
-/// From the shoulder to the palm (`LayerHeldItem`), in the vanilla frame.
-const PALM: Vec3 = Vec3::new(-0.0625, 0.4375, 0.0625);
 
 /// Appends the item `held` by `entity`, if its kind shows one; a player is
 /// posed in `style`.
@@ -142,46 +139,18 @@ fn item_pose(
         && !model.gui_3d
         && !has_block_pose(item_id);
     if legacy {
-        if arm_pose(entity) == ArmPose::Blocking {
-            return sword_across_chest();
-        }
-        legacy_player_item_pose(item_id) * legacy_flat_held_pose(false)
+        let blocking = arm_pose(entity) == ArmPose::Blocking;
+        legacy_player_item_pose(item_id, blocking) * legacy_flat_held_pose(false)
     } else {
         held_pose(model, DisplayContext::ThirdPerson)
     }
 }
 
-/// From the palm to the sprite of a sword that blocks in the 1.7 style: the
-/// grip in the fist, the blade up to the left shoulder and flat on the chest.
-///
-/// The place is given on the body, with the arm at rest in [`BLOCKING_ARM`],
-/// and taken back into the frame of the palm: a block hit then swings the
-/// sword with the arm.
-fn sword_across_chest() -> Mat4 {
-    /// The grip on the sprite, in blocks from its lower left corner.
-    const GRIP: Vec3 = Vec3::new(0.2, 0.2, 0.5);
-    /// The size of a handheld item in the 1.8 models.
-    const SIZE: f32 = 0.85;
-    let [pitch, yaw] = BLOCKING_ARM;
-    // The frame of the vanilla model: y down, the front at -z.
-    let palm = Mat4::from_translation(Vec3::new(-5.0, 2.0, 0.0) / 16.0)
-        * Mat4::from_rotation_y(yaw)
-        * Mat4::from_rotation_x(pitch)
-        * Mat4::from_translation(PALM);
-    let on_chest = Mat4::from_translation(Vec3::new(-0.203, 0.572, -0.32))
-        * Mat4::from_rotation_x(std::f32::consts::PI)
-        * Mat4::from_rotation_y(8.0_f32.to_radians())
-        * Mat4::from_rotation_z(6.0_f32.to_radians())
-        * Mat4::from_scale(Vec3::splat(SIZE))
-        * Mat4::from_translation(-GRIP);
-    palm.inverse() * on_chest
-}
-
 /// The placement 1.7.10 `RenderPlayer.renderEquippedItems` (lines 314-358)
 /// gives a flat item in the hand, before `ItemRenderer.renderItem` draws the
-/// sprite: the bow, the handle-like items (`isFull3D`) and the other items each
-/// have theirs.
-fn legacy_player_item_pose(item_id: i16) -> Mat4 {
+/// sprite: the bow, the handle-like items (`isFull3D`, raised and turned
+/// across the body while `blocking`) and the other items each have theirs.
+fn legacy_player_item_pose(item_id: i16, blocking: bool) -> Mat4 {
     let rotate = |degrees: f32, axis: Vec3| Mat4::from_axis_angle(axis, degrees.to_radians());
     let translate = |x: f32, y: f32, z: f32| Mat4::from_translation(Vec3::new(x, y, z));
     let upright = || {
@@ -197,7 +166,15 @@ fn legacy_player_item_pose(item_id: i16) -> Mat4 {
         } else {
             Mat4::IDENTITY
         };
-        turned * translate(0.0, 0.1875, 0.0) * upright()
+        let block = if blocking {
+            translate(0.05, 0.0, -0.1)
+                * rotate(-50.0, Vec3::Y)
+                * rotate(-10.0, Vec3::X)
+                * rotate(-60.0, Vec3::Z)
+        } else {
+            Mat4::IDENTITY
+        };
+        turned * block * translate(0.0, 0.1875, 0.0) * upright()
     } else {
         translate(0.25, 0.1875, -0.1875)
             * Mat4::from_scale(Vec3::splat(0.375))
@@ -252,7 +229,7 @@ fn baby_transform() -> Mat4 {
 /// From the arm to the palm: translate(-1/16, 7/16, 1/16), the pose of
 /// block-pose items (torches, chests) and the sneak lift.
 fn hand_offset(entity: &EntityRenderSnapshot, item_id: i16) -> Mat4 {
-    let mut hand = Mat4::from_translation(PALM);
+    let mut hand = Mat4::from_translation(Vec3::new(-0.0625, 0.4375, 0.0625));
     if has_block_pose(item_id) {
         hand *= Mat4::from_translation(Vec3::new(0.0, 0.1875, -0.3125))
             * Mat4::from_rotation_x(20.0_f32.to_radians())
@@ -371,27 +348,24 @@ mod tests {
         }
     }
 
+    /// Where 1.7 shows the sword of a blocking player: measured on pictures of
+    /// a 1.7 style client from the front, above and below, and equal to the
+    /// calls of 1.7.10 `RenderPlayer` and `ItemRenderer`. The blade crosses in
+    /// front of the chest, half a block ahead of the body, with the hand.
     #[test]
-    fn a_sword_that_blocks_lies_on_the_chest_with_its_grip_in_the_fist() {
+    fn a_sword_blocks_in_front_of_the_chest_as_in_1_7() {
         let mut player = entity(EntityKind::Player);
         player.flags = EntityFlags::new(0x10, 0);
         player.held = Some(stack(IRON_SWORD));
-        assert_eq!(arm_pose(&player), ArmPose::Blocking);
-        let style = BipedStyle::V1_7;
-        let hand = hand_frame(&player, &stack(IRON_SWORD), style).expect("hand");
-        let sword = hand * sword_across_chest();
-        let at = |u: f32, v: f32| sword.transform_point3(Vec3::new(u, v, 0.5));
-        // Yaw 0 faces +z and has the right hand at -x. The front of a worn
-        // chestplate is at 0.176.
-        let (grip, guard, tip) = (at(0.2, 0.2), at(0.31, 0.35), at(0.84, 0.78));
-        for point in [guard, tip] {
-            assert!((0.2..0.32).contains(&point.z), "on the armor: {point}");
+        let hand = hand_frame(&player, &stack(IRON_SWORD), BipedStyle::V1_7).expect("hand");
+        let sword = hand * legacy_player_item_pose(IRON_SWORD, true) * legacy_flat_held_pose(false);
+        for (texel, place) in [
+            ([0.0, 0.0], Vec3::new(-0.42, 0.75, 0.38)),
+            ([14.0, 13.0], Vec3::new(0.27, 1.55, 0.54)),
+        ] {
+            let at = sword.transform_point3(Vec3::new(texel[0] / 16.0, texel[1] / 16.0, 0.5));
+            assert!(at.distance(place) < 0.13, "{texel:?}: {at}, not {place}");
         }
-        assert!(guard.x < 0.0 && tip.x > 0.2, "across: {guard} {tip}");
-        assert!((1.3..1.45).contains(&tip.y), "to the shoulder: {tip}");
-        // The middle of the fist: 9 texels below the shoulder.
-        let fist = hand.transform_point3(Vec3::new(0.0, 0.125, -0.0625));
-        assert!((grip - fist).length() < 0.06, "{grip} {fist}");
     }
 
     #[test]

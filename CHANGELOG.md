@@ -2,6 +2,7 @@
 
 ## 0.9.20 — 23 December 2026
 
+- The sword block of 1.7 Animations is the original 1.7 one again: the sword is in the hand in front of the chest, at its normal size. 0.9.19 had laid it flat on the chest.
 - Fixed: on servers that give players Mining Fatigue 255, the arm swung about 3 times a second however fast you clicked. It now moves at the normal speed, as in 1.8.9. Only the animation was slow; the clicks themselves were not affected.
 
 ## 0.9.19 — 22 December 2026
