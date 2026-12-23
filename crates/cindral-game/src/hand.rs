@@ -42,14 +42,18 @@ pub struct SwingEffects {
 
 impl SwingEffects {
     /// The length of a swing in ticks (MCP `getArmSwingAnimationEnd`).
+    ///
+    /// The amplifier is signed there: servers send Mining Fatigue 255, which
+    /// arrives as -1, to stop block breaking without slowing the arm.
     #[must_use]
     pub fn swing_ticks(self) -> u32 {
-        let level = |amplifier: i8| u32::from(amplifier.max(-1).unsigned_abs()) + 1;
-        match (self.haste, self.fatigue) {
-            (Some(amplifier), _) => SWING_TICKS.saturating_sub(level(amplifier)).max(1),
-            (None, Some(amplifier)) => SWING_TICKS + level(amplifier) * 2,
-            (None, None) => SWING_TICKS,
-        }
+        let level = |amplifier: i8| i32::from(amplifier) + 1;
+        let change = match (self.haste, self.fatigue) {
+            (Some(amplifier), _) => -level(amplifier),
+            (None, Some(amplifier)) => level(amplifier) * 2,
+            (None, None) => 0,
+        };
+        SWING_TICKS.saturating_add_signed(change).max(1)
     }
 }
 
@@ -629,6 +633,36 @@ mod tests {
         assert_eq!(haste.swing_ticks(), 4);
         assert_eq!(fatigue.swing_ticks(), 8);
         assert_eq!(idle().swing_ticks(), 6);
+    }
+
+    #[test]
+    fn mining_fatigue_255_does_not_slow_the_swing() {
+        let of = |haste, fatigue| SwingEffects { haste, fatigue };
+        assert_eq!(of(None, Some(-1)).swing_ticks(), 6);
+        assert_eq!(of(Some(-1), None).swing_ticks(), 6);
+        assert_eq!(of(None, Some(i8::MIN)).swing_ticks(), 1);
+
+        // 13 clicks a second for four seconds: the arm starts over as often
+        // as without the effect.
+        let swings = |effects: SwingEffects| {
+            let mut hand = HandState::new();
+            let mut started = 0;
+            for tick in 0..80 {
+                if (tick + 1) * 13 / 20 > tick * 13 / 20 {
+                    hand.swing(effects);
+                    started += u32::from(hand.swing_ticks_done == -1);
+                }
+                hand.tick(None, 0.0, 0.0, effects);
+            }
+            started
+        };
+        assert_eq!(swings(of(None, Some(-1))), swings(idle()));
+        assert!(swings(idle()) >= 16, "{}", swings(idle()));
+        println!(
+            "swings in 4 s: {} (10-tick arm: {})",
+            swings(idle()),
+            swings(of(None, Some(1)))
+        );
     }
 
     #[test]

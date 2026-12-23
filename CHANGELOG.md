@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.20 — 23 December 2026
+
+- Fixed: on servers that give players Mining Fatigue 255, the arm swung about 3 times a second however fast you clicked. It now moves at the normal speed, as in 1.8.9. Only the animation was slow; the clicks themselves were not affected.
+
 ## 0.9.19 — 22 December 2026
 
 - Higher frame rates: the small writes of a frame share one reused buffer, terrain is drawn without an extra check pass, and on processors with 6 threads or more frames are handed to the graphics card on a thread of their own.
