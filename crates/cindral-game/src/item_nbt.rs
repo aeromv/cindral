@@ -9,6 +9,9 @@
 //! (empty) display instead of an error: a bad tooltip must never stop the
 //! client.
 
+use std::cell::RefCell;
+use std::collections::HashMap;
+
 use crate::nbt::Nbt;
 
 /// One entry of the `ench` list (MCP `Enchantment` id and level).
@@ -88,6 +91,48 @@ impl ItemDisplay {
     }
 }
 
+/// What the NBT of a stack changes in how it is drawn, asked for every worn
+/// and held item in every frame.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct ItemLook {
+    /// Whether the stack is enchanted ([`ItemDisplay::has_glint`]).
+    pub glint: bool,
+    /// The dye of a leather piece ([`ItemDisplay::leather_color`]).
+    pub leather_color: Option<u32>,
+}
+
+/// The looks a thread remembers before it starts over: more than the
+/// different stacks in view on a full server.
+const MAX_LOOKS: usize = 512;
+
+thread_local! {
+    /// The looks already read, by the NBT they came from.
+    static LOOKS: RefCell<HashMap<Box<[u8]>, ItemLook>> = RefCell::default();
+}
+
+impl ItemLook {
+    /// The look of the stack with the NBT `bytes`, parsed the first time only:
+    /// a server can put pages of lore on a helmet.
+    #[must_use]
+    pub fn of(bytes: &[u8]) -> Self {
+        LOOKS.with_borrow_mut(|looks| {
+            if let Some(look) = looks.get(bytes) {
+                return *look;
+            }
+            let display = ItemDisplay::from_nbt(bytes);
+            let look = Self {
+                glint: display.has_glint(),
+                leather_color: display.leather_color,
+            };
+            if looks.len() >= MAX_LOOKS {
+                looks.clear();
+            }
+            looks.insert(bytes.into(), look);
+            look
+        })
+    }
+}
+
 fn enchantment(entry: &Nbt) -> Enchantment {
     let short = |key| entry.get(key).and_then(Nbt::as_int).unwrap_or(0);
     Enchantment {
@@ -120,6 +165,22 @@ fn skull_owner(tag: &Nbt) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_remembered_look_is_the_parsed_one() {
+        let display = ItemDisplay::from_nbt(&full_stack());
+        for _ in 0..2 {
+            let look = ItemLook::of(&full_stack());
+            assert_eq!(look.glint, display.has_glint());
+            assert_eq!(look.leather_color, display.leather_color);
+        }
+        assert_eq!(ItemLook::of(b"not nbt"), ItemLook::default());
+        // More stacks than are remembered: every answer stays right.
+        for index in 0..2 * MAX_LOOKS {
+            assert_eq!(ItemLook::of(&index.to_be_bytes()), ItemLook::default());
+        }
+        assert_eq!(ItemLook::of(&full_stack()).glint, display.has_glint());
+    }
 
     fn string_tag(name: &str, value: &str) -> Vec<u8> {
         let mut out = vec![8];

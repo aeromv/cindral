@@ -173,9 +173,9 @@ fn underfoot<W: BlockSource + ?Sized>(world: &W, position: DVec3) -> ([i32; 3], 
     ];
     let id = world.block(at[0], at[1], at[2]).id();
     if id == 0 {
-        let below = world.block(at[0], at[1] - 1, at[2]).id();
+        let below = world.block(at[0], at[1].wrapping_sub(1), at[2]).id();
         if FENCES.contains(&below) {
-            return ([at[0], at[1] - 1, at[2]], below);
+            return ([at[0], at[1].wrapping_sub(1), at[2]], below);
         }
     }
     (at, id)

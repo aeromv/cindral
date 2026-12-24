@@ -978,6 +978,17 @@ pub(crate) fn base64_decode(input: &str) -> Result<Vec<u8>, AssetsError> {
     Ok(out)
 }
 
+/// The most pixels an image may claim to have: an 8192x8192 atlas, or a long
+/// strip of animation frames.
+const MAX_IMAGE_PIXELS: u64 = 8192 * 8192;
+
+/// Whether an image of this size may be unpacked. The size is in the first
+/// bytes of the file, so a tiny PNG in a server's pack can claim 65535x65535
+/// pixels, and making room for them would end the game.
+pub(crate) fn is_decodable_size(width: u32, height: u32) -> bool {
+    u64::from(width) * u64::from(height) <= MAX_IMAGE_PIXELS
+}
+
 /// Decodes PNG byte data to RGBA8 pixels and (width, height).
 ///
 /// # Errors
@@ -989,6 +1000,13 @@ pub fn decode_png_bytes(bytes: &[u8]) -> Result<(Vec<u8>, u32, u32), AssetsError
         path: "skin.png".to_string(),
         reason: err.to_string(),
     })?;
+    let (width, height) = (reader.info().width, reader.info().height);
+    if !is_decodable_size(width, height) {
+        return Err(AssetsError::Image {
+            path: "skin.png".to_string(),
+            reason: format!("the image claims to be {width}x{height}"),
+        });
+    }
     let mut buf = vec![0u8; reader.output_buffer_size().unwrap_or(0)];
     let info = reader
         .next_frame(&mut buf)
@@ -1035,6 +1053,21 @@ pub fn decode_png_bytes(bytes: &[u8]) -> Result<(Vec<u8>, u32, u32), AssetsError
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A PNG of 57 bytes that claims 65535x65535 pixels is refused from its
+    /// header, before 17 GB are asked for.
+    #[test]
+    fn an_image_that_claims_a_huge_size_is_refused() {
+        let mut bytes = Vec::new();
+        {
+            let mut encoder = png::Encoder::new(&mut bytes, 65_535, 65_535);
+            encoder.set_color(png::ColorType::Rgba);
+            encoder.write_header().expect("a header");
+        }
+        assert!(decode_png_bytes(&bytes).is_err());
+        assert!(crate::client_resources::DecodedPng::decode("a.png", &bytes).is_err());
+        assert!(is_decodable_size(512, 512 * 32));
+    }
 
     #[test]
     fn procedural_fallback_skin_dimensions() {

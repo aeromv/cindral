@@ -597,7 +597,7 @@ impl EntityStore {
     /// Updates a piece of worn armour: `slot` is the `Entity Equipment` slot
     /// (1 boots to 4 helmet); other slots are ignored.
     pub fn set_armor(&mut self, id: EntityId, slot: i16, item: Option<EntityItem>) {
-        let Some(index) = usize::try_from(slot - 1).ok().filter(|&i| i < 4) else {
+        let Some(index) = usize::try_from(i32::from(slot) - 1).ok().filter(|&i| i < 4) else {
             return;
         };
         if let Some(entity) = self.entities.get_mut(&id) {

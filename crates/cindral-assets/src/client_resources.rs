@@ -28,6 +28,7 @@ use crate::colormap::{BiomeColormaps, Colormap, COLORMAP_PREFIX, FOLIAGE_PATH, G
 use crate::dial::{DialKind, DialSprite};
 use crate::error::image_error;
 use crate::gui_atlas::{pack_gui_atlas, GuiAtlas, GuiImage};
+use crate::skin::is_decodable_size;
 use crate::AssetsResult;
 
 /// Prefix of the 1.8 blockstate documents inside the client jar.
@@ -103,6 +104,13 @@ impl DecodedPng {
         let mut reader = decoder
             .read_info()
             .map_err(|error| image_error(path, format!("invalid PNG header: {error}")))?;
+        let (width, height) = (reader.info().width, reader.info().height);
+        if !is_decodable_size(width, height) {
+            return Err(image_error(
+                path,
+                format!("the image claims to be {width}x{height}"),
+            ));
+        }
         let mut buffer = vec![0_u8; reader.output_buffer_size().unwrap_or(0)];
         let info = reader
             .next_frame(&mut buffer)

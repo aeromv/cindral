@@ -67,6 +67,9 @@ pub(super) struct EntityLayer {
     pub(super) dye: Option<u8>,
     /// How the layer glows, when it is added over the frame instead of lit.
     pub(super) glow: Option<Glow>,
+    /// The enchantment glint over the layer: its vertices again, on
+    /// [`TextureSlot::EnchantGlint`], once a pass.
+    pub(super) glint: Option<[Glow; 2]>,
     /// Drawn at 15 % opacity: the model of an invisible entity a spectator
     /// sees.
     pub(super) translucent: bool,
@@ -85,6 +88,7 @@ impl EntityLayer {
             vertices,
             dye: None,
             glow: None,
+            glint: None,
             translucent: false,
             cutoff: 0,
             voxels: None,
@@ -136,7 +140,7 @@ pub(super) fn build_entity_layers_for(
     if ent.flags.is_invisible() {
         let sees_ghost = viewer.spectator || ent.ghost_visible;
         let ghost = (sees_ghost && !layers.is_empty()).then(|| layers.remove(0));
-        layers.retain(|layer| layer.slot.is_armor() || layer.slot == TextureSlot::EnchantGlint);
+        layers.retain(|layer| layer.slot.is_armor());
         if let Some(mut body) = ghost {
             body.translucent = true;
             layers.insert(0, body);
@@ -527,8 +531,12 @@ mod tests {
     fn glowing_slots(entity: &EntityRenderSnapshot) -> Vec<TextureSlot> {
         build_entity_layers(entity, &Ready)
             .into_iter()
-            .filter(|layer| layer.glow.is_some())
-            .map(|layer| layer.slot)
+            .flat_map(|layer| {
+                let glint = layer.glint.map_or(0, |passes| passes.len());
+                let glow = layer.glow.map(|_| layer.slot);
+                glow.into_iter()
+                    .chain(std::iter::repeat_n(TextureSlot::EnchantGlint, glint))
+            })
             .collect()
     }
 
@@ -605,7 +613,8 @@ mod tests {
         assert_eq!(glints, vec![TextureSlot::EnchantGlint; 2]);
         let equal: Vec<bool> = build_entity_layers(&player, &Ready)
             .into_iter()
-            .filter_map(|layer| layer.glow.map(|glow| glow.equal_depth))
+            .flat_map(|layer| layer.glint.into_iter().flatten())
+            .map(|pass| pass.equal_depth)
             .collect();
         assert_eq!(equal, vec![true, true], "only where the armour is");
         player.flags = EntityFlags::new(0x20, 0x7F);

@@ -90,19 +90,30 @@ pub(super) fn handle_net(
     if answers_stats {
         publish_stats(game, frames);
     }
-    if changes_name_tags {
-        let players = &game.social.player_list;
-        game.entities.refresh_spectators(|uuid| {
-            players
-                .get(&u128::from_be_bytes(*uuid))
-                .is_some_and(|entry| entry.game_mode == SPECTATOR_WIRE)
-        });
-        let (scoreboard, own_name) = (&game.social.scoreboard, game.own_name.as_str());
-        game.entities
-            .refresh_name_tags(|entity| entity_tag(scoreboard, own_name, entity));
-        game.entities
-            .refresh_ghosts(|entity| is_team_ghost(scoreboard, own_name, entity));
+    game.unsent.name_tags |= changes_name_tags;
+}
+
+/// Brings the name tags, the spectators and the team ghosts up to date when a
+/// packet since the last frame changed what they show.
+///
+/// Once before the frame, not once a packet: a full lobby sends hundreds of
+/// team, tab list and metadata packets in a tick, and each looks at every
+/// entity.
+pub(super) fn refresh_tags(game: &mut Game) {
+    if !std::mem::take(&mut game.unsent.name_tags) {
+        return;
     }
+    let players = &game.social.player_list;
+    game.entities.refresh_spectators(|uuid| {
+        players
+            .get(&u128::from_be_bytes(*uuid))
+            .is_some_and(|entry| entry.game_mode == SPECTATOR_WIRE)
+    });
+    let (scoreboard, own_name) = (&game.social.scoreboard, game.own_name.as_str());
+    game.entities
+        .refresh_name_tags(|entity| entity_tag(scoreboard, own_name, entity));
+    game.entities
+        .refresh_ghosts(|entity| is_team_ghost(scoreboard, own_name, entity));
 }
 
 /// Applies one clientbound packet to the game state; the larger handlers

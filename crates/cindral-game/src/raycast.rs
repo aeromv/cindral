@@ -165,13 +165,13 @@ pub fn raycast_where<S: BlockSource + ?Sized>(
 
         // Advance to the next cell along the axis that is crossed first.
         if max_x < max_y && max_x < max_z {
-            cell.x += step_x;
+            cell.x = cell.x.wrapping_add(step_x);
             max_x += delta_x;
         } else if max_y < max_z {
-            cell.y += step_y;
+            cell.y = cell.y.wrapping_add(step_y);
             max_y += delta_y;
         } else {
-            cell.z += step_z;
+            cell.z = cell.z.wrapping_add(step_z);
             max_z += delta_z;
         }
     }

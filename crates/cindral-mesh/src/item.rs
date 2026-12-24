@@ -103,9 +103,22 @@ impl ItemMesh {
     ) {
         let mirrored = pose.determinant() < 0.0;
         let light = style.light.pack();
+        self.vertices.reserve(quads.len() * 4);
+        self.indices.reserve(quads.len() * 6);
+        // A flat item is a hundred quads of one or two textures that face six
+        // ways: what the last quad looked up mostly holds for the next.
+        let mut last: Option<(&ModelQuad, u32, f32)> = None;
         for quad in quads {
-            let layer = style.atlas.layer(&quad.texture).unwrap_or(0);
-            let tint = scale_tint(quad_tint(quad, style.tints), factor(quad));
+            let layer = match last {
+                Some((before, layer, _)) if before.texture == quad.texture => layer,
+                _ => style.atlas.layer(&quad.texture).unwrap_or(0),
+            };
+            let brightness = match last {
+                Some((before, _, brightness)) if before.normal == quad.normal => brightness,
+                _ => factor(quad),
+            };
+            last = Some((quad, layer, brightness));
+            let tint = scale_tint(quad_tint(quad, style.tints), brightness);
             let base = self.vertices.len() as u32;
             self.vertices.extend((0..4).map(|corner| {
                 Vertex {

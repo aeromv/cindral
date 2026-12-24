@@ -13,6 +13,9 @@
 //! run of raw text, the recursion depth and the total text are capped, and a
 //! `translate` key the language table does not know is shown as the key.
 
+use std::cell::Cell;
+use std::sync::Arc;
+
 use serde_json::Value;
 
 use super::events::{ClickAction, ClickEvent, HoverEvent};
@@ -24,6 +27,9 @@ use super::style::{Color, Style, SECTION};
 pub const MAX_DEPTH: usize = 16;
 /// The most characters one parsed component may hold.
 pub const MAX_CHARS: usize = 32_767;
+/// The most components read for one message. The longest message (32767
+/// characters) cannot write this many; only repeated ones get there.
+const MAX_COMPONENTS: usize = 32_768;
 /// The most runs one parsed component may hold.
 pub const MAX_RUNS: usize = 4096;
 
@@ -34,12 +40,13 @@ pub struct Run {
     pub text: String,
     /// The style.
     pub style: Style,
-    /// The click event of the component the run came from.
-    pub click: Option<ClickEvent>,
+    /// The click event of the component the run came from. Shared by its
+    /// runs, like the two below: a component can have thousands of them.
+    pub click: Option<Arc<ClickEvent>>,
     /// The hover event of the component the run came from.
-    pub hover: Option<HoverEvent>,
+    pub hover: Option<Arc<HoverEvent>>,
     /// The text a Shift-click appends to the input line.
-    pub insertion: Option<String>,
+    pub insertion: Option<Arc<str>>,
 }
 
 impl Run {
@@ -74,14 +81,14 @@ struct Inherited {
     underlined: Option<bool>,
     strikethrough: Option<bool>,
     obfuscated: Option<bool>,
-    click: Option<ClickEvent>,
-    hover: Option<HoverEvent>,
-    insertion: Option<String>,
+    click: Option<Arc<ClickEvent>>,
+    hover: Option<Arc<HoverEvent>>,
+    insertion: Option<Arc<str>>,
 }
 
 impl Inherited {
     /// This style with the fields `value` sets on top.
-    fn with(&self, value: &Value, lang: &LangTable) -> Self {
+    fn with(&self, value: &Value, reader: &Reader) -> Self {
         let flag =
             |name: &str, parent: Option<bool>| value.get(name).and_then(Value::as_bool).or(parent);
         Self {
@@ -98,15 +105,17 @@ impl Inherited {
             click: value
                 .get("clickEvent")
                 .and_then(click_event)
+                .map(Arc::new)
                 .or_else(|| self.click.clone()),
             hover: value
                 .get("hoverEvent")
-                .and_then(|event| hover_event(event, lang))
+                .and_then(|event| hover_event(event, reader))
+                .map(Arc::new)
                 .or_else(|| self.hover.clone()),
             insertion: value
                 .get("insertion")
                 .and_then(Value::as_str)
-                .map(str::to_string)
+                .map(Arc::from)
                 .or_else(|| self.insertion.clone()),
         }
     }
@@ -132,18 +141,45 @@ fn click_event(value: &Value) -> Option<ClickEvent> {
 
 /// A `hoverEvent` object. Its `value` is itself a component: shown as text
 /// for `show_text`, and read as NBT text for the other actions.
-fn hover_event(value: &Value, lang: &LangTable) -> Option<HoverEvent> {
+fn hover_event(value: &Value, reader: &Reader) -> Option<HoverEvent> {
     let action = value.get("action")?.as_str()?.to_ascii_lowercase();
     let content = value.get("value")?;
     if action == "show_text" {
-        return Some(HoverEvent::ShowText(parse_value(content, lang)));
+        return Some(HoverEvent::ShowText(parse_value(content, reader)));
     }
-    let text = plain(&parse_value(content, lang));
+    let text = plain(&parse_value(content, reader));
     match action.as_str() {
         "show_item" => Some(HoverEvent::ShowItem(text)),
         "show_entity" => Some(HoverEvent::ShowEntity(text)),
         "show_achievement" => Some(HoverEvent::ShowAchievement(text)),
         _ => None,
+    }
+}
+
+/// The language table, and how many components may still be read.
+///
+/// A `translate` argument may be used many times by its format, and a hover
+/// text is a component with its own hovers, so a few hundred bytes can stand
+/// for more components than there is time to read. The limit is shared by the
+/// whole message, its hover texts included.
+struct Reader<'a> {
+    lang: &'a LangTable,
+    steps: Cell<usize>,
+}
+
+impl<'a> Reader<'a> {
+    fn new(lang: &'a LangTable) -> Self {
+        Self {
+            lang,
+            steps: Cell::new(MAX_COMPONENTS),
+        }
+    }
+
+    /// Counts one component; false when the message had too many.
+    fn step(&self) -> bool {
+        let left = self.steps.get();
+        self.steps.set(left.saturating_sub(1));
+        left > 0
     }
 }
 
@@ -178,7 +214,7 @@ impl Output {
 #[must_use]
 pub fn parse(json: &str, lang: &LangTable) -> Vec<Run> {
     match serde_json::from_str::<Value>(json) {
-        Ok(value) => parse_value(&value, lang),
+        Ok(value) => parse_value(&value, &Reader::new(lang)),
         Err(_) => expand_legacy(vec![Run::plain(
             json.chars().take(MAX_CHARS).collect::<String>(),
         )]),
@@ -203,21 +239,21 @@ pub fn local(text: &str) -> Vec<Run> {
 #[must_use]
 pub fn unformatted_text(json: &str, lang: &LangTable) -> String {
     match serde_json::from_str::<Value>(json) {
-        Ok(value) => plain(&collect(&value, lang)),
+        Ok(value) => plain(&collect(&value, &Reader::new(lang))),
         Err(_) => json.chars().take(MAX_CHARS).collect(),
     }
 }
 
-fn parse_value(value: &Value, lang: &LangTable) -> Vec<Run> {
-    expand_legacy(collect(value, lang))
+fn parse_value(value: &Value, reader: &Reader) -> Vec<Run> {
+    expand_legacy(collect(value, reader))
 }
 
-fn collect(value: &Value, lang: &LangTable) -> Vec<Run> {
+fn collect(value: &Value, reader: &Reader) -> Vec<Run> {
     let mut output = Output {
         runs: Vec::new(),
         chars: 0,
     };
-    walk(value, &Inherited::default(), lang, 0, &mut output);
+    walk(value, &Inherited::default(), reader, 0, &mut output);
     output.runs
 }
 
@@ -227,8 +263,8 @@ pub fn plain(runs: &[Run]) -> String {
     runs.iter().map(|run| run.text.as_str()).collect()
 }
 
-fn walk(value: &Value, parent: &Inherited, lang: &LangTable, depth: usize, output: &mut Output) {
-    if depth > MAX_DEPTH {
+fn walk(value: &Value, parent: &Inherited, reader: &Reader, depth: usize, output: &mut Output) {
+    if depth > MAX_DEPTH || !reader.step() {
         return;
     }
     match value {
@@ -242,17 +278,17 @@ fn walk(value: &Value, parent: &Inherited, lang: &LangTable, depth: usize, outpu
             let Some(first) = items.next() else {
                 return;
             };
-            walk(first, parent, lang, depth + 1, output);
+            walk(first, parent, reader, depth + 1, output);
             let sibling_parent = match first {
-                Value::Object(_) => parent.with(first, lang),
+                Value::Object(_) => parent.with(first, reader),
                 _ => parent.clone(),
             };
             for sibling in items {
-                walk(sibling, &sibling_parent, lang, depth + 1, output);
+                walk(sibling, &sibling_parent, reader, depth + 1, output);
             }
         }
         Value::Object(_) => {
-            let style = parent.with(value, lang);
+            let style = parent.with(value, reader);
             if let Some(Value::String(text)) = value.get("text") {
                 output.push(text, &style);
             }
@@ -265,11 +301,11 @@ fn walk(value: &Value, parent: &Inherited, lang: &LangTable, depth: usize, outpu
                     Some(Value::Array(items)) => items.as_slice(),
                     _ => &[],
                 };
-                translate(key, arguments, &style, lang, depth, output);
+                translate(key, arguments, &style, reader, depth, output);
             }
             if let Some(Value::Array(extra)) = value.get("extra") {
                 for child in extra {
-                    walk(child, &style, lang, depth + 1, output);
+                    walk(child, &style, reader, depth + 1, output);
                 }
             }
         }
@@ -284,11 +320,11 @@ fn translate(
     key: &str,
     arguments: &[Value],
     style: &Inherited,
-    lang: &LangTable,
+    reader: &Reader,
     depth: usize,
     output: &mut Output,
 ) {
-    let format = lang.get(key).unwrap_or(key);
+    let format = reader.lang.get(key).unwrap_or(key);
     let Ok(pieces) = expand_format(format) else {
         output.push(key, style);
         return;
@@ -298,7 +334,7 @@ fn translate(
             Piece::Text(text) => output.push(&text, style),
             Piece::Argument(index) => {
                 if let Some(argument) = arguments.get(index) {
-                    walk(argument, style, lang, depth + 1, output);
+                    walk(argument, style, reader, depth + 1, output);
                 }
             }
         }
@@ -421,6 +457,50 @@ mod tests {
         assert_eq!(alex.text, "Alex");
         assert!(alex.style.bold);
         assert_eq!(alex.style.color, Color::from_name("yellow"));
+    }
+
+    /// A few hundred bytes whose expansion doubles at every level: each
+    /// argument is used eight times, twenty levels deep. The text is empty, so
+    /// the character limit alone never ends it.
+    #[test]
+    fn arguments_that_repeat_at_every_level_do_not_stop_the_chat() {
+        let mut json = String::from("\"\"");
+        for _ in 0..20 {
+            json = format!(
+                "{{\"translate\":\"{}\",\"with\":[{json}]}}",
+                "%1$s".repeat(8)
+            );
+        }
+        let started = std::time::Instant::now();
+        assert_eq!(plain(&runs(&json)), "");
+        assert!(started.elapsed() < std::time::Duration::from_secs(5));
+    }
+
+    /// The same with hover texts: an array reads the hover of its first
+    /// component twice, so nesting them doubles the work at every level.
+    #[test]
+    fn hover_texts_inside_hover_texts_do_not_stop_the_chat() {
+        let mut json = String::from("\"a\"");
+        for _ in 0..30 {
+            json = format!(
+                "[{{\"text\":\"a\",\"hoverEvent\":{{\"action\":\"show_text\",\"value\":{json}}}}}]"
+            );
+        }
+        let started = std::time::Instant::now();
+        assert_eq!(plain(&runs(&json)), "a");
+        assert!(started.elapsed() < std::time::Duration::from_secs(5));
+    }
+
+    /// Every run of a component shares its hover text, it is not copied.
+    #[test]
+    fn the_runs_of_a_component_share_one_hover_text() {
+        let parsed = runs(
+            "{\"text\":\"\u{a7}aa\u{a7}bb\",\"hoverEvent\":{\"action\":\"show_text\",\"value\":\"tip\"}}",
+        );
+        let (Some(first), Some(second)) = (&parsed[0].hover, &parsed[1].hover) else {
+            panic!("{parsed:?}");
+        };
+        assert!(Arc::ptr_eq(first, second));
     }
 
     #[test]
@@ -564,7 +644,7 @@ mod tests {
             assert_eq!(click.value, "/home");
             assert_eq!(
                 run.hover,
-                Some(HoverEvent::ShowText(vec![Run::plain("tip")]))
+                Some(Arc::new(HoverEvent::ShowText(vec![Run::plain("tip")])))
             );
             assert_eq!(run.insertion.as_deref(), Some("Steve"));
         }
@@ -575,7 +655,7 @@ mod tests {
         let parsed = runs(
             r#"{"text":"a","hoverEvent":{"action":"show_text","value":{"text":"t","color":"red"}}}"#,
         );
-        let Some(HoverEvent::ShowText(lines)) = &parsed[0].hover else {
+        let Some(HoverEvent::ShowText(lines)) = parsed[0].hover.as_deref() else {
             panic!("show_text expected");
         };
         assert_eq!(lines[0].style.color, red());
@@ -584,10 +664,16 @@ mod tests {
     #[test]
     fn item_and_entity_hovers_keep_their_nbt_text() {
         let item = runs(r#"{"text":"a","hoverEvent":{"action":"show_item","value":"{id:1}"}}"#);
-        assert_eq!(item[0].hover, Some(HoverEvent::ShowItem("{id:1}".into())));
+        assert_eq!(
+            item[0].hover,
+            Some(Arc::new(HoverEvent::ShowItem("{id:1}".into())))
+        );
         let entity =
             runs(r#"{"text":"a","hoverEvent":{"action":"show_entity","value":"{id:\"x\"}"}}"#);
-        assert!(matches!(entity[0].hover, Some(HoverEvent::ShowEntity(_))));
+        assert!(matches!(
+            entity[0].hover.as_deref(),
+            Some(HoverEvent::ShowEntity(_))
+        ));
     }
 
     #[test]

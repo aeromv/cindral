@@ -101,14 +101,14 @@ impl World {
         mut found: impl FnMut(BlockPos),
     ) {
         let low = BlockPos::new(
-            center.x - radius,
-            (center.y - radius).max(0),
-            center.z - radius,
+            center.x.saturating_sub(radius),
+            center.y.saturating_sub(radius).max(0),
+            center.z.saturating_sub(radius),
         );
         let high = BlockPos::new(
-            center.x + radius,
-            (center.y + radius).min(WORLD_HEIGHT as i32 - 1),
-            center.z + radius,
+            center.x.saturating_add(radius),
+            center.y.saturating_add(radius).min(WORLD_HEIGHT as i32 - 1),
+            center.z.saturating_add(radius),
         );
         if low.y > high.y {
             return;

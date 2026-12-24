@@ -730,7 +730,7 @@ fn push_out_of_block<S: BlockSource + ?Sized>(
     let (block_x, block_y, block_z) = (x.floor() as i32, y.floor() as i32, z.floor() as i32);
     let open = |bx: i32, bz: i32| {
         !is_normal_cube(world.block(bx, block_y, bz))
-            && !is_normal_cube(world.block(bx, block_y + 1, bz))
+            && !is_normal_cube(world.block(bx, block_y.saturating_add(1), bz))
     };
     if open(block_x, block_z) {
         return;

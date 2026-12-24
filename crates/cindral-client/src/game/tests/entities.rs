@@ -281,8 +281,11 @@ fn a_team_mate_is_a_ghost_only_when_the_team_sees_invisible_mates() {
     };
     let listed = PlayEvent::PlayerListItem(PlayerListItem::AddPlayer(vec![entry]));
     handle_net(&mut game, listed, &mut queue, &frames);
-    let ghost = |game: &Game| game.entities.snapshots(0.0)[0].ghost_visible;
-    assert!(!ghost(&game), "no team");
+    let ghost = |game: &mut Game| {
+        refresh_tags(game);
+        game.entities.snapshots(0.0)[0].ghost_visible
+    };
+    assert!(!ghost(&mut game), "no team");
 
     let team = |flags: i8, players: &[&str]| {
         PlayEvent::Teams(Box::new(Teams::Create {
@@ -300,7 +303,7 @@ fn a_team_mate_is_a_ghost_only_when_the_team_sees_invisible_mates() {
     };
     // Bob alone in the team: the local player is not a mate.
     handle_net(&mut game, team(2, &["Bob"]), &mut queue, &frames);
-    assert!(!ghost(&game));
+    assert!(!ghost(&mut game));
     let remove = || {
         PlayEvent::Teams(Box::new(Teams::Remove {
             name: "red".to_owned(),
@@ -309,10 +312,10 @@ fn a_team_mate_is_a_ghost_only_when_the_team_sees_invisible_mates() {
     handle_net(&mut game, remove(), &mut queue, &frames);
     // Both in the team, but it does not see invisible mates.
     handle_net(&mut game, team(0, &["Bob", "me"]), &mut queue, &frames);
-    assert!(!ghost(&game));
+    assert!(!ghost(&mut game));
     handle_net(&mut game, remove(), &mut queue, &frames);
     handle_net(&mut game, team(2, &["Bob", "me"]), &mut queue, &frames);
-    assert!(ghost(&game));
+    assert!(ghost(&mut game));
 }
 
 #[test]
@@ -346,8 +349,11 @@ fn the_objective_below_the_name_adds_a_score_line_to_the_tag() {
     };
     let listed = PlayEvent::PlayerListItem(PlayerListItem::AddPlayer(vec![entry]));
     handle_net(&mut game, listed, &mut queue, &frames);
-    let tag = |game: &Game| game.entities.snapshots(0.0)[0].name_tag.clone();
-    assert_eq!(tag(&game).as_deref(), Some("Bob"));
+    let tag = |game: &mut Game| {
+        refresh_tags(game);
+        game.entities.snapshots(0.0)[0].name_tag.clone()
+    };
+    assert_eq!(tag(&mut game).as_deref(), Some("Bob"));
 
     let objective = PlayEvent::ScoreboardObjective(ScoreboardObjective::Create {
         name: "kills".to_owned(),
@@ -361,14 +367,14 @@ fn the_objective_below_the_name_adds_a_score_line_to_the_tag() {
     });
     handle_net(&mut game, display, &mut queue, &frames);
     // No score yet: vanilla shows 0.
-    assert_eq!(tag(&game).as_deref(), Some("Bob\n0 Kills"));
+    assert_eq!(tag(&mut game).as_deref(), Some("Bob\n0 Kills"));
     let score = PlayEvent::UpdateScore(UpdateScore::Change {
         name: "Bob".to_owned(),
         objective: "kills".to_owned(),
         value: 12,
     });
     handle_net(&mut game, score, &mut queue, &frames);
-    assert_eq!(tag(&game).as_deref(), Some("Bob\n12 Kills"));
+    assert_eq!(tag(&mut game).as_deref(), Some("Bob\n12 Kills"));
 }
 
 #[test]
@@ -400,8 +406,11 @@ fn a_team_decides_the_name_tag_of_a_player() {
     };
     let listed = PlayEvent::PlayerListItem(PlayerListItem::AddPlayer(vec![entry]));
     handle_net(&mut game, listed, &mut queue, &frames);
-    let tag = |game: &Game| game.entities.snapshots(0.0)[0].name_tag.clone();
-    assert_eq!(tag(&game).as_deref(), Some("Bob"));
+    let tag = |game: &mut Game| {
+        refresh_tags(game);
+        game.entities.snapshots(0.0)[0].name_tag.clone()
+    };
+    assert_eq!(tag(&mut game).as_deref(), Some("Bob"));
 
     let team = |visibility: &str| {
         PlayEvent::Teams(Box::new(Teams::Create {
@@ -418,7 +427,7 @@ fn a_team_decides_the_name_tag_of_a_player() {
         }))
     };
     handle_net(&mut game, team("always"), &mut queue, &frames);
-    assert_eq!(tag(&game).as_deref(), Some("§cBob"));
+    assert_eq!(tag(&mut game).as_deref(), Some("§cBob"));
     handle_net(
         &mut game,
         PlayEvent::Teams(Box::new(Teams::Remove {
@@ -427,9 +436,9 @@ fn a_team_decides_the_name_tag_of_a_player() {
         &mut queue,
         &frames,
     );
-    assert_eq!(tag(&game).as_deref(), Some("Bob"));
+    assert_eq!(tag(&mut game).as_deref(), Some("Bob"));
     handle_net(&mut game, team("never"), &mut queue, &frames);
-    assert_eq!(tag(&game), None);
+    assert_eq!(tag(&mut game), None);
 }
 
 #[test]

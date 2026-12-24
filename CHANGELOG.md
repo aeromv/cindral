@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.9.21 — 25 December 2026
+
+- Higher frame rates where many players wear enchanted armor, on servers with long name tags, sidebars and chat.
+- Team, tab list and score updates no longer recompute every name tag for each packet, only once a tick.
+- Fixed: a server could freeze the game with an extreme knockback, a huge particle effect, millions of hearts, a chat message nested thousands of times, or an oversized skin or icon. All of them now have limits.
+- Fixed: extreme positions and values sent by a server could stop the game with an internal error.
+- Fixed: memory grew slowly with every new player skin seen in a session.
+- Server resource packs on the disk are limited to the 10 newest, as in 1.8.9.
+- Updated network and DNS libraries with security fixes.
+
 ## 0.9.20 — 23 December 2026
 
 - The sword block of 1.7 Animations is the original 1.7 one again: the sword is in the hand in front of the chest, at its normal size. 0.9.19 had laid it flat on the chest.

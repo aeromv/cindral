@@ -45,9 +45,9 @@ pub fn sample_around<S, W>(
 {
     for _ in 0..SAMPLES {
         let pos = BlockPos::new(
-            center.x + offset(rng),
-            center.y + offset(rng),
-            center.z + offset(rng),
+            center.x.wrapping_add(offset(rng)),
+            center.y.wrapping_add(offset(rng)),
+            center.z.wrapping_add(offset(rng)),
         );
         display_tick(world, weather, pos, rng, out);
         if show_barriers && world.block(pos.x, pos.y, pos.z).id() == BARRIER {

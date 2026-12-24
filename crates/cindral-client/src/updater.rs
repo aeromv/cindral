@@ -255,7 +255,12 @@ fn pick(release: &Release, kind: Kind) -> Option<(String, Asset)> {
         return None;
     }
     let wanted = |asset: &&Asset| match kind {
-        Kind::Installer => asset.name.starts_with("cindral-setup-") && asset.name.ends_with(".exe"),
+        // The name becomes a file name: a plain one, never a path.
+        Kind::Installer => {
+            asset.name.starts_with("cindral-setup-")
+                && asset.name.ends_with(".exe")
+                && !asset.name.contains(['/', '\\', ':'])
+        }
         Kind::Portable => asset.name == "cindral.exe",
     };
     let asset = release.assets.iter().find(wanted)?.clone();
@@ -536,6 +541,9 @@ mod tests {
         assert_eq!(pick(&newer, Kind::Portable).unwrap().1.name, "cindral.exe");
         assert!(pick(&release(&format!("v{CURRENT}")), Kind::Installer).is_none());
         assert!(pick(&release("v0.0.1"), Kind::Portable).is_none());
+        let mut path = release("v99.0.0");
+        path.assets[0].name = r"cindral-setup-..\..\cindral.exe".to_string();
+        assert!(pick(&path, Kind::Installer).is_none(), "a path, not a name");
     }
 
     #[test]

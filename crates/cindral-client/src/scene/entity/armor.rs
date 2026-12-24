@@ -9,11 +9,11 @@
 
 use crate::resources::game_files::GameFiles;
 use cindral_game::entity::{EntityKind, EntityRenderSnapshot};
-use cindral_game::item_nbt::ItemDisplay;
+use cindral_game::item_nbt::ItemLook;
 use cindral_model::entity::child::scale_mesh;
 use cindral_model::entity::{ArmorMaterial, BipedStyle, HumanoidModel, HumanoidPose, TextureSlot};
 
-use super::glow::glint_layers;
+use super::glow::glint_passes;
 use super::mobs::EntityLayer;
 use super::pose::humanoid_pose;
 
@@ -62,34 +62,26 @@ pub(super) fn posed_armor_layers(
         };
         scale_mesh(&mut vertices, scale);
         let leggings = slot == 2;
-        let glint = item
-            .nbt
-            .as_deref()
-            .is_some_and(|nbt| ItemDisplay::from_nbt(nbt).has_glint());
+        let look = item.nbt.as_deref().map(ItemLook::of).unwrap_or_default();
         if material == ArmorMaterial::Leather {
-            let color = item
-                .nbt
-                .as_deref()
-                .map(ItemDisplay::from_nbt)
-                .and_then(|display| display.leather_color)
-                .unwrap_or(DEFAULT_LEATHER);
+            let color = look.leather_color.unwrap_or(DEFAULT_LEATHER);
             layers.push(EntityLayer::new(
                 TextureSlot::LeatherArmor { leggings, color },
                 vertices.clone(),
             ));
             layers.push(EntityLayer::new(
                 TextureSlot::LeatherOverlay { leggings },
-                vertices.clone(),
+                vertices,
             ));
         } else {
             layers.push(EntityLayer::new(
                 TextureSlot::Armor { material, leggings },
-                vertices.clone(),
+                vertices,
             ));
         }
         // An enchanted piece glows over its texture, in two passes.
-        if glint {
-            layers.extend(glint_layers(&vertices, ent.age));
+        if let Some(piece) = layers.last_mut().filter(|_| look.glint) {
+            piece.glint = Some(glint_passes(ent.age));
         }
     }
     layers

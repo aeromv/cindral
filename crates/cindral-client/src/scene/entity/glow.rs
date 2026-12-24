@@ -41,14 +41,23 @@ impl UvMap {
         }
     }
 
-    /// Maps a texture coordinate.
-    pub(super) fn apply(self, uv: [f32; 2]) -> [f32; 2] {
-        let (u, v) = (uv[0] + self.shift[0], uv[1] + self.shift[1]);
+    /// The mapping of texture coordinates. The sine and cosine are taken once,
+    /// not once a vertex.
+    pub(super) fn mapping(self) -> impl Fn([f32; 2]) -> [f32; 2] {
         let (sin, cos) = self.angle.sin_cos();
-        [
-            (u * cos - v * sin) * self.scale,
-            (u * sin + v * cos) * self.scale,
-        ]
+        move |uv| {
+            let (u, v) = (uv[0] + self.shift[0], uv[1] + self.shift[1]);
+            [
+                (u * cos - v * sin) * self.scale,
+                (u * sin + v * cos) * self.scale,
+            ]
+        }
+    }
+
+    /// Maps a texture coordinate.
+    #[cfg(test)]
+    pub(super) fn apply(self, uv: [f32; 2]) -> [f32; 2] {
+        self.mapping()(uv)
     }
 }
 
@@ -102,10 +111,10 @@ pub(super) fn glowing(slot: TextureSlot, vertices: Vec<ModelVertex>, glow: Glow)
 /// `LayerArmorBase.func_177183_a`): the texture is scaled by a third, turned
 /// by `30 - 60 i` degrees and scrolled upwards at a speed that depends on the
 /// pass, `age` being the ticks lived plus the partial tick.
-pub(super) fn glint_layers(vertices: &[ModelVertex], age: f32) -> [EntityLayer; 2] {
+pub(super) fn glint_passes(age: f32) -> [Glow; 2] {
     std::array::from_fn(|pass| {
         let pass = pass as f32;
-        let glow = Glow {
+        Glow {
             tint: [0.5 * 0.76, 0.25 * 0.76, 0.8 * 0.76],
             squared: true,
             uv: UvMap {
@@ -114,8 +123,7 @@ pub(super) fn glint_layers(vertices: &[ModelVertex], age: f32) -> [EntityLayer; 
                 scale: 1.0 / 3.0,
             },
             equal_depth: true,
-        };
-        glowing(TextureSlot::EnchantGlint, vertices.to_vec(), glow)
+        }
     })
 }
 
@@ -136,16 +144,16 @@ mod tests {
     #[test]
     fn the_glint_scales_turns_and_scrolls_like_the_texture_matrix() {
         // First pass: 30 degrees, no time yet.
-        let layers = glint_layers(&[], 0.0);
-        let glow = layers[0].glow.expect("glow");
+        let passes = glint_passes(0.0);
+        let glow = passes[0];
         let [u, v] = glow.uv.apply([1.0, 0.0]);
         let (sin, cos) = (30.0_f32).to_radians().sin_cos();
         assert!((u - cos / 3.0).abs() < 1e-5 && (v - sin / 3.0).abs() < 1e-5);
         // The second pass turns the other way and scrolls three times faster.
-        let second = layers[1].glow.expect("glow").uv;
+        let second = passes[1].uv;
         assert!(second.angle < 0.0);
-        let first = glint_layers(&[], 100.0)[0].glow.expect("glow").uv.shift[1];
-        let later = glint_layers(&[], 100.0)[1].glow.expect("glow").uv.shift[1];
+        let first = glint_passes(100.0)[0].uv.shift[1];
+        let later = glint_passes(100.0)[1].uv.shift[1];
         assert!((later / first - 4.0).abs() < 1e-3, "{later} {first}");
     }
 

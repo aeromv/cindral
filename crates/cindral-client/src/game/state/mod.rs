@@ -69,6 +69,8 @@ pub(super) struct Unsent {
     /// The resource pack the server offered, which the server waits an
     /// answer for.
     pub(super) pack_offer: bool,
+    /// Whether a packet changed what a name tag shows (`net::refresh_tags`).
+    pub(super) name_tags: bool,
     /// The sign editor or book screens to open, oldest first.
     pub(super) text_screens: Vec<super::messages::TextScreenRequest>,
 }

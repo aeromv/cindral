@@ -28,6 +28,7 @@ use super::game_loop::handle_event;
 use super::hud::tick_hud_view;
 use super::messages::{ChunkEvent, RenderEvent};
 use super::movement::report_movement;
+use super::net::refresh_tags;
 use super::particles::{
     spawn_ambient_particles, spawn_impact_particles, spawn_local_crumbs, spawn_mob_particles,
     spawn_spawner_particles,
@@ -332,6 +333,7 @@ pub(super) fn tick(
 
     game.cui.publish(frames);
     publish_unsent(game, frames);
+    refresh_tags(game);
     publish_frame(game, frames, tick_time);
     publish_sounds(game, frames);
     tick_hud_view(game);

@@ -209,6 +209,12 @@ pub fn vitals_view(input: &VitalsInput) -> VitalsView {
     }
 }
 
+/// The most health the heart rows show: the 1024 a player may have in 1.8
+/// (`SharedMonsterAttributes.maxHealth`) and as much absorption. A server can
+/// send any absorption, and a heart for each point of `Float.MAX` would fill
+/// the memory.
+const MAX_SHOWN_HEALTH: f32 = 2048.0;
+
 /// How the heart rows stack: more health and absorption mean more rows, packed
 /// closer together.
 struct RowLayout {
@@ -219,7 +225,7 @@ struct RowLayout {
 
 impl RowLayout {
     fn new(input: &VitalsInput) -> Self {
-        let rows = ((input.max_health + input.absorption) / 2.0 / 10.0).ceil() as i32;
+        let rows = (shown_health(input) / 2.0 / 10.0).ceil() as i32;
         let spacing = (10 - (rows - 2)).max(MIN_ROW_SPACING);
         Self {
             spacing,
@@ -232,6 +238,12 @@ impl RowLayout {
     }
 }
 
+/// The health and the absorption the heart rows show, at most
+/// [`MAX_SHOWN_HEALTH`].
+fn shown_health(input: &VitalsInput) -> f32 {
+    (input.max_health + input.absorption).clamp(0.0, MAX_SHOWN_HEALTH)
+}
+
 fn hearts(input: &VitalsInput, layout: &RowLayout, rng: &mut JavaRandom) -> Vec<HeartView> {
     let health = input.health.ceil() as i32;
     let style = if input.poison {
@@ -241,7 +253,7 @@ fn hearts(input: &VitalsInput, layout: &RowLayout, rng: &mut JavaRandom) -> Vec<
     } else {
         HeartStyle::Normal
     };
-    let count = ((input.max_health + input.absorption) / 2.0).ceil() as i32;
+    let count = (shown_health(input) / 2.0).ceil() as i32;
     let mut absorption_left = input.absorption;
     let mut hearts = Vec::with_capacity(count.max(0) as usize);
     for index in (0..count).rev() {
@@ -290,9 +302,11 @@ fn food_icons(input: &VitalsInput, rng: &mut JavaRandom) -> Vec<FoodIconView> {
     // `updateCounter % (food * 3 + 1) == 0` with no saturation shakes the
     // icons by one pixel either way.
     let shaking = input.saturation <= 0.0
-        && input
-            .update_counter
-            .is_multiple_of(input.food.max(0) as u32 * 3 + 1);
+        && input.update_counter.is_multiple_of(
+            (input.food.max(0) as u32)
+                .saturating_mul(3)
+                .saturating_add(1),
+        );
     (0..ROW)
         .map(|index| FoodIconView {
             col: index as u8,

@@ -58,7 +58,10 @@ impl TitleState {
     }
 
     fn total(&self) -> i32 {
-        self.fade_in + self.stay + self.fade_out
+        // The packet may hold any number; the sum wraps as Java's does.
+        self.fade_in
+            .wrapping_add(self.stay)
+            .wrapping_add(self.fade_out)
     }
 
     /// Applies a `Title` packet.

@@ -11,7 +11,7 @@
 //! from the NBT, which the icon key carries as `nbt_color`.
 
 use cindral_assets::BiomeColormaps;
-use cindral_game::item_nbt::ItemDisplay;
+use cindral_game::item_nbt::ItemLook;
 use cindral_game::items::tint::{firework_charge_tint, layer_tints as table_tints};
 use cindral_game::items::{self, ArmorMaterial, ItemKind};
 use cindral_mesh::tint::WHITE;
@@ -61,7 +61,7 @@ pub fn nbt_color(item_id: i16, nbt: Option<&[u8]>) -> Option<u32> {
         Some(ItemKind::Armor(ArmorMaterial::Leather, _))
     );
     leather.then(|| {
-        nbt.and_then(|bytes| ItemDisplay::from_nbt(bytes).leather_color)
+        nbt.and_then(|bytes| ItemLook::of(bytes).leather_color)
             .unwrap_or(DEFAULT_LEATHER_COLOR)
     })
 }

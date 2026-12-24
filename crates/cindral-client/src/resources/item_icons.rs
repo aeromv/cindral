@@ -18,7 +18,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 use cindral_assets::ClientResources;
 use cindral_game::inventory::tooltip::potion_has_effects;
-use cindral_game::item_nbt::ItemDisplay;
+use cindral_game::item_nbt::ItemLook;
 
 use crate::hud::dials::{is_dial, DialFrames};
 use crate::resources::custom_items::CustomItems;
@@ -179,8 +179,8 @@ impl ItemResources {
     /// present.
     #[must_use]
     pub fn glints(&self, item_id: i16, damage: i16, nbt: Option<&[u8]>) -> bool {
-        let display = nbt.map(ItemDisplay::from_nbt).unwrap_or_default();
-        has_glint(item_id, damage, nbt, &display)
+        let enchanted = nbt.is_some_and(|bytes| ItemLook::of(bytes).glint);
+        has_glint(item_id, damage, nbt, enchanted)
     }
 
     /// The tint of each of the first two layers of an item's model (dyed
@@ -247,11 +247,6 @@ impl ItemResources {
     #[must_use]
     pub fn slot_item(&self, stack: &ItemStack, dials: DialFrames) -> SlotItem {
         let definition = items::lookup(i32::from(stack.item_id));
-        let display = stack
-            .nbt
-            .as_deref()
-            .map(ItemDisplay::from_nbt)
-            .unwrap_or_default();
         let color = nbt_color(stack.item_id, stack.nbt.as_deref())
             .or_else(|| self.entity_stack_hash(stack));
         let key = self
@@ -263,7 +258,7 @@ impl ItemResources {
             damage: stack.damage,
             max_durability: definition
                 .map_or(0, |def| i16::try_from(def.max_damage).unwrap_or(i16::MAX)),
-            glint: has_glint(stack.item_id, stack.damage, stack.nbt.as_deref(), &display),
+            glint: self.glints(stack.item_id, stack.damage, stack.nbt.as_deref()),
         }
     }
 }
@@ -446,8 +441,8 @@ fn unpack_key(key: u64) -> (i16, i16, Option<u32>) {
 /// Whether the stack shows the enchantment glint (MCP `Item.hasEffect` and
 /// its overrides for the golden apple, enchanted and written books,
 /// experience bottle and nether star, and potions with an effect).
-fn has_glint(item_id: i16, damage: i16, nbt: Option<&[u8]>, display: &ItemDisplay) -> bool {
-    display.has_glint()
+fn has_glint(item_id: i16, damage: i16, nbt: Option<&[u8]>, enchanted: bool) -> bool {
+    enchanted
         || match item_id {
             POTION => potion_has_effects(damage, nbt),
             GOLDEN_APPLE => damage > 0,
@@ -551,20 +546,19 @@ mod tests {
 
     #[test]
     fn intrinsic_glints_follow_the_reference() {
-        let none = ItemDisplay::default();
-        assert!(!has_glint(322, 0, None, &none));
-        assert!(has_glint(322, 1, None, &none));
-        assert!(has_glint(399, 0, None, &none));
+        assert!(!has_glint(322, 0, None, false));
+        assert!(has_glint(322, 1, None, false));
+        assert!(has_glint(399, 0, None, false));
         // Regression: the signed book had no glint.
-        assert!(has_glint(WRITTEN_BOOK, 0, None, &none));
-        assert!(!has_glint(386, 0, None, &none), "book and quill");
-        assert!(!has_glint(1, 0, None, &none));
+        assert!(has_glint(WRITTEN_BOOK, 0, None, false));
+        assert!(!has_glint(386, 0, None, false), "book and quill");
+        assert!(!has_glint(1, 0, None, false));
         // Potions glint when they carry an effect: swiftness, splash healing,
         // but not the water bottle or an unbrewed one.
-        assert!(has_glint(373, 8194, None, &none));
-        assert!(has_glint(373, 16421, None, &none));
-        assert!(!has_glint(373, 0, None, &none));
-        assert!(!has_glint(373, 16, None, &none));
+        assert!(has_glint(373, 8194, None, false));
+        assert!(has_glint(373, 16421, None, false));
+        assert!(!has_glint(373, 0, None, false));
+        assert!(!has_glint(373, 16, None, false));
     }
 }
 

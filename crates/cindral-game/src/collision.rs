@@ -191,6 +191,14 @@ const MAX_BLOCK_Y: i32 = 255;
 /// MCP `net/minecraft/entity/Entity.java:622`.
 const SNEAK_SLIDE_STEP: f64 = 0.05;
 
+/// The furthest an entity is moved sideways in one tick, in blocks.
+///
+/// Every block of the swept box is looked at, so a knockback of `Float.MAX`
+/// in an `Explosion` packet would look at billions of them and never return
+/// (the reference client hangs there). A server refuses more than ten blocks
+/// a tick, so no real movement comes near this.
+const MAX_SIDEWAYS_MOVE: f64 = 100.0;
+
 /// How an entity is moved through the world.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct MoveOptions {
@@ -263,6 +271,8 @@ pub fn move_entity<S: BlockSource + ?Sized>(
     options: MoveOptions,
 ) -> MoveResult {
     let mut requested = delta;
+    requested.x = requested.x.clamp(-MAX_SIDEWAYS_MOVE, MAX_SIDEWAYS_MOVE);
+    requested.z = requested.z.clamp(-MAX_SIDEWAYS_MOVE, MAX_SIDEWAYS_MOVE);
 
     // A sneaking player must not walk off a ledge: the horizontal movement is
     // shortened in 0.05 steps until there is ground under the box
@@ -478,12 +488,12 @@ impl BlockRange {
             bounding_box.min.z.floor() as i32,
         );
         let max = BlockPos::new(
-            (bounding_box.max.x + 1.0).floor() as i32 - 1,
-            (bounding_box.max.y + 1.0).floor() as i32 - 1,
-            (bounding_box.max.z + 1.0).floor() as i32 - 1,
+            ((bounding_box.max.x + 1.0).floor() as i32).saturating_sub(1),
+            ((bounding_box.max.y + 1.0).floor() as i32).saturating_sub(1),
+            ((bounding_box.max.z + 1.0).floor() as i32).saturating_sub(1),
         );
         Self {
-            min: BlockPos::new(min.x, (min.y - 1).max(0), min.z),
+            min: BlockPos::new(min.x, min.y.saturating_sub(1).max(0), min.z),
             max: BlockPos::new(max.x, max.y.min(MAX_BLOCK_Y), max.z),
         }
     }
@@ -530,6 +540,25 @@ fn for_each_collision_box<S: BlockSource + ?Sized>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A knockback no server means: the move ends at once, still inside the
+    /// world, instead of looking at every block up to `Float.MAX`.
+    #[test]
+    fn an_endless_knockback_does_not_stop_the_game() {
+        let world = cindral_world::World::new(0);
+        let body = Aabb::new(DVec3::new(-0.3, 64.0, -0.3), DVec3::new(0.3, 65.8, 0.3));
+        let far = f64::from(f32::MAX);
+        for sneaking in [false, true] {
+            let options = MoveOptions {
+                step_height: 0.6,
+                sneaking,
+                on_ground: true,
+            };
+            let moved = move_entity(body, DVec3::new(far, -far, -far), &world, options);
+            assert!(moved.delta.x.abs() <= MAX_SIDEWAYS_MOVE);
+            assert!(moved.delta.z.abs() <= MAX_SIDEWAYS_MOVE);
+        }
+    }
     use cindral_world::BlockState;
     use std::collections::HashMap;
 

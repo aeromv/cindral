@@ -89,10 +89,8 @@ pub struct EntityTextures {
     skin_layers: Cell<Option<SkinLayerSettings>>,
     /// The skin pixels and the voxel meshes of the 3D Skin Layers.
     voxels: RefCell<VoxelCache>,
-    /// The voxel vertices of the last frame, kept for their buffers.
-    // shortcut: a slot keeps the capacity of its largest frame until the textures
-    // are reloaded; trim it if memory with many skins matters.
-    voxel_batches: RefCell<HashMap<TextureSlot, Vec<EntityVertex>>>,
+    /// The vertices of the last frame, kept for their buffers.
+    meshed: RefCell<super::MeshedEntities>,
     /// The custom entity models of the packs (ADR-0089).
     custom_models: CustomModels,
     /// The alternative mob textures of the packs (ADR-0089).
@@ -300,7 +298,7 @@ impl EntityTextures {
             capes: RefCell::new(CapeSet::new()),
             skin_layers: Cell::new(None),
             voxels: RefCell::new(voxels),
-            voxel_batches: RefCell::default(),
+            meshed: RefCell::default(),
             banners: RefCell::default(),
             sign_font: RefCell::new(None),
             cull_view: Cell::new(None),
@@ -577,9 +575,9 @@ impl EntityTextures {
             hand_swing: self.hand_swing.get(),
         };
         self.random_entities.observe(snapshots, |_, _| None);
-        let mut voxel_batches = self.voxel_batches.borrow_mut();
-        let mut meshed = mesh_entities_with(
-            &mut voxel_batches,
+        let mut meshed = self.meshed.borrow_mut();
+        mesh_entities_with(
+            &mut meshed,
             snapshots,
             self,
             eye,
@@ -602,7 +600,7 @@ impl EntityTextures {
         self.compose_missing_coats(meshed.solid.keys(), renderer);
         let textures = self.textures.borrow();
         let mut solid = bound_batches(&meshed.solid, &textures);
-        solid.extend(bound_batches(&voxel_batches, &textures));
+        solid.extend(bound_batches(&meshed.voxels, &textures));
         solid.extend(extra.iter().map(|b| (b.vertices.as_slice(), &b.bind_group)));
         renderer.upload_entities(&solid);
         let additive = bound_batches(&meshed.additive, &textures);
@@ -642,9 +640,9 @@ impl EntityTextures {
         renderer: &mut Renderer,
     ) {
         self.collect_downloads(renderer);
-        let mut voxel_batches = HashMap::new();
-        let meshed = mesh_entities_with(
-            &mut voxel_batches,
+        let mut meshed = super::MeshedEntities::default();
+        mesh_entities_with(
+            &mut meshed,
             std::slice::from_ref(body),
             self,
             super::Eye::default(),
@@ -659,7 +657,7 @@ impl EntityTextures {
         let mut posed: Vec<(TextureSlot, Vec<EntityVertex>)> = meshed
             .solid
             .into_iter()
-            .chain(voxel_batches)
+            .chain(meshed.voxels)
             .filter(|(_, vertices)| !vertices.is_empty())
             .collect();
         for vertex in posed.iter_mut().flat_map(|(_, vertices)| vertices) {

@@ -483,7 +483,7 @@ mod tests {
     fn the_pointer_finds_the_run_under_it_with_its_events() {
         let font = FontAtlas::fallback();
         let mut linked = run("click");
-        linked.insertion = Some("Steve".to_string());
+        linked.insertion = Some("Steve".into());
         let mut state = state_with(vec![ChatLineView {
             runs: vec![run("ab "), linked],
             received: Instant::now(),
@@ -493,7 +493,7 @@ mod tests {
         // The gui scale is 1 at this size; the newest row is hit from 27 to 36
         // units above the window bottom, so y = 330 from the top.
         let hit = chat_run_at(&state, viewport, &font, (23.0, 330.0));
-        assert_eq!(hit.and_then(|run| run.insertion), Some("Steve".to_string()));
+        assert_eq!(hit.and_then(|run| run.insertion), Some("Steve".into()));
         let on_first = chat_run_at(&state, viewport, &font, (6.0, 330.0));
         assert_eq!(on_first.map(|run| run.text), Some("ab ".to_string()));
         assert!(chat_run_at(&state, viewport, &font, (600.0, 330.0)).is_none());
@@ -501,7 +501,7 @@ mod tests {
         assert!(chat_run_at(&state, viewport, &font, (6.0, 330.0)).is_none());
         assert_eq!(
             chat_run_at(&state, viewport, &font, (23.0, 300.0)).and_then(|run| run.insertion),
-            Some("Steve".to_string())
+            Some("Steve".into())
         );
         state.chat_open = false;
         assert!(chat_run_at(&state, viewport, &font, (6.0, 300.0)).is_none());

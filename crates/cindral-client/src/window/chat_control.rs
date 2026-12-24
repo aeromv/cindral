@@ -140,7 +140,7 @@ impl App {
             return;
         };
         match on_click(
-            run.click.as_ref(),
+            run.click.as_deref(),
             run.insertion.as_deref(),
             self.input.shift_held,
         ) {

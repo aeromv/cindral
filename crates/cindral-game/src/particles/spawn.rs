@@ -13,6 +13,11 @@ use super::particle::Particle;
 use cindral_core::java_random::JavaRandom;
 use cindral_world::BlockState;
 
+/// The particles one `Particle` packet may ask for. The game keeps 4000 of a
+/// kind ([`MAX_PER_BUCKET`](super::engine::MAX_PER_BUCKET)); a packet that
+/// asks for two billion would otherwise stop the game for minutes.
+const MAX_PACKET_PARTICLES: i32 = 16_384;
+
 /// How far from the viewer a particle is still created, squared (MCP
 /// `RenderGlobal.java:2085`: `d0 * d0 + d1 * d1 + d2 * d2 > 256.0D`).
 const RANGE_SQUARED: f64 = 256.0;
@@ -209,7 +214,7 @@ impl ParticleEngine {
             return usize::from(self.spawn(&request(origin, offset * speed), filter));
         }
         let mut created = 0;
-        for _ in 0..packet.count {
+        for _ in 0..packet.count.min(MAX_PACKET_PARTICLES) {
             let scatter = self.gaussian_triple() * offset;
             let velocity = self.gaussian_triple() * speed;
             created += usize::from(self.spawn(&request(origin + scatter, velocity), filter));

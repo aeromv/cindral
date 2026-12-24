@@ -7,6 +7,7 @@ use std::net::IpAddr;
 use std::time::Duration;
 
 use hickory_resolver::proto::rr::rdata::SRV;
+use hickory_resolver::proto::rr::RData;
 use hickory_resolver::TokioResolver;
 
 const DEFAULT_PORT: u16 = 25565;
@@ -21,13 +22,23 @@ pub(crate) async fn minecraft_target(host: &str, port: u16) -> io::Result<Option
     let Ok(builder) = TokioResolver::builder_tokio() else {
         return Ok(None);
     };
-    let resolver = builder.build();
+    let Ok(resolver) = builder.build() else {
+        return Ok(None);
+    };
     let Ok(Ok(records)) = tokio::time::timeout(LOOKUP_TIMEOUT, resolver.srv_lookup(query)).await
     else {
         // Like vanilla, a missing or failed SRV lookup leaves the address as typed.
         return Ok(None);
     };
-    srv_target(records.iter())
+    srv_target(
+        records
+            .answers()
+            .iter()
+            .filter_map(|record| match &record.data {
+                RData::SRV(service) => Some(service),
+                _ => None,
+            }),
+    )
 }
 
 fn srv_query(host: &str, port: u16) -> Option<String> {
@@ -38,17 +49,17 @@ fn srv_query(host: &str, port: u16) -> Option<String> {
 }
 
 fn srv_target<'a>(records: impl Iterator<Item = &'a SRV>) -> io::Result<Option<(String, u16)>> {
-    let Some(record) = records.min_by_key(|record| record.priority()) else {
+    let Some(record) = records.min_by_key(|record| record.priority) else {
         return Ok(None);
     };
-    if record.target().is_root() {
+    if record.target.is_root() {
         return Err(io::Error::new(
             io::ErrorKind::NotFound,
             "DNS SRV record marks the Minecraft service unavailable",
         ));
     }
-    let host = record.target().to_ascii();
-    Ok(Some((host.trim_end_matches('.').to_owned(), record.port())))
+    let host = record.target.to_ascii();
+    Ok(Some((host.trim_end_matches('.').to_owned(), record.port)))
 }
 
 #[cfg(test)]

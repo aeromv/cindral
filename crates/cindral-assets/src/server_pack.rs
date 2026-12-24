@@ -284,7 +284,39 @@ async fn download(
         let _ = tokio::fs::remove_file(&temp).await;
     }
     result?;
-    tokio::fs::rename(&temp, dest).await.map_err(io_error(dest))
+    tokio::fs::rename(&temp, dest)
+        .await
+        .map_err(io_error(dest))?;
+    forget_old_packs(dest);
+    Ok(())
+}
+
+/// How many server packs stay on the disk (MCP
+/// `ResourcePackRepository.deleteOldServerResourcesPacks`). At 50 MiB each, a
+/// server that offers a new pack at every join would fill the disk.
+const KEPT_PACKS: usize = 10;
+
+/// Deletes the oldest packs next to `newest` until [`KEPT_PACKS`] are left.
+///
+/// Only files named by a SHA-1 are packs of this cache; nothing else is
+/// touched. A pack that cannot be deleted, such as one in use, stays.
+fn forget_old_packs(newest: &Path) {
+    let Some(entries) = newest.parent().and_then(|dir| std::fs::read_dir(dir).ok()) else {
+        return;
+    };
+    let mut packs: Vec<_> = entries
+        .flatten()
+        .filter(|entry| entry.file_name().to_str().is_some_and(is_sha1_hex))
+        .map(|entry| entry.path())
+        .filter(|path| path != newest)
+        .filter_map(|path| Some((path.metadata().ok()?.modified().ok()?, path)))
+        .collect();
+    packs.sort_unstable_by(|a, b| b.cmp(a));
+    for (_, path) in packs.iter().skip(KEPT_PACKS - 1) {
+        if let Err(error) = std::fs::remove_file(path) {
+            tracing::debug!(path = %path.display(), %error, "old server pack not deleted");
+        }
+    }
 }
 
 /// Streams the body into `temp`, enforcing the cap and the hash.
@@ -333,5 +365,34 @@ async fn stream_to_file(
             actual,
         }),
         _ => Ok(()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_the_newest_packs_are_kept() {
+        let folder = std::env::temp_dir().join(format!("cindral-packs-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&folder);
+        std::fs::create_dir_all(&folder).unwrap();
+        let start = std::time::SystemTime::UNIX_EPOCH;
+        let pack = |index: usize| folder.join(format!("{index:040x}"));
+        for index in 0..KEPT_PACKS + 3 {
+            let file = std::fs::File::create(pack(index)).unwrap();
+            let age = std::time::Duration::from_secs(index as u64 * 60);
+            file.set_modified(start + age).unwrap();
+        }
+        std::fs::write(folder.join("notes.txt"), "mine").unwrap();
+        // The pack just downloaded stays even with an old date.
+        forget_old_packs(&pack(0));
+        let kept: Vec<usize> = (0..KEPT_PACKS + 3)
+            .filter(|&index| pack(index).exists())
+            .collect();
+        assert_eq!(kept.len(), KEPT_PACKS);
+        assert!(!pack(1).exists() && pack(0).exists() && pack(KEPT_PACKS + 2).exists());
+        assert!(folder.join("notes.txt").exists(), "not a pack");
+        let _ = std::fs::remove_dir_all(&folder);
     }
 }

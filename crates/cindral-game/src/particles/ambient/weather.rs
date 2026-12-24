@@ -97,13 +97,14 @@ where
     for _ in 0..drop_count(strength, view.setting) {
         let dx = rng.next_int(RAIN_RADIUS) as i32 - rng.next_int(RAIN_RADIUS) as i32;
         let dz = rng.next_int(RAIN_RADIUS) as i32 - rng.next_int(RAIN_RADIUS) as i32;
-        let (x, z) = (viewer.x + dx, viewer.z + dz);
-        let Some(height) = precipitation_height(world, x, z, viewer.y - RADIUS - 1) else {
+        let (x, z) = (viewer.x.wrapping_add(dx), viewer.z.wrapping_add(dz));
+        let Some(height) = precipitation_height(world, x, z, viewer.y.saturating_sub(RADIUS + 1))
+        else {
             continue;
         };
         let surface = BlockPos::new(x, height, z);
-        if height > viewer.y + RADIUS
-            || height < viewer.y - RADIUS
+        if height > viewer.y.saturating_add(RADIUS)
+            || height < viewer.y.saturating_sub(RADIUS)
             || !weather.rains_on_biome(surface)
         {
             continue;

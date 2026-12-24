@@ -43,7 +43,7 @@ impl PrecipitationField {
     #[must_use]
     pub fn new(x: i32, z: i32) -> Self {
         Self {
-            origin: [x - FIELD_RADIUS, z - FIELD_RADIUS],
+            origin: [x.wrapping_sub(FIELD_RADIUS), z.wrapping_sub(FIELD_RADIUS)],
             cells: vec![None; SIDE * SIDE],
         }
     }
@@ -51,7 +51,10 @@ impl PrecipitationField {
     /// The index of a column, `None` outside the grid.
     fn index(&self, x: i32, z: i32) -> Option<usize> {
         let side = SIDE as i32;
-        let (dx, dz) = (x - self.origin[0], z - self.origin[1]);
+        let (dx, dz) = (
+            x.wrapping_sub(self.origin[0]),
+            z.wrapping_sub(self.origin[1]),
+        );
         if self.cells.is_empty() || !(0..side).contains(&dx) || !(0..side).contains(&dz) {
             return None;
         }

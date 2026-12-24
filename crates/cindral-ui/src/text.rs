@@ -101,6 +101,54 @@ pub struct FontAtlas {
     /// Where the Unicode glyphs start in `glyphs`: they follow the grid
     /// glyphs, sorted by character, so that a lookup can bisect them.
     unicode_from: usize,
+    /// Where the glyph of a character is, without a search.
+    index: GlyphIndex,
+}
+
+/// The place of each character of the grid in the glyph list. Text is measured
+/// and drawn character by character, thousands a frame on a busy server.
+#[derive(Debug, Clone, PartialEq)]
+struct GlyphIndex {
+    /// The glyph of the characters under 256, `NO_GLYPH` where there is none.
+    latin: Box<[u16; 256]>,
+    /// The other characters of the grid, sorted.
+    rest: Vec<(char, u16)>,
+}
+
+/// No glyph, in [`GlyphIndex::latin`].
+const NO_GLYPH: u16 = u16::MAX;
+
+impl GlyphIndex {
+    /// The index of `grid`; of a character that is there twice, the first
+    /// glyph counts.
+    fn new(grid: &[Glyph]) -> Self {
+        let mut latin = Box::new([NO_GLYPH; 256]);
+        let mut rest = Vec::new();
+        for (glyph, place) in grid.iter().zip(0..NO_GLYPH) {
+            match latin.get_mut(glyph.character as usize) {
+                Some(slot) if *slot == NO_GLYPH => *slot = place,
+                Some(_) => {}
+                None => rest.push((glyph.character, place)),
+            }
+        }
+        // Stable: the first of two equal characters stays first.
+        rest.sort_by_key(|&(character, _)| character);
+        rest.dedup_by_key(|&mut (character, _)| character);
+        Self { latin, rest }
+    }
+
+    /// The place of `character` in the grid.
+    fn find(&self, character: char) -> Option<usize> {
+        let place = match self.latin.get(character as usize) {
+            Some(&place) => (place != NO_GLYPH).then_some(place),
+            None => self
+                .rest
+                .binary_search_by_key(&character, |&(character, _)| character)
+                .ok()
+                .map(|found| self.rest[found].1),
+        };
+        place.map(usize::from)
+    }
 }
 
 /// Atlas width of the built-in 3×5 font.
@@ -264,6 +312,7 @@ impl FontAtlas {
             height,
             pixels,
             unicode_from: glyphs.len(),
+            index: GlyphIndex::new(&glyphs),
             glyphs,
             line_height,
             white_uv,
@@ -459,17 +508,14 @@ impl FontAtlas {
     /// glyph that is drawn.
     #[must_use]
     pub fn glyph(&self, character: char) -> Option<&Glyph> {
-        let (grid, unicode) = self
-            .glyphs
-            .split_at(self.unicode_from.min(self.glyphs.len()));
-        grid.iter()
-            .find(|glyph| glyph.character == character)
-            .or_else(|| {
-                unicode
-                    .binary_search_by_key(&character, |glyph| glyph.character)
-                    .ok()
-                    .map(|index| &unicode[index])
-            })
+        if let Some(place) = self.index.find(character) {
+            return self.glyphs.get(place);
+        }
+        let unicode = self.glyphs.get(self.unicode_from..)?;
+        let place = unicode
+            .binary_search_by_key(&character, |glyph| glyph.character)
+            .ok()?;
+        unicode.get(place)
     }
 
     /// The glyphs of the 1.8 grid, without the Unicode ones: the characters of
@@ -590,6 +636,7 @@ impl FontAtlas {
             line_height: self.line_height,
             white_uv,
             unicode_from,
+            index: self.index.clone(),
         }
     }
 

@@ -38,6 +38,11 @@ const GOLEM_STEP_SPEED_SQUARED: f64 = 2.500_000_277_905_201e-7;
 /// (`posY - 0.20000000298023224D`).
 const GOLEM_PROBE_DEPTH: f64 = 0.200_000_002_980_232_24;
 
+/// How far along its beam a guardian blows bubbles, in blocks. Its attack
+/// reaches 15; a server can name a target millions of blocks away, and no
+/// particle shows beyond 16 blocks from the viewer anyway.
+const MAX_BEAM: f64 = 64.0;
+
 /// Where a mob is and how big it is (MCP `posX/Y/Z`, `width`, `height`).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct MobBody {
@@ -463,7 +468,7 @@ impl ParticleEngine {
         let eyes = body.feet + DVec3::Y * (body.height * 0.5);
         let charge = f64::from(swim.charge(0.0));
         let to_end = end - eyes;
-        let distance = to_end.length();
+        let distance = to_end.length().min(MAX_BEAM);
         let direction = to_end.normalize_or_zero();
         let mut along = self.rng().next_double();
         // The step is taken before each bubble, so the last one can fall a

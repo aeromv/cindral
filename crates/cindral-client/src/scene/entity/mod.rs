@@ -87,15 +87,16 @@ pub(crate) use transform::{body_matrix, part_frame, x_mirror};
 pub fn mesh_entities(
     snapshots: &[EntityRenderSnapshot],
 ) -> HashMap<TextureSlot, Vec<EntityVertex>> {
+    let mut meshed = MeshedEntities::default();
     mesh_entities_with(
-        &mut HashMap::new(),
+        &mut meshed,
         snapshots,
         &skins::NoSkins,
         Eye::default(),
         Viewer::default(),
         None,
-    )
-    .solid
+    );
+    meshed.solid
 }
 
 /// [`mesh_entities`] into a caller-provided map.
@@ -124,7 +125,13 @@ pub fn mesh_entities_with_skins(
         camera: Some(camera),
         ..Viewer::default()
     };
-    mesh_entities_with(voxels, snapshots, skins, eye, viewer, None).solid
+    let mut meshed = MeshedEntities {
+        voxels: std::mem::take(voxels),
+        ..MeshedEntities::default()
+    };
+    mesh_entities_with(&mut meshed, snapshots, skins, eye, viewer, None);
+    *voxels = meshed.voxels;
+    meshed.solid
 }
 
 /// The camera of the frame: where it is and where it looks (radians, in the
@@ -169,26 +176,57 @@ pub(crate) struct MeshedEntities {
     tinted: HashMap<TextureSlot, Vec<EntityVertex>>,
     /// The shadows under the entities.
     pub(crate) shadows: HashMap<TextureSlot, Vec<EntityVertex>>,
+    /// The voxels of the lit players, apart from `solid`: they are the
+    /// largest lists.
+    pub(crate) voxels: HashMap<TextureSlot, Vec<EntityVertex>>,
 }
 
-/// [`mesh_entities`] with the downloaded skins and capes of players.
+impl MeshedEntities {
+    /// Empties every list and keeps the buffers for the next frame: a crowd
+    /// fills megabytes a frame, and asking the system for them each time costs
+    /// more than the vertices. A list the last frame left empty is dropped, so
+    /// the skins of players long gone hold no memory.
+    fn recycle(&mut self) {
+        for lists in [
+            &mut self.solid,
+            &mut self.additive,
+            &mut self.glint,
+            &mut self.ghost,
+            &mut self.tinted,
+            &mut self.shadows,
+            &mut self.voxels,
+        ] {
+            lists.retain(|_, list| {
+                let used = !list.is_empty();
+                list.clear();
+                used
+            });
+        }
+    }
+}
+
+/// [`mesh_entities`] with the downloaded skins and capes of players, into
+/// `out`, whose lists of the last frame are replaced and whose buffers are
+/// reused.
 pub(super) fn mesh_entities_with(
-    // The voxels of the lit players: emptied here, filled apart from
-    // `solid` so that a frame reuses their large buffers.
-    voxel_batches: &mut HashMap<TextureSlot, Vec<EntityVertex>>,
+    out: &mut MeshedEntities,
     snapshots: &[EntityRenderSnapshot],
     skins: &dyn skins::SkinLookup,
     eye: Eye,
     viewer: Viewer,
     view: Option<CullView>,
-) -> MeshedEntities {
+) {
     let (camera, view_yaw, view_pitch) = (eye.position, eye.yaw, eye.pitch);
-    let mut solid: HashMap<TextureSlot, Vec<EntityVertex>> = HashMap::new();
-    let mut additive: HashMap<TextureSlot, Vec<EntityVertex>> = HashMap::new();
-    let mut glint: HashMap<TextureSlot, Vec<EntityVertex>> = HashMap::new();
-    let mut ghost: HashMap<TextureSlot, Vec<EntityVertex>> = HashMap::new();
-    let mut tinted: HashMap<TextureSlot, Vec<EntityVertex>> = HashMap::new();
-    let mut shadows: HashMap<TextureSlot, Vec<EntityVertex>> = HashMap::new();
+    out.recycle();
+    let MeshedEntities {
+        solid,
+        additive,
+        glint,
+        ghost,
+        tinted,
+        shadows,
+        voxels: voxel_batches,
+    } = out;
 
     let vanilla_fire;
     let fire_strips = match skins.fire_strips() {
@@ -198,11 +236,10 @@ pub(super) fn mesh_entities_with(
             &vanilla_fire
         }
     };
-    voxel_batches.values_mut().for_each(Vec::clear);
     for ent in snapshots {
         // A beam can be in view while its guardian is not
         // (`RenderGuardian.shouldRender`).
-        guardian_beam::add_beam(&mut tinted, ent);
+        guardian_beam::add_beam(tinted, ent);
         // What the player cannot see is not meshed; `snapshots` stays whole for the
         // entities that read another one (a bobber, a leash, a crystal beam).
         if view.is_some_and(|view| cull::out_of_view(ent, view)) {
@@ -214,33 +251,47 @@ pub(super) fn mesh_entities_with(
         for layer in mobs::build_entity_layers_for(ent, skins, viewer) {
             if let Some(glow) = layer.glow {
                 let word = glow.light_word();
+                let map_uv = glow.uv.mapping();
                 let target = if glow.equal_depth {
-                    &mut glint
+                    &mut *glint
                 } else {
-                    &mut additive
+                    &mut *additive
                 };
                 let dest = target.entry(layer.slot).or_default();
                 dest.reserve(layer.vertices.len());
                 dest.extend(layer.vertices.into_iter().map(|mut vertex| {
-                    vertex.uv = glow.uv.apply(vertex.uv);
+                    vertex.uv = map_uv(vertex.uv);
                     xform.transform(vertex, word)
                 }));
                 continue;
             }
             let light = light | dye_bits(layer.dye) | (u32::from(layer.cutoff) << CUTOFF_SHIFT);
             let target = if layer.translucent {
-                &mut ghost
+                &mut *ghost
             } else {
-                &mut solid
+                &mut *solid
             };
             let dest = target.entry(layer.slot).or_default();
             dest.reserve(layer.vertices.len());
+            let start = dest.len();
             dest.extend(
                 layer
                     .vertices
                     .into_iter()
                     .map(|vertex| xform.transform(vertex, light)),
             );
+            // The glint lies on the same corners: only the colour and the
+            // place in the texture differ.
+            for pass in layer.glint.iter().flatten() {
+                let word = pass.light_word();
+                let map_uv = pass.uv.mapping();
+                let shine = glint.entry(TextureSlot::EnchantGlint).or_default();
+                shine.extend(dest[start..].iter().map(|vertex| EntityVertex {
+                    uv: map_uv(vertex.uv),
+                    light: word,
+                    ..*vertex
+                }));
+            }
             if let Some(voxels) = &layer.voxels {
                 let dest = if layer.translucent {
                     dest
@@ -250,27 +301,18 @@ pub(super) fn mesh_entities_with(
                 voxels.append(&matrix, viewer.camera, light, dest);
             }
         }
-        fire::add_fire(&mut solid, ent, view_yaw, fire_strips);
-        arrows::add_flying_arrow(&mut solid, ent, light);
-        vehicles::add_vehicle(&mut solid, ent, light);
-        xp::add_xp_orb(&mut solid, ent, light, view_yaw, view_pitch);
-        paintings::add_painting(&mut solid, ent, light);
-        small_models::add_small_model(&mut solid, ent, light);
-        bolt::add_lightning(&mut additive, ent);
-        tnt_flash::add_flash(&mut additive, ent);
-        rope::add_leash(&mut solid, ent);
-        dragon_beam::add_beam(&mut solid, ent, snapshots);
-        fishing::add_bobber(&mut solid, ent, snapshots, light, eye);
-        shadow::add_shadow(&mut shadows, ent, camera);
-    }
-
-    MeshedEntities {
-        solid,
-        additive,
-        glint,
-        ghost,
-        tinted,
-        shadows,
+        fire::add_fire(solid, ent, view_yaw, fire_strips);
+        arrows::add_flying_arrow(solid, ent, light);
+        vehicles::add_vehicle(solid, ent, light);
+        xp::add_xp_orb(solid, ent, light, view_yaw, view_pitch);
+        paintings::add_painting(solid, ent, light);
+        small_models::add_small_model(solid, ent, light);
+        bolt::add_lightning(additive, ent);
+        tnt_flash::add_flash(additive, ent);
+        rope::add_leash(solid, ent);
+        dragon_beam::add_beam(solid, ent, snapshots);
+        fishing::add_bobber(solid, ent, snapshots, light, eye);
+        shadow::add_shadow(shadows, ent, camera);
     }
 }
 

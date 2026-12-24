@@ -28,6 +28,10 @@ const GROUND_FRICTION: f64 = 0.699_999_988_079_071;
 /// The gravity step that `particle_gravity` scales, MCP `EntityFX.java:152`.
 const GRAVITY_STEP: f64 = 0.04;
 
+/// The fastest a particle still meets the blocks, in blocks per tick. It is
+/// out of sight (16 blocks) after two ticks at this speed.
+const MAX_COLLIDING_SPEED: f64 = 10.0;
+
 /// Which picture the particle samples, and so which pass draws it (MCP
 /// `EntityFX.getFXLayer`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -297,6 +301,13 @@ impl Particle {
     /// only translates (the reference's `noClip` branch).
     pub(super) fn move_with_collision<S: BlockSource + ?Sized>(&mut self, world: &S) {
         if self.no_clip {
+            self.position += self.motion;
+            return;
+        }
+        // A server may ask for thousands of particles that cross the world in
+        // one tick; looking at every block on their way would stop the game.
+        let speed = self.motion.abs().max_element();
+        if speed.is_nan() || speed > MAX_COLLIDING_SPEED {
             self.position += self.motion;
             return;
         }

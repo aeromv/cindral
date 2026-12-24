@@ -7,6 +7,7 @@
 //! layout maths and the renderers depend on them without depending on each
 //! other.
 
+use std::sync::Arc;
 use std::time::Instant;
 
 use super::overlay_views::{ActionBarView, BossView, SidebarView, TabListView, TitleView};
@@ -248,11 +249,11 @@ pub struct ChatRunView {
     /// Replaced by glyphs that change every few ticks.
     pub obfuscated: bool,
     /// What a click on the run asks for, as the server described it.
-    pub click: Option<ClickEvent>,
+    pub click: Option<Arc<ClickEvent>>,
     /// What hovering the run shows, as the server described it.
-    pub hover: Option<HoverEvent>,
+    pub hover: Option<Arc<HoverEvent>>,
     /// The text a Shift-click appends to the input line.
-    pub insertion: Option<String>,
+    pub insertion: Option<Arc<str>>,
 }
 
 /// A chat message as it arrived, before it is wrapped to the screen width.

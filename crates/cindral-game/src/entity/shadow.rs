@@ -151,7 +151,7 @@ pub fn shadow_blocks_with(
             for z in z0..=z1 {
                 // The cell the entity stands in and the block under it.
                 let cell = BlockPos::new(x, y, z);
-                let below = BlockPos::new(x, y - 1, z);
+                let below = BlockPos::new(x, y.saturating_sub(1), z);
                 let level = light(cell);
                 let lit = level.block.max(level.sky.saturating_sub(sky_subtracted));
                 if lit <= 3 || !full_cube(below) {

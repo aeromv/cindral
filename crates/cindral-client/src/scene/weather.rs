@@ -31,8 +31,8 @@ pub struct WeatherView {
 /// precipitation, with the height the drops reach and the light there.
 pub fn sample_precipitation(world: &World, x: i32, z: i32) -> PrecipitationField {
     let mut field = PrecipitationField::new(x, z);
-    for column_z in z - FIELD_RADIUS..=z + FIELD_RADIUS {
-        for column_x in x - FIELD_RADIUS..=x + FIELD_RADIUS {
+    for column_z in z.saturating_sub(FIELD_RADIUS)..=z.saturating_add(FIELD_RADIUS) {
+        for column_x in x.saturating_sub(FIELD_RADIUS)..=x.saturating_add(FIELD_RADIUS) {
             let Some(biome) = world.biome(BlockPos::new(column_x, 0, column_z)) else {
                 continue;
             };
