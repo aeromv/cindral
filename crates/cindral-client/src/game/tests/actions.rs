@@ -437,3 +437,53 @@ fn a_pearl_and_a_warp_are_not_setbacks() {
     assert!(!is_setback(13.0, false), "a warp");
     assert!(!is_setback(0.01, false));
 }
+
+/// A press in the middle of a fast flick reaches the tick: every later
+/// update of the mouse, a thousand a second, leaves it alone.
+#[test]
+fn a_press_during_a_flick_down_is_not_lost() {
+    let mut game = placed_game();
+    game.entity_id = 1;
+    game.state = Some(GameState::new(DVec3::new(8.5, 64.0, 8.5)));
+    game.windows.apply_set_slot(0, 36, wire_item(373, 16421));
+    for press_at in 0..50 {
+        let mut queue = CommandQueue::default();
+        game.pitch = 0.0;
+        for ms in 0..50 {
+            let update = InputUpdate {
+                look_pitch: 10.0,
+                place_block: ms == press_at,
+                ..InputUpdate::default()
+            };
+            handle_input(&mut game, update, &mut queue);
+        }
+        assert!(game.pitch > 70.0, "the aim went down: {}", game.pitch);
+        run_ticks(&mut game, &mut queue, 1);
+        let throws = queue
+            .ordered
+            .iter()
+            .filter(|c| matches!(c, ClientCommand::UseItem { .. }))
+            .count();
+        assert_eq!(throws, 1, "use pressed {press_at} ms into the tick");
+
+        let mut queue = CommandQueue::default();
+        for ms in 0..50 {
+            let update = InputUpdate {
+                look_pitch: -10.0,
+                break_block: ms == press_at,
+                ..InputUpdate::default()
+            };
+            handle_input(&mut game, update, &mut queue);
+        }
+        run_ticks(&mut game, &mut queue, 1);
+        assert!(
+            queue
+                .ordered
+                .iter()
+                .any(|c| matches!(c, ClientCommand::Swing)),
+            "attack pressed {press_at} ms into the tick"
+        );
+        // The pause after a miss ends with the button up.
+        run_ticks(&mut game, &mut queue, 1);
+    }
+}
