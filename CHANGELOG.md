@@ -63,7 +63,7 @@
 - A server that stops answering now ends with "Timed out" after 30 seconds, instead of staying on Connecting or a frozen world.
 - After a server switch or a change of dimension, terrain from the previous world no longer stays on screen when the game was minimized or busy. Resource pack prompts, sign editors, inventory updates and statistics are no longer lost in that case either.
 - Resource packs load in the background, so accepting a server pack or changing packs no longer freezes the game.
-- Chunks build faster where grass, dirt, fences, panes, walls and stairs are common: up to 4 times faster in the chunk meshing benchmark on a Pentium G5400.
+- Chunks build faster where grass, dirt, fences, panes, walls and stairs are common: up to 4 times faster in the chunk meshing benchmark.
 - Signs, chests, skulls and banners outside the view are no longer built every frame, and sign text is laid out once instead of every frame.
 - Crashes are written to `logs/latest.log`. An internal error now shows the disconnect screen instead of a frozen game, and closing the game right after a disconnect no longer leaves it running in the background.
 - The updater refuses files GitHub lists no checksum for, stops a stalled download, and also updates `dxcompiler.dll` next to a portable `cindral.exe`.
@@ -268,7 +268,7 @@ columns on smaller windows.
   chunk packets ran past the start of the next tick; that tick then went
   out late, together with the next one. Servers read two movement packets
   at once as a timer cheat, or the knockback in them as taken a tick late,
-  and pulled the player back (a session on a Pentium G5400 had 91 setbacks
+  and pulled the player back (one session had 91 setbacks
   in 22 minutes, most of them on the steps of a knockback). The replies to
   the server's checks also waited, which shows as a higher ping. A batch
   now stops when a tick is due; the rest of the packets follow right after
@@ -313,8 +313,7 @@ columns on smaller windows.
 ### Faster end of loading
 - The sky, custom sky and title pictures are decoded on the loading thread;
   the window only uploads them. A pack's custom sky is several large PNGs,
-  and decoding them on the window thread froze it for half a second on a
-  Pentium G5400.
+  and decoding them on the window thread could freeze it for half a second.
 - The brand font was rasterized a second time when the game files arrived;
   once is enough.
 - The upload is done in two frames (block textures, then the rest), so the
@@ -357,7 +356,7 @@ columns on smaller windows.
 ### Smoother play on small CPUs
 - The game thread (ticks) and the network thread run at above-normal
   priority, the chunk meshing workers below normal. On a two-core,
-  four-thread CPU (a Pentium G5400) the busy threads outnumber the CPU's
+  four-thread CPU the busy threads outnumber the CPU's
   slots while chunks load; Windows shared them evenly, so ticks and packets
   waited behind mesh jobs, arrived in bunches and the camera jumped: a high
   frame rate that felt like 30.
@@ -426,9 +425,9 @@ columns on smaller windows.
 
 ### Performance
 - The sky is drawn after the blocks, so its layers (dome, sunrise, stars,
-  a pack's custom sky) only cover the pixels no block hides. On an Intel
-  UHD 610 at 1600x900 a frame needs 25 % less GPU time, and the benchmark
-  scene runs at 166 FPS instead of 123.
+  a pack's custom sky) only cover the pixels no block hides. In our
+  benchmark scene a frame needs 25 % less GPU time and the frame rate is
+  about a third higher.
 - New **Render Scale** option (Video Settings → Performance): the world is
   drawn at 25 to 100 % of the window resolution and stretched, while the
   hand, the HUD and all text stay sharp. The Low preset uses 50 %.
@@ -468,8 +467,7 @@ columns on smaller windows.
   window of the first second. The window opens only once it can draw it.
 - The first start tunes the video settings to the machine: the graphics
   chip, the CPU threads and the memory pick the PvP, Medium or High preset,
-  and the choice is saved like any other setting. A Pentium with Intel UHD
-  graphics starts on the PvP preset.
+  and the choice is saved like any other setting.
 - `--preset` now applies its settings; it was read and then ignored.
 
 ### Discord
@@ -526,8 +524,7 @@ columns on smaller windows.
 
 First release.
 
-- Launch time on a Pentium G5400 with UHD 610 graphics went from 4.9 s to
-  2.2 s: textures and packs load while the window and the GPU start, the
+- Launch time went from 4.9 s to 2.2 s on the same PC: textures and packs load while the window and the GPU start, the
   Minecraft jar is read once, and PNGs decode on every core.
 - Direct3D 12 by default on Windows.
 - Reach Display, Combo Counter and the Toggle Sprint indicator.
