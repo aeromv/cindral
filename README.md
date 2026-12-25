@@ -92,6 +92,10 @@ player:
   get the CPU first, so a busy frame doesn't hold back your clicks or the
   packets.
 
+The mouse feels like Java too: the look follows the Windows cursor, with its
+speed and acceleration. Turn on **Raw Input** in **Options → Controls** to
+read the mouse directly instead.
+
 Every click is an attack, even two clicks inside the same game tick, as in
 Java. Clicking faster than that does not hit harder: for half a second
 after a hit, the server gives no knockback and only the extra damage of a

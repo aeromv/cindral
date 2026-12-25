@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.24 — 25 December 2026
+
+- New option **Raw Input** in Options → Controls, off by default (Windows). Off, the look follows the Windows cursor with its pointer speed and acceleration, as Minecraft 1.8.9 does, so a sensitivity feels the same in both.
+- Until now Cindral always read the mouse directly. If you liked that, or your aim feels different after the update, turn Raw Input on.
+
 ## 0.9.23 — 25 December 2026
 
 - The buttons of a tick run in the order of Minecraft 1.8.9: attack clicks, use, then the held attack button. A sword raised while you hit a block no longer sends one more dig after the block.
