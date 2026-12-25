@@ -165,6 +165,7 @@ fn every_hud_mod_is_listed_on_or_off_with_its_lock() {
             ("ping", false, false),
             ("keystrokes", false, false),
             ("combo_counter", false, false),
+            ("fight_summary", false, false),
             ("item_counter", false, false),
             ("clock", false, false),
             ("potion_effects", false, false),

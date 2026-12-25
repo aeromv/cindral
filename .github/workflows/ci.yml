@@ -18,6 +18,13 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
+      # Random packets from a hostile server, other ones at every run. A failure
+      # names its seed: the same variables replay it.
+      - name: hostile packets
+        env:
+          CINDRAL_HOSTILE_ROUNDS: 200
+          CINDRAL_HOSTILE_SEED: ${{ github.run_number }}
+        run: cargo test -p cindral-client --lib nothing_a_server_sends_stops_the_game_thread
       - uses: taiki-e/install-action@cargo-deny
       - run: cargo deny check licenses bans
 

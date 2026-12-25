@@ -57,6 +57,7 @@ fn item_of(id: &str) -> Option<(i16, i16)> {
         "no_hurt_cam" => (335, 0),            // milk
         "legacy_animations" => (267, 0),      // iron sword
         "combo_counter" => (276, 0),          // diamond sword
+        "fight_summary" => (387, 0),          // written book
         "own_nickname" => (421, 0),           // name tag
         "hide_scoreboard_scores" => (323, 0), // sign
         "keystrokes" => (69, 0),              // lever
@@ -81,11 +82,17 @@ fn item_of(id: &str) -> Option<(i16, i16)> {
     })
 }
 
+/// The mod that sums up a fight once it is over.
+const SUMMARY: &str = "fight_summary";
+
 /// The scripted player the widgets are previewed with.
 pub struct Pictures {
     /// The mods after a short fight: clicks, a combo, arrows shot.
     fight: ModRegistry,
     context: ModContext,
+    /// The fight summary after a finished fight, and that moment.
+    over: ModRegistry,
+    after: ModContext,
     slots: Vec<Option<ItemStack>>,
 }
 
@@ -115,6 +122,7 @@ impl Pictures {
         context.right_clicks = 3;
         context.combat.hits = 7;
         fight.update(&context);
+        let (over, after) = fight_over();
         let mut slots = vec![None; PLAYER_SLOTS];
         for (slot, id) in ARMOR.into_iter().chain([HAND]) {
             slots[slot] = Some(stack(id));
@@ -122,6 +130,8 @@ impl Pictures {
         Self {
             fight,
             context,
+            over,
+            after,
             slots,
         }
     }
@@ -134,9 +144,13 @@ impl Pictures {
             ..*icons
         };
         for card in &mut view.cards {
-            card.picture.widget = self
-                .fight
-                .preview_with(live, &card.id, &self.context)
+            let (stage, context) = if card.id == SUMMARY {
+                (&self.over, &self.after)
+            } else {
+                (&self.fight, &self.context)
+            };
+            card.picture.widget = stage
+                .preview_with(live, &card.id, context)
                 .filter(|content| !content.is_empty())
                 .map(|content| widget_view(&content, &staged));
             card.picture.sprite = sprite_of(&card.id).and_then(|(sheet, texels)| {
@@ -163,6 +177,28 @@ impl Default for Pictures {
     fn default() -> Self {
         Self::new()
     }
+}
+
+/// A finished fight, for the one mod that shows nothing during it.
+fn fight_over() -> (ModRegistry, ModContext) {
+    let mut summary = mods::all();
+    summary.retain(|module| module.meta().id.as_str() == SUMMARY);
+    let mut over = ModRegistry::new(summary).expect("one mod has no duplicate id");
+    // The id comes from the registry itself.
+    let _ = over.set_enabled(SUMMARY, true);
+    let mut context = context();
+    over.update(&context);
+    // Eighteen hits over 47 seconds, struck back after the first eleven.
+    for step in 0..48_u32 {
+        context.now_ms += 1000;
+        let struck = (11..=40).contains(&step);
+        context.combat.hits += u32::from(!struck);
+        context.combat.hurts += u32::from(struck && step % 4 == 0);
+        over.update(&context);
+    }
+    context.now_ms += 5000;
+    over.update(&context);
+    (over, context)
 }
 
 fn stack(item_id: i16) -> ItemStack {
@@ -268,6 +304,13 @@ mod tests {
         let combo = view.cards.iter().find(|c| c.id == "combo_counter").unwrap();
         let widget = combo.picture.widget.as_ref().unwrap();
         assert_eq!(widget.lines[0].text, "7 Combo");
+        let summary = view.cards.iter().find(|c| c.id == SUMMARY).unwrap();
+        let lines = &summary.picture.widget.as_ref().unwrap().lines;
+        let texts: Vec<_> = lines.iter().map(|line| line.text.as_str()).collect();
+        assert_eq!(
+            texts,
+            ["Fight 0:47", "Hits 18 - 8", "Best Combo 11", "Ping 24 ms"]
+        );
     }
 
     #[test]

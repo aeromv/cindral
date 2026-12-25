@@ -281,6 +281,8 @@ struct App {
     server_pack: server_pack_control::ServerPackRuntime,
     /// The timing of the displayed frames.
     clock: FrameClock,
+    /// The Crowd Mode option at work.
+    crowd: crate::scene::crowd::CrowdMode,
     /// The built-in mods (ADR-0065).
     mods: ModsRuntime,
     /// When the memory shown by the Memory mod was read (milliseconds since

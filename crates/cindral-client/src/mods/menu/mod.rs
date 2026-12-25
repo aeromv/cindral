@@ -88,6 +88,7 @@ fn section_key(card: &ModCardView) -> (usize, &'static str) {
                 "no_hurt_cam",
                 "legacy_animations",
                 "combo_counter",
+                "fight_summary",
             ],
         ),
         (

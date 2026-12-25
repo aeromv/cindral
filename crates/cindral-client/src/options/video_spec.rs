@@ -30,7 +30,7 @@ use super::video::{
 };
 use super::video_sections::{
     fog_start_step, FogChoice, GraphicsChoice, OffFastFancy, RainChoice, TreesChoice,
-    CHUNK_UPDATES, FOG_STARTS,
+    CHUNK_UPDATES, CROWD_FPS, FOG_STARTS,
 };
 
 /// A page of the video settings.
@@ -817,6 +817,23 @@ pub static VIDEO_SPECS: &[OptionSpec] = &[
         performance.smart_animations,
         Immediate
     ),
+    OptionSpec {
+        id: "crowdMode",
+        label: "cindral.options.crowdMode",
+        page: VideoPage::Performance,
+        control: Control::Button,
+        positions: CROWD_FPS.len() as u32,
+        get: |video| video.performance.crowd_step() as u32,
+        set: |video, position| {
+            video.performance.crowd_fps = CROWD_FPS[(position as usize).min(CROWD_FPS.len() - 1)];
+        },
+        value: |lang, video| match video.performance.crowd_fps {
+            0 => lang.tr(OFF_KEY).to_string(),
+            fps => format!("{fps} FPS"),
+        },
+        effect: Effect::Immediate,
+        all: None,
+    },
     // Animations, in OptiFine's order.
     toggle!(
         "animatedWater",

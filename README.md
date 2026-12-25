@@ -23,7 +23,7 @@ like the normal game does. Because of that:
 
 - you don't need Java,
 - it opens in a couple of seconds,
-- it runs well on cheap PCs and laptops.
+- it draws many more frames, most of all when the screen is full of players.
 
 ## Download
 
@@ -42,20 +42,34 @@ You can also use `cindral.exe` alone, without installing. Keep
 
 ## Performance
 
-Tested on a cheap PC: Pentium Gold G5400, Intel UHD 610 (no graphics card),
-1600x900, render distance 4, a 32x PvP pack.
+Cindral 0.9.22 and Minecraft 1.8.9, one after the other on the same PC:
+same place, same settings, 1920×1080, 12 chunks, no FPS limit.
 
-| | FPS |
+| Scene | Cindral compared with Minecraft 1.8.9 |
 |---|---|
-| Benchmark world | 166 |
-| 20 players on screen | 160 |
+| Arena with 60 armored players | **about 5× the FPS** |
+| Looking over a landscape | **about 2.4× the FPS** |
 
-If your PC is slow, open **Options → Display** and pick a lower resolution.
-In fullscreen the game stretches it to fill the screen and you get a lot
-more FPS.
+Your own numbers depend on your PC, your settings and the server.
+
+Where the frames come from:
+
+- **The graphics card places the players.** Bodies, armor and the
+  enchantment glint are uploaded once. Each frame only sends where every
+  part is, so a full arena costs little.
+- **Only what you can see is drawn.** Blocks behind other blocks and caves
+  under solid ground are skipped, and equal faces next to each other become
+  one.
+- **Every core has a job.** Chunks are built on their own threads, away
+  from the game, the network and the drawing.
+- **Crowd Mode.** If the FPS drops among many players, the far ones are
+  drawn simpler until it is back. Nobody is hidden.
 
 The first time you start it, Cindral picks video settings that fit your PC.
-You can change them later in **Options → Video Settings**.
+You can change them later in **Options → Video Settings**. If you need more
+FPS, lower **Render Scale** under Performance: the HUD stays sharp. Or pick
+a lower resolution in **Options → Display**, which fullscreen stretches to
+fill the screen.
 
 ## Troubleshooting
 
@@ -95,13 +109,13 @@ know.
 Press **Right Shift** to open the Mods list directly. Every mod has its own
 settings, and you can move and resize everything on the HUD.
 
-There are 38. Show them as a list or as cards, filter them by category, or
+There are 39. Show them as a list or as cards, filter them by category, or
 search.
 
 **HUD:** Info Bar, Status Bar, Armor Status, Potion Effects, Ammo Display
 (pots, gapples, pearls, arrows), Direction Bar, Small Boss Bar, Tablist
-Customization, Combo Counter, Scoreboard, Keystrokes, Hide Coordinates,
-Health Display, Better F3, FPS, Coordinates, CPS, Ping, Clock.
+Customization, Combo Counter, Fight Summary, Scoreboard, Keystrokes, Hide
+Coordinates, Health Display, Better F3, FPS, Coordinates, CPS, Ping, Clock.
 
 **Gameplay:** Toggle Sprint, Zoom (C), Back View (V), No Hurt Cam, 1.7
 Animations.
@@ -109,6 +123,9 @@ Animations.
 **Visual:** Custom Environment, Dynamic Lights, Motion Blur, Low Fire, Clear
 Water, Impact, Hit Color, See Own Nickname, WorldEdit CUI, Color
 Enhancement, Fullbright, No Enchants, Capes, 3D Skin Layers.
+
+**Fight Summary** is new: when a fight is over it shows how long it lasted,
+the hits dealt and taken, your best combo and your average ping.
 
 None of them play for you: nothing clicks, aims, reaches or moves on its
 own.
@@ -120,20 +137,20 @@ if you don't want that.
 
 <table>
   <tr>
-    <td><img src=".github/assets/mods.png" alt="Mods menu"></td>
+    <td><img src=".github/assets/mods.png" alt="Mods menu as a list"></td>
+    <td><img src=".github/assets/cards.png" alt="Mods menu as cards"></td>
+  </tr>
+  <tr>
+    <td align="center">Mods as a list</td>
+    <td align="center">Mods as cards, with a preview</td>
+  </tr>
+  <tr>
     <td><img src=".github/assets/hud-editor.png" alt="HUD editor"></td>
+    <td><img src=".github/assets/video.png" alt="Video settings"></td>
   </tr>
   <tr>
-    <td align="center">Mods menu</td>
     <td align="center">HUD editor</td>
-  </tr>
-  <tr>
-    <td><img src=".github/assets/display.png" alt="Display page"></td>
-    <td><img src=".github/assets/loading.png" alt="Loading screen"></td>
-  </tr>
-  <tr>
-    <td align="center">Options → Display</td>
-    <td align="center">Loading screen</td>
+    <td align="center">Options → Video Settings</td>
   </tr>
 </table>
 

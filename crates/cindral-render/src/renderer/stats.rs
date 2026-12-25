@@ -107,6 +107,11 @@ impl Renderer {
             + self.local_camera_buffer.size()
             + self.hand_camera_buffer.size()
             + self.entity_batches.capacity_bytes()
+            + self.entity_quads.capacity_bytes()
+            + self
+                .boxes
+                .as_ref()
+                .map_or(0, |boxes| boxes.capacity_bytes())
             + self.additive_batches.capacity_bytes()
             + self.glint_batches.capacity_bytes()
             + self.ghost_batches.capacity_bytes()

@@ -14,12 +14,15 @@ use cindral_model::entity::{
     ArmorStandModel, ArmorStandPose, HumanoidModel, TextureSlot, ARMOR_LEG_PIVOT_Y,
 };
 
-use super::armor::posed_armor_layers;
+use super::armor::{posed_armor_layers, ArmorLook};
 use super::mobs::{one, EntityLayer};
 
 /// The layers of an armour stand, or `None` for any other kind: the stand,
 /// then its armour.
-pub(super) fn armor_stand_layers(ent: &EntityRenderSnapshot) -> Option<Vec<EntityLayer>> {
+pub(super) fn armor_stand_layers(
+    ent: &EntityRenderSnapshot,
+    look: ArmorLook,
+) -> Option<Vec<EntityLayer>> {
     let pose = stand_pose(ent)?;
     let mut model = ArmorStandModel::new();
     model.set_pose(&pose);
@@ -29,7 +32,7 @@ pub(super) fn armor_stand_layers(ent: &EntityRenderSnapshot) -> Option<Vec<Entit
         model.emit_mesh()
     };
     let mut layers = one(TextureSlot::ArmorStand, mesh);
-    layers.extend(posed_armor_layers(ent, 1.0, |shell| {
+    layers.extend(posed_armor_layers(ent, 1.0, look, |shell| {
         pose.pose_biped(shell, ARMOR_LEG_PIVOT_Y);
     }));
     Some(layers)
@@ -84,13 +87,13 @@ mod tests {
     #[test]
     fn other_kinds_are_not_stands() {
         let zombie = EntityRenderSnapshot::new(EntityId(1), EntityKind::Zombie, glam::Vec3::ZERO);
-        assert!(armor_stand_layers(&zombie).is_none());
+        assert!(armor_stand_layers(&zombie, ArmorLook::default()).is_none());
         assert!(posed_stand_biped(&zombie).is_none());
     }
 
     #[test]
     fn a_bare_stand_is_one_wooden_layer() {
-        let layers = armor_stand_layers(&stand(0)).expect("a stand");
+        let layers = armor_stand_layers(&stand(0), ArmorLook::default()).expect("a stand");
         assert_eq!(layers.len(), 1);
         assert_eq!(layers[0].slot, TextureSlot::ArmorStand);
     }
@@ -98,7 +101,7 @@ mod tests {
     #[test]
     fn the_arms_flag_adds_the_arm_sticks() {
         let count = |flags| {
-            armor_stand_layers(&stand(flags)).expect("a stand")[0]
+            armor_stand_layers(&stand(flags), ArmorLook::default()).expect("a stand")[0]
                 .vertices
                 .len()
         };
@@ -114,7 +117,7 @@ mod tests {
             count: 1,
             nbt: None,
         });
-        let layers = armor_stand_layers(&ent).expect("a stand");
+        let layers = armor_stand_layers(&ent, ArmorLook::default()).expect("a stand");
         assert_eq!(layers.len(), 2);
         assert!(layers[1].slot.is_armor());
     }

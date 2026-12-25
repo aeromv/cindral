@@ -187,17 +187,28 @@ pub struct EntityRenderer {
     shadow_pipeline: wgpu::RenderPipeline,
     /// The pipeline of item icons, lit by the fixed GUI lights.
     icon_pipeline: wgpu::RenderPipeline,
+    /// The pipelines of the boxes placed by the graphics card
+    /// ([`crate::box_pass`]): lit like `pipeline`, and the glint over them.
+    box_pipelines: Option<BoxPipelines>,
     texture_layout: wgpu::BindGroupLayout,
     sampler: wgpu::Sampler,
     /// The same filtering with the texture repeating, for scrolling layers.
     repeat_sampler: wgpu::Sampler,
 }
 
+/// The pipelines of [`crate::box_pass`].
+pub(crate) struct BoxPipelines {
+    pub(crate) lit: wgpu::RenderPipeline,
+    pub(crate) glint: wgpu::RenderPipeline,
+}
+
 impl EntityRenderer {
-    /// Creates the entity rendering pipeline.
+    /// Creates the entity rendering pipelines, those of the boxes only when
+    /// the layout of their buffers is given.
     pub fn new(
         device: &wgpu::Device,
         camera_layout: &wgpu::BindGroupLayout,
+        box_layout: Option<&wgpu::BindGroupLayout>,
         format: wgpu::TextureFormat,
     ) -> Self {
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
@@ -233,20 +244,7 @@ impl EntityRenderer {
             immediate_size: 0,
         });
 
-        let pipeline = build_pipeline(
-            device,
-            &pipeline_layout,
-            &shader,
-            format,
-            PipelineKind {
-                label: "entity pipeline",
-                vertex: "vs_main",
-                fragment: "fs_main",
-                blend: wgpu::BlendState::ALPHA_BLENDING,
-                depth_write: true,
-                depth_compare: wgpu::CompareFunction::LessEqual,
-            },
-        );
+        let pipeline = build_pipeline(device, &pipeline_layout, &shader, format, LIT);
         let additive_pipeline = build_pipeline(
             device,
             &pipeline_layout,
@@ -259,6 +257,7 @@ impl EntityRenderer {
                 blend: ADDITIVE,
                 depth_write: false,
                 depth_compare: wgpu::CompareFunction::LessEqual,
+                pulled: false,
             },
         );
         let ghost_pipeline = build_pipeline(device, &pipeline_layout, &shader, format, GHOST);
@@ -277,6 +276,7 @@ impl EntityRenderer {
                 blend: wgpu::BlendState::ALPHA_BLENDING,
                 depth_write: false,
                 depth_compare: wgpu::CompareFunction::LessEqual,
+                pulled: false,
             },
         );
         let icon_pipeline = build_pipeline(
@@ -291,22 +291,43 @@ impl EntityRenderer {
                 blend: wgpu::BlendState::ALPHA_BLENDING,
                 depth_write: true,
                 depth_compare: wgpu::CompareFunction::LessEqual,
+                pulled: false,
             },
         );
-        let glint_pipeline = build_pipeline(
-            device,
-            &pipeline_layout,
-            &shader,
-            format,
-            PipelineKind {
-                label: "entity glint pipeline",
-                vertex: "vs_additive",
-                fragment: "fs_additive",
-                blend: ADDITIVE,
-                depth_write: false,
-                depth_compare: wgpu::CompareFunction::Equal,
-            },
-        );
+        let glint_pipeline = build_pipeline(device, &pipeline_layout, &shader, format, GLINT);
+        let box_pipelines = box_layout.map(|boxes| {
+            let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+                label: Some("entity box pipeline layout"),
+                bind_group_layouts: &[Some(camera_layout), Some(&texture_layout), Some(boxes)],
+                immediate_size: 0,
+            });
+            BoxPipelines {
+                lit: build_pipeline(
+                    device,
+                    &layout,
+                    &shader,
+                    format,
+                    PipelineKind {
+                        label: "entity box pipeline",
+                        vertex: "vs_box",
+                        pulled: true,
+                        ..LIT
+                    },
+                ),
+                glint: build_pipeline(
+                    device,
+                    &layout,
+                    &shader,
+                    format,
+                    PipelineKind {
+                        label: "entity box glint pipeline",
+                        vertex: "vs_box_additive",
+                        pulled: true,
+                        ..GLINT
+                    },
+                ),
+            }
+        });
 
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             label: Some("entity sampler"),
@@ -339,10 +360,16 @@ impl EntityRenderer {
             tinted_pipeline,
             shadow_pipeline,
             icon_pipeline,
+            box_pipelines,
             texture_layout,
             sampler,
             repeat_sampler,
         }
+    }
+
+    /// The pipelines of the boxes, where the device can draw them.
+    pub(crate) fn box_pipelines(&self) -> Option<&BoxPipelines> {
+        self.box_pipelines.as_ref()
     }
 
     /// Creates an entity texture on the GPU.
@@ -485,6 +512,23 @@ impl EntityRenderer {
         draw_batches(pass, &self.pipeline, camera_bind_group, batches);
     }
 
+    /// Renders batches of quads, four vertices each, with the shared quad
+    /// indices already bound.
+    pub(crate) fn render_quads<'a>(
+        &self,
+        pass: &mut wgpu::RenderPass<'_>,
+        camera_bind_group: &wgpu::BindGroup,
+        batches: impl IntoIterator<Item = (wgpu::BufferSlice<'a>, u32, &'a wgpu::BindGroup)>,
+    ) {
+        pass.set_pipeline(&self.pipeline);
+        pass.set_bind_group(0, camera_bind_group, &[]);
+        for (slice, vertices, texture) in batches {
+            pass.set_bind_group(1, texture, &[]);
+            pass.set_vertex_buffer(0, slice);
+            pass.draw_indexed(0..vertices / 4 * 6, 0, 0..1);
+        }
+    }
+
     /// Renders entity batches posed into the GUI box as an item icon, lit by
     /// the two fixed GUI lights at full light.
     pub fn render_icon<'a>(
@@ -539,7 +583,32 @@ struct PipelineKind {
     blend: wgpu::BlendState,
     depth_write: bool,
     depth_compare: wgpu::CompareFunction,
+    /// Whether the vertex shader fetches its own vertices from storage
+    /// buffers, so there is no vertex buffer.
+    pulled: bool,
 }
+
+/// The lit, alpha-tested models.
+const LIT: PipelineKind = PipelineKind {
+    label: "entity pipeline",
+    vertex: "vs_main",
+    fragment: "fs_main",
+    blend: wgpu::BlendState::ALPHA_BLENDING,
+    depth_write: true,
+    depth_compare: wgpu::CompareFunction::LessEqual,
+    pulled: false,
+};
+
+/// The enchantment glint, added only where the armour wrote its depth.
+const GLINT: PipelineKind = PipelineKind {
+    label: "entity glint pipeline",
+    vertex: "vs_additive",
+    fragment: "fs_additive",
+    blend: ADDITIVE,
+    depth_write: false,
+    depth_compare: wgpu::CompareFunction::Equal,
+    pulled: false,
+};
 
 /// The invisible entities a spectator sees: see-through, so no depth
 /// (`RendererLivingEntity.renderModel`: `depthMask(false)`).
@@ -550,6 +619,7 @@ const GHOST: PipelineKind = PipelineKind {
     blend: wgpu::BlendState::ALPHA_BLENDING,
     depth_write: false,
     depth_compare: wgpu::CompareFunction::LessEqual,
+    pulled: false,
 };
 
 /// The elder guardian apparition: translucent like [`GHOST`], but
@@ -570,6 +640,7 @@ const TINTED: PipelineKind = PipelineKind {
     blend: wgpu::BlendState::REPLACE,
     depth_write: true,
     depth_compare: wgpu::CompareFunction::LessEqual,
+    pulled: false,
 };
 
 // Regression, checked when compiling: the apparition was drawn in the ghost
@@ -583,17 +654,18 @@ fn build_pipeline(
     format: wgpu::TextureFormat,
     kind: PipelineKind,
 ) -> wgpu::RenderPipeline {
+    let vertex_buffers = [Some(wgpu::VertexBufferLayout {
+        array_stride: std::mem::size_of::<EntityVertex>() as u64,
+        step_mode: wgpu::VertexStepMode::Vertex,
+        attributes: &ENTITY_ATTRIBUTES,
+    })];
     device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
         label: Some(kind.label),
         layout: Some(layout),
         vertex: wgpu::VertexState {
             module: shader,
             entry_point: Some(kind.vertex),
-            buffers: &[Some(wgpu::VertexBufferLayout {
-                array_stride: std::mem::size_of::<EntityVertex>() as u64,
-                step_mode: wgpu::VertexStepMode::Vertex,
-                attributes: &ENTITY_ATTRIBUTES,
-            })],
+            buffers: if kind.pulled { &[] } else { &vertex_buffers },
             compilation_options: Default::default(),
         },
         fragment: Some(wgpu::FragmentState {

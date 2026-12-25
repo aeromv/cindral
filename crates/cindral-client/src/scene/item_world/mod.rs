@@ -55,6 +55,8 @@ pub struct WorldItems {
     cull: Option<crate::scene::entity::CullView>,
     /// The pose of the players holding an item (ADR-0079).
     style: BipedStyle,
+    /// See [`Self::set_simple_beyond`].
+    simple_beyond: Option<f32>,
 }
 
 impl WorldItems {
@@ -74,6 +76,27 @@ impl WorldItems {
     /// the arm: the 1.7 one while the 1.7 Animations mod asks for it.
     pub fn set_biped_style(&mut self, style: BipedStyle) {
         self.style = style;
+    }
+
+    /// Sets the distance past which the items in the hands of players are drawn
+    /// simpler (the Crowd Mode option), or `None` to draw them all whole.
+    pub fn set_simple_beyond(&mut self, distance: Option<f32>) {
+        self.simple_beyond = distance;
+    }
+
+    /// How the item in the hand of `entity` is drawn.
+    fn held_detail(&self, entity: &EntityRenderSnapshot) -> held::Detail {
+        let (Some(beyond), Some(view)) = (self.simple_beyond, self.cull) else {
+            return held::Detail::Whole;
+        };
+        let distance = entity.position.distance(view.eye);
+        if entity.kind != EntityKind::Player || distance <= beyond {
+            held::Detail::Whole
+        } else if distance <= beyond * 2.0 {
+            held::Detail::Plain
+        } else {
+            held::Detail::Flat
+        }
     }
 
     /// Rebuilds the meshes from the entity snapshots and returns them.
@@ -102,7 +125,9 @@ impl WorldItems {
                     push_item_frame(&mut self.layers, entity, framed, items);
                 }
                 (_, _, Some(held)) => {
-                    held::push(&mut self.layers, entity, held, items, self.style);
+                    let detail = self.held_detail(entity);
+                    let how = (self.style, detail);
+                    held::push(&mut self.layers, entity, held, items, how);
                 }
                 _ => {}
             }
@@ -134,15 +159,16 @@ impl ItemLayers {
     /// Appends `quads` placed by `pose`, also to the glint layer when the
     /// item is enchanted.
     fn push(&mut self, quads: &[ModelQuad], pose: &Mat4, style: &ItemStyle<'_>, glint: bool) {
+        let first = self.items.quads();
         self.items.push_quads(quads, pose, style);
         if glint {
-            self.glint.push_quads(quads, pose, style);
+            self.glint.push_from(&self.items, first);
         }
     }
 
     /// [`Self::push`] with the items lit by the standard item lights, which
     /// `light_frame` fixes (see `ItemMesh::push_quads_lit`); the glint is
-    /// the same geometry and takes no light.
+    /// the same geometry and its shader reads no light.
     fn push_lit(
         &mut self,
         quads: &[ModelQuad],
@@ -150,9 +176,10 @@ impl ItemLayers {
         style: &ItemStyle<'_>,
         glint: bool,
     ) {
+        let first = self.items.quads();
         self.items.push_quads_lit(quads, pose, light_frame, style);
         if glint {
-            self.glint.push_quads(quads, pose, style);
+            self.glint.push_from(&self.items, first);
         }
     }
 
@@ -1157,6 +1184,41 @@ mod glint_render_tests {
             let plain = world.build(&[holding(kind, None)], &items);
             assert!(plain.glint.is_empty(), "{kind:?}: a plain sword does not");
         }
+    }
+
+    /// Among a crowd a far sword loses its glint, then the edge around the
+    /// sprite; it never disappears, and a near one stays whole.
+    #[test]
+    #[ignore = "requires the official 1.8.8 client jar"]
+    fn far_held_items_of_a_crowd_are_simpler() {
+        let resources = ModelResources::load().expect("official resources");
+        let items = resources.items();
+        let quads = |distance: f32, simple_beyond| {
+            let mut entity = dropped(1, 0.0, 276, 0, None);
+            entity.kind = EntityKind::Player;
+            entity.position = Vec3::new(0.0, 0.0, distance);
+            entity.item = None;
+            entity.held = Some(EntityItem {
+                item_id: 276,
+                damage: 0,
+                count: 1,
+                nbt: Some(enchanted_nbt()),
+            });
+            let mut world = WorldItems::default();
+            world.set_cull_view(Some(crate::scene::entity::CullView {
+                eye: Vec3::ZERO,
+                forward: Vec3::Z,
+                half_angle: 1.0,
+            }));
+            world.set_simple_beyond(simple_beyond);
+            let layers = world.build(&[entity], &items);
+            (layers.items.quads(), layers.glint.quads())
+        };
+        let whole = quads(50.0, None);
+        assert!(whole.0 > 2 && whole.0 == whole.1);
+        assert_eq!(quads(10.0, Some(20.0)), whole);
+        assert_eq!(quads(30.0, Some(20.0)), (whole.0, 0));
+        assert_eq!(quads(50.0, Some(20.0)), (2, 0));
     }
 
     /// Renders enchanted and plain items with the glint; set

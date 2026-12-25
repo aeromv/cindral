@@ -105,7 +105,23 @@ impl VoxelDraw {
         out: &mut Vec<EntityVertex>,
     ) {
         for index in 0..self.parts.len() {
-            self.append_part(index, base, eye, light, out);
+            self.append_part(index, base, eye, light, |[a, b, c, d]| {
+                out.extend_from_slice(&[a, b, c, a, c, d]);
+            });
+        }
+    }
+
+    /// [`Self::append`] with four vertices a quad, for
+    /// `Renderer::upload_entity_quads`.
+    pub(super) fn append_quads(
+        &self,
+        base: &Mat4,
+        eye: Option<Vec3>,
+        light: u32,
+        out: &mut Vec<EntityVertex>,
+    ) {
+        for index in 0..self.parts.len() {
+            self.append_part(index, base, eye, light, |quad| out.extend_from_slice(&quad));
         }
     }
 
@@ -115,7 +131,7 @@ impl VoxelDraw {
         base: &Mat4,
         eye: Option<Vec3>,
         light: u32,
-        out: &mut Vec<EntityVertex>,
+        mut push: impl FnMut([EntityVertex; 4]),
     ) {
         let Some(local) = self.parts[index] else {
             return;
@@ -127,7 +143,6 @@ impl VoxelDraw {
         let eye = eye
             .filter(|_| self.fast)
             .map(|eye| matrix.inverse().transform_point3(eye));
-        out.reserve(vertices.len());
         for quad in vertices.chunks_exact(6) {
             if eye.is_some_and(|eye| faces_away(&quad[0], eye)) {
                 continue;
@@ -141,8 +156,7 @@ impl VoxelDraw {
                 uv: vertex.uv,
                 ..a
             };
-            let c = corner(&quad[2]);
-            out.extend_from_slice(&[a, corner(&quad[1]), c, a, c, corner(&quad[5])]);
+            push([a, corner(&quad[1]), corner(&quad[2]), corner(&quad[5])]);
         }
     }
 
@@ -305,7 +319,9 @@ impl ArmVoxels {
         let index = if left { LEFT_ARM } else { RIGHT_ARM };
         // The camera is the origin of its own space.
         self.draw
-            .append_part(index, to_camera, Some(Vec3::ZERO), light, out);
+            .append_part(index, to_camera, Some(Vec3::ZERO), light, |[a, b, c, d]| {
+                out.extend_from_slice(&[a, b, c, a, c, d]);
+            });
     }
 }
 

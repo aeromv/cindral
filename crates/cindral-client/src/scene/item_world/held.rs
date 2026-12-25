@@ -40,6 +40,24 @@ const FULL_3D_PLAIN: [i16; 3] = [280, 352, 369];
 /// crate's y-up models (`villagerNose.setRotationPoint(0, -2, 0)`).
 const WITCH_NOSE_PIVOT: [f32; 3] = [0.0, 26.0, 0.0];
 
+/// How much of a held item is drawn.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Detail {
+    /// All of it.
+    Whole,
+    /// Without the enchantment glint.
+    Plain,
+    /// Also without the edge of a flat sprite, a sixteenth of a block that is
+    /// about a pixel wide at the distance this is for.
+    Flat,
+}
+
+/// Whether `quad` is part of the edge around a generated sprite, not one of
+/// its two faces.
+fn is_edge(quad: &ModelQuad) -> bool {
+    quad.normal[2].abs() < 0.5
+}
+
 /// Appends the item `held` by `entity`, if its kind shows one; a player is
 /// posed in `style`.
 ///
@@ -50,7 +68,7 @@ pub(super) fn push(
     entity: &EntityRenderSnapshot,
     held: &EntityItem,
     resources: &ItemResources,
-    style: BipedStyle,
+    (style, detail): (BipedStyle, Detail),
 ) {
     let stack = shown_stack(entity, held);
     let Some((model, quads)) = shown_model(resources, entity, &stack) else {
@@ -66,7 +84,17 @@ pub(super) fn push(
         light: world_light(entity.light, false),
         tints: &tints,
     };
-    let glint = resources.glints(stack.item_id, stack.damage, stack.nbt.as_deref());
+    if detail == Detail::Flat && !model.gui_3d {
+        // Each layer of a sprite is its two faces, then its edge.
+        for faces in quads.chunk_by(|a, b| is_edge(a) == is_edge(b)) {
+            if !is_edge(&faces[0]) {
+                layers.push_world_lit(faces, &pose, &style, false);
+            }
+        }
+        return;
+    }
+    let glint = detail == Detail::Whole
+        && resources.glints(stack.item_id, stack.damage, stack.nbt.as_deref());
     layers.push_world_lit(quads, &pose, &style, glint);
 }
 

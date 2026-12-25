@@ -45,16 +45,19 @@ pub struct AdapterSummary {
     pub backend_type: Option<wgpu::Backend>,
     /// Whether the adapter supports indirect terrain draws.
     pub indirect: bool,
+    /// Whether vertex shaders can read storage buffers, which places the
+    /// boxes of the players on the graphics card.
+    pub vertex_storage: bool,
 }
 
 impl AdapterSummary {
     /// Summarises the adapter the device was created from.
     pub(crate) fn of(adapter: &wgpu::Adapter) -> Self {
+        let flags = adapter.get_downlevel_capabilities().flags;
         Self {
-            indirect: adapter
-                .get_downlevel_capabilities()
-                .flags
-                .contains(wgpu::DownlevelFlags::INDIRECT_EXECUTION),
+            indirect: flags.contains(wgpu::DownlevelFlags::INDIRECT_EXECUTION),
+            vertex_storage: flags.contains(wgpu::DownlevelFlags::VERTEX_STORAGE)
+                && adapter.limits().max_storage_buffers_per_shader_stage >= 2,
             ..Self::from_info(&adapter.get_info())
         }
     }
@@ -78,6 +81,7 @@ impl AdapterSummary {
             kind: AdapterKind::of(info.device_type),
             backend_type: Some(info.backend),
             indirect: false,
+            vertex_storage: false,
         }
     }
 }

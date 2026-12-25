@@ -53,6 +53,23 @@ impl ItemMesh {
         self.indices.is_empty()
     }
 
+    /// Appends what `other` holds from its quad `first` on, colours included.
+    pub fn push_from(&mut self, other: &Self, first: usize) {
+        let vertices = &other.vertices[first * 4..];
+        // The indices count from the start of their own mesh.
+        let (from, to) = ((first * 4) as u32, self.vertices.len() as u32);
+        self.vertices.extend_from_slice(vertices);
+        let indices = &other.indices[first * 6..];
+        self.indices
+            .extend(indices.iter().map(|index| index - from + to));
+    }
+
+    /// The number of quads.
+    #[must_use]
+    pub fn quads(&self) -> usize {
+        self.vertices.len() / 4
+    }
+
     /// Appends `quads` placed by `pose`.
     ///
     /// A pose that mirrors space (negative determinant, as the GUI chains
@@ -265,6 +282,21 @@ mod tests {
         let lit = 0.4 + 0.6 * 0.7 / Vec3::new(0.2, 1.0, 0.7).length();
         assert!((item_light_factor(Vec3::Z) - lit).abs() < 1e-6);
         assert_eq!(item_light_factor(Vec3::Z), item_light_factor(-Vec3::Z));
+    }
+
+    #[test]
+    fn a_copied_quad_points_at_its_own_vertices() {
+        let atlas = AtlasLayout::from_keys(["items/apple"]);
+        let mirror = Mat4::from_scale(Vec3::new(-1.0, 1.0, 1.0));
+        let (mut from, mut to) = (ItemMesh::default(), ItemMesh::default());
+        from.push_quads(&[quad(None)], &Mat4::IDENTITY, &style(&atlas, &[]));
+        to.push_quads(&[quad(None)], &Mat4::IDENTITY, &style(&atlas, &[]));
+        let mut expected = to.clone();
+        let first = from.quads();
+        from.push_quads(&[quad(None), quad(None)], &mirror, &style(&atlas, &[]));
+        to.push_from(&from, first);
+        expected.push_quads(&[quad(None), quad(None)], &mirror, &style(&atlas, &[]));
+        assert_eq!(to, expected);
     }
 
     #[test]

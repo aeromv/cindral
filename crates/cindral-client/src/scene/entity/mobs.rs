@@ -15,9 +15,10 @@ use cindral_model::entity::{BipedStyle, CapeModel, HumanoidModel, ModelVertex, T
 use cindral_game::entity::wrap_degrees;
 
 use super::animals::animal_layers;
-use super::armor::armor_layers;
+use super::armor::{armor_layers, ArmorLook};
 use super::armor_stand::{armor_stand_layers, posed_stand_biped};
 use super::arrows::arrow_layers;
+use super::boxes::{posed_boxes, PosedBox, Shapes};
 use super::creatures::{creature_layers, creeper_layers};
 use super::custom_models::{mesh_with_custom, CustomModels, Meshes};
 use super::glow::Glow;
@@ -62,6 +63,8 @@ pub(super) struct EntityLayer {
     pub(super) slot: TextureSlot,
     /// Model-space vertices.
     pub(super) vertices: Vec<ModelVertex>,
+    /// The boxes of a layer the graphics card places, instead of vertices.
+    pub(super) boxes: Vec<PosedBox>,
     /// Dye (`0..=15`, MCP `EnumDyeColor` metadata) that multiplies the
     /// texture: the sheep wool and the wolf collar.
     pub(super) dye: Option<u8>,
@@ -86,12 +89,21 @@ impl EntityLayer {
         Self {
             slot,
             vertices,
+            boxes: Vec::new(),
             dye: None,
             glow: None,
             glint: None,
             translucent: false,
             cutoff: 0,
             voxels: None,
+        }
+    }
+
+    /// An untinted layer of boxes.
+    pub(super) fn of_boxes(slot: TextureSlot, boxes: Vec<PosedBox>) -> Self {
+        Self {
+            boxes,
+            ..Self::new(slot, Vec::new())
         }
     }
 
@@ -163,11 +175,19 @@ fn humanoid_layers(
     viewer: Viewer,
 ) -> Option<Vec<EntityLayer>> {
     let style = viewer.style;
-    if let Some(layers) = armor_stand_layers(ent) {
+    let far = viewer.simplifies(ent);
+    let look = ArmorLook {
+        boxes: viewer.compact,
+        plain: far,
+    };
+    if let Some(layers) = armor_stand_layers(ent, look) {
         return Some(layers);
     }
     if ent.kind == EntityKind::Player {
         let (mut model, is_slim) = posed_player(ent, style);
+        if far {
+            model.show_skin_layers(0);
+        }
         let slot = skin_slot(ent, is_slim, skins);
         let cape = cape_layer(ent, skins);
         let voxels = voxelize(
@@ -178,10 +198,16 @@ fn humanoid_layers(
             skins,
             viewer.camera,
         );
-        let mut body = EntityLayer::new(slot, model.emit_mesh());
+        // The body of an invisible player is drawn as a ghost, from vertices.
+        let mut body = if viewer.compact && !ent.flags.is_invisible() {
+            let shapes = Shapes::Player { slim: is_slim };
+            EntityLayer::of_boxes(slot, posed_boxes(&model, shapes, 1.0))
+        } else {
+            EntityLayer::new(slot, model.emit_mesh())
+        };
         body.voxels = voxels;
         let mut layers = vec![body];
-        layers.extend(armor_layers(ent, 1.0, style));
+        layers.extend(armor_layers(ent, 1.0, style, look));
         layers.extend(cape);
         return Some(layers);
     }
@@ -207,7 +233,7 @@ fn humanoid_layers(
     };
     meshes.scale(scale);
     let mut layers = meshes.into_layers(slot);
-    layers.extend(armor_layers(ent, scale, BipedStyle::V1_8));
+    layers.extend(armor_layers(ent, scale, BipedStyle::V1_8, look));
     Some(layers)
 }
 

@@ -3,6 +3,7 @@
 //! The entity batches and textures, and the first-person hand.
 
 use super::Renderer;
+use crate::box_pass::{BoxCorner, EntityBox};
 use crate::entity_pass::{EntityRenderer, EntityVertex};
 
 impl Renderer {
@@ -15,6 +16,43 @@ impl Renderer {
     /// Uploads entity vertex batches to be drawn in the next frame.
     pub fn upload_entities(&mut self, batches: &[(&[EntityVertex], &wgpu::BindGroup)]) {
         self.entity_batches.set(&self.device, &self.writes, batches);
+    }
+
+    /// Uploads entity batches made of quads, four vertices each in the order
+    /// of the shared quad indices, drawn with [`Self::upload_entities`].
+    pub fn upload_entity_quads(&mut self, batches: &[(&[EntityVertex], &wgpu::BindGroup)]) {
+        let longest = batches.iter().map(|(list, _)| list.len()).max();
+        self.quad_indices
+            .ensure(&self.device, longest.unwrap_or(0) as u32 / 4);
+        self.entity_quads.set(&self.device, &self.writes, batches);
+    }
+
+    /// Whether the graphics card can place the boxes of the players
+    /// ([`Self::upload_entity_boxes`]); they are drawn as vertices otherwise.
+    #[must_use]
+    pub fn places_boxes(&self) -> bool {
+        self.boxes.is_some()
+    }
+
+    /// Sets the shapes the boxes refer to, [`crate::CORNERS_PER_BOX`] corners
+    /// each. Once is enough.
+    pub fn set_box_shapes(&mut self, corners: &[BoxCorner]) {
+        if let Some(boxes) = &mut self.boxes {
+            boxes.set_shapes(&self.device, corners);
+        }
+    }
+
+    /// Uploads the boxes of the next frame: `lit` like
+    /// [`Self::upload_entities`], `glint` like [`Self::upload_glint_entities`].
+    pub fn upload_entity_boxes(
+        &mut self,
+        lit: &[(&[EntityBox], &wgpu::BindGroup)],
+        glint: &[(&[EntityBox], &wgpu::BindGroup)],
+    ) {
+        if let Some(boxes) = &mut self.boxes {
+            let quads = boxes.set(&self.device, &self.writes, lit, glint);
+            self.quad_indices.ensure(&self.device, quads);
+        }
     }
 
     /// Uploads the glowing entity layers (eyes, charge, aura, glint) to be
@@ -81,6 +119,10 @@ impl Renderer {
     /// Clears any queued entity batches.
     pub fn clear_entities(&mut self) {
         self.entity_batches.clear();
+        self.entity_quads.clear();
+        if let Some(boxes) = &mut self.boxes {
+            boxes.clear();
+        }
         self.additive_batches.clear();
         self.glint_batches.clear();
         self.ghost_batches.clear();

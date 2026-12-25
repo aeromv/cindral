@@ -125,6 +125,10 @@ pub struct EntityTextures {
     /// The chests of the frame, meshed by the block-entity renderer and drawn
     /// with the entities (P7c). Taken by the next upload.
     block_entities: RefCell<BlockEntityMeshes>,
+    /// Whether the renderer has the shapes of the boxes.
+    shapes_sent: Cell<bool>,
+    /// See [`Self::set_simple_beyond`].
+    simple_beyond: Cell<Option<f32>>,
 }
 
 /// One registry picture, read and decoded but not yet on the GPU.
@@ -311,6 +315,8 @@ impl EntityTextures {
             hand_swing: Cell::new(0.0),
             appearance: Cell::new(None),
             block_entities: RefCell::default(),
+            shapes_sent: Cell::new(false),
+            simple_beyond: Cell::new(None),
         }
     }
 
@@ -411,6 +417,12 @@ impl EntityTextures {
     /// entities as ghosts (MCP `isInvisibleToPlayer`).
     pub fn set_viewer_spectator(&self, spectator: bool) {
         self.viewer_is_spectator.set(spectator);
+    }
+
+    /// Sets the distance past which players are drawn simpler (the Crowd Mode
+    /// option), or `None` to draw them all whole.
+    pub fn set_simple_beyond(&self, distance: Option<f32>) {
+        self.simple_beyond.set(distance);
     }
 
     /// Sets the pose the players are drawn in: the 1.7 one while the
@@ -585,6 +597,8 @@ impl EntityTextures {
                 spectator: self.viewer_is_spectator.get(),
                 style: self.biped_style.get(),
                 camera: Some(self.camera.get()),
+                compact: renderer.places_boxes(),
+                simple_beyond: self.simple_beyond.get(),
             },
             self.cull_view.get(),
         );
@@ -598,9 +612,22 @@ impl EntityTextures {
         });
         merge_block_entities(&mut meshed, self.block_entities.take());
         self.compose_missing_coats(meshed.solid.keys(), renderer);
+        self.compose_missing_coats(meshed.boxes.keys(), renderer);
+        if renderer.places_boxes() && !self.shapes_sent.replace(true) {
+            renderer.set_box_shapes(&super::boxes::corners());
+        }
         let textures = self.textures.borrow();
         let mut solid = bound_batches(&meshed.solid, &textures);
-        solid.extend(bound_batches(&meshed.voxels, &textures));
+        let voxels = bound_batches(&meshed.voxels, &textures);
+        if renderer.places_boxes() {
+            renderer.upload_entity_quads(&voxels);
+            let glint = textures.get(&TextureSlot::EnchantGlint);
+            let glint = glint.map(|glint| (meshed.glint_boxes.as_slice(), glint.bind_group()));
+            renderer
+                .upload_entity_boxes(&bound_batches(&meshed.boxes, &textures), glint.as_slice());
+        } else {
+            solid.extend(voxels);
+        }
         solid.extend(extra.iter().map(|b| (b.vertices.as_slice(), &b.bind_group)));
         renderer.upload_entities(&solid);
         let additive = bound_batches(&meshed.additive, &textures);
@@ -718,10 +745,10 @@ impl EntityTextures {
 
 /// The batches of `meshes` that have vertices, each with the bind group of
 /// its texture; a slot whose texture is not loaded is left out.
-fn bound_batches<'a>(
-    meshes: &'a HashMap<TextureSlot, Vec<EntityVertex>>,
+fn bound_batches<'a, T>(
+    meshes: &'a HashMap<TextureSlot, Vec<T>>,
     textures: &'a HashMap<TextureSlot, EntityTexture>,
-) -> Vec<(&'a [EntityVertex], &'a wgpu::BindGroup)> {
+) -> Vec<(&'a [T], &'a wgpu::BindGroup)> {
     meshes
         .iter()
         .filter(|(_, verts)| !verts.is_empty())

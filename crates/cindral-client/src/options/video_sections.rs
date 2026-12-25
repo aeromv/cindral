@@ -372,6 +372,9 @@ pub const CHUNK_UPDATES: std::ops::RangeInclusive<u8> = 1..=5;
 /// 256 KiB per step before, ADR-0063).
 pub const CHUNK_UPDATE_STEP: std::time::Duration = std::time::Duration::from_micros(500);
 
+/// The steps of the Crowd Mode option, in frames a second; `0` is off.
+pub const CROWD_FPS: [u16; 4] = [0, 60, 120, 240];
+
 /// `[video.performance]`: the speed knobs of phase 3.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -385,6 +388,9 @@ pub struct PerformanceOptions {
     pub dynamic_updates: bool,
     /// Only the animated textures drawn last frame are stepped.
     pub smart_animations: bool,
+    /// The frame rate the Crowd Mode keeps by drawing far players simpler, one
+    /// of [`CROWD_FPS`]; `0` is off.
+    pub crowd_fps: u16,
 }
 
 impl Default for PerformanceOptions {
@@ -393,6 +399,7 @@ impl Default for PerformanceOptions {
             chunk_updates: 4,
             dynamic_updates: true,
             smart_animations: true,
+            crowd_fps: 60,
         }
     }
 }
@@ -403,6 +410,17 @@ impl PerformanceOptions {
         self.chunk_updates = self
             .chunk_updates
             .clamp(*CHUNK_UPDATES.start(), *CHUNK_UPDATES.end());
+        self.crowd_fps = CROWD_FPS[self.crowd_step()];
+    }
+
+    /// The place of the Crowd Mode setting in [`CROWD_FPS`]: the first that
+    /// is not lower.
+    #[must_use]
+    pub fn crowd_step(&self) -> usize {
+        CROWD_FPS
+            .iter()
+            .position(|&fps| fps >= self.crowd_fps)
+            .unwrap_or(CROWD_FPS.len() - 1)
     }
 
     /// The upload time of one frame.

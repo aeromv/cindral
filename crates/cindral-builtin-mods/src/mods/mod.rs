@@ -19,6 +19,7 @@ mod combo_counter;
 mod coordinates;
 mod cps;
 mod direction_hud;
+mod fight_summary;
 mod fps;
 mod fullbright;
 mod hit_color;
@@ -66,6 +67,7 @@ pub fn all() -> Vec<Box<dyn BuiltinMod>> {
         Box::new(ping::Ping),
         Box::new(keystrokes::Keystrokes::default()),
         Box::new(combo_counter::ComboCounter::default()),
+        Box::new(fight_summary::FightSummary::default()),
         Box::new(item_counter::ItemCounter::default()),
         Box::new(clock::Clock),
         Box::new(potion_effects::PotionEffects),

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.9.22 — 25 December 2026
+
+- The graphics card now places players, armor and the enchantment glint. In an arena with 60 players in armor, half of it enchanted, Cindral drew about 5 times as many frames as Minecraft 1.8.9 with the same settings on the same PC, up from about 3 times in 0.9.21.
+- 3D skin layers send a third less data to the graphics card.
+- New mod: Fight Summary. After a fight it shows how long it lasted, the hits dealt and taken, your best combo and your average ping. It is off until you turn it on.
+- New option: Crowd Mode, under Video Settings, Performance. When many players are around and the frame rate falls under 60, far players lose their outer skin layer and their glint, and far held items are drawn flat. Nobody is hidden. It can be set to 120 or 240 FPS, or turned off.
+- Every change to the code is now tested against a new set of random hostile server packets.
+
 ## 0.9.21 — 25 December 2026
 
 - Higher frame rates where many players wear enchanted armor, on servers with long name tags, sidebars and chat.

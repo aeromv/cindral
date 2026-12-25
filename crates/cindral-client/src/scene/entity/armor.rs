@@ -11,8 +11,11 @@ use crate::resources::game_files::GameFiles;
 use cindral_game::entity::{EntityKind, EntityRenderSnapshot};
 use cindral_game::item_nbt::ItemLook;
 use cindral_model::entity::child::scale_mesh;
-use cindral_model::entity::{ArmorMaterial, BipedStyle, HumanoidModel, HumanoidPose, TextureSlot};
+use cindral_model::entity::{
+    ArmorMaterial, BipedStyle, HumanoidModel, HumanoidPose, ModelVertex, TextureSlot,
+};
 
+use super::boxes::{posed_boxes, PosedBox, Shapes};
 use super::glow::glint_passes;
 use super::mobs::EntityLayer;
 use super::pose::humanoid_pose;
@@ -20,12 +23,22 @@ use super::pose::humanoid_pose;
 /// The colour of undyed leather armour (MCP `ItemArmor.getColor`, 10511680).
 const DEFAULT_LEATHER: u32 = 0x00A0_6540;
 
+/// How the armour of an entity is drawn.
+#[derive(Debug, Clone, Copy, Default)]
+pub(super) struct ArmorLook {
+    /// As boxes the graphics card places instead of vertices.
+    pub(super) boxes: bool,
+    /// Without the enchantment glint: a far player of a crowd.
+    pub(super) plain: bool,
+}
+
 /// The armour layers of `ent`, helmet first. `scale` is the entity scale of
 /// the mob wearing it, `style` the pose of its body.
 pub(super) fn armor_layers(
     ent: &EntityRenderSnapshot,
     scale: f32,
     style: BipedStyle,
+    look: ArmorLook,
 ) -> Vec<EntityLayer> {
     if !wears_armor(ent.kind) {
         return Vec::new();
@@ -34,7 +47,7 @@ pub(super) fn armor_layers(
         style,
         ..humanoid_pose(ent, ent.kind != EntityKind::Player)
     };
-    posed_armor_layers(ent, scale, |model| model.set_pose(&pose))
+    posed_armor_layers(ent, scale, look, |model| model.set_pose(&pose))
 }
 
 /// The armour layers of `ent`, helmet first, each shell posed by `pose`:
@@ -43,6 +56,7 @@ pub(super) fn armor_layers(
 pub(super) fn posed_armor_layers(
     ent: &EntityRenderSnapshot,
     scale: f32,
+    look: ArmorLook,
     pose: impl Fn(&mut HumanoidModel),
 ) -> Vec<EntityLayer> {
     let mut layers = Vec::new();
@@ -55,36 +69,54 @@ pub(super) fn posed_armor_layers(
         };
         let mut model = HumanoidModel::armor(slot);
         pose(&mut model);
-        let mut vertices = if ent.meta.baby {
-            model.emit_child_mesh()
+        // A baby has other proportions, which the shapes do not know.
+        let shell = if look.boxes && !ent.meta.baby {
+            Shell::Boxes(posed_boxes(&model, Shapes::Armor(slot), scale))
         } else {
-            model.emit_mesh()
+            let mut vertices = if ent.meta.baby {
+                model.emit_child_mesh()
+            } else {
+                model.emit_mesh()
+            };
+            scale_mesh(&mut vertices, scale);
+            Shell::Vertices(vertices)
         };
-        scale_mesh(&mut vertices, scale);
         let leggings = slot == 2;
-        let look = item.nbt.as_deref().map(ItemLook::of).unwrap_or_default();
+        let worn = item.nbt.as_deref().map(ItemLook::of).unwrap_or_default();
         if material == ArmorMaterial::Leather {
-            let color = look.leather_color.unwrap_or(DEFAULT_LEATHER);
-            layers.push(EntityLayer::new(
-                TextureSlot::LeatherArmor { leggings, color },
-                vertices.clone(),
-            ));
-            layers.push(EntityLayer::new(
-                TextureSlot::LeatherOverlay { leggings },
-                vertices,
-            ));
+            let color = worn.leather_color.unwrap_or(DEFAULT_LEATHER);
+            layers.push(
+                shell
+                    .clone()
+                    .on(TextureSlot::LeatherArmor { leggings, color }),
+            );
+            layers.push(shell.on(TextureSlot::LeatherOverlay { leggings }));
         } else {
-            layers.push(EntityLayer::new(
-                TextureSlot::Armor { material, leggings },
-                vertices,
-            ));
+            layers.push(shell.on(TextureSlot::Armor { material, leggings }));
         }
         // An enchanted piece glows over its texture, in two passes.
-        if let Some(piece) = layers.last_mut().filter(|_| look.glint) {
+        if let Some(piece) = layers.last_mut().filter(|_| worn.glint && !look.plain) {
             piece.glint = Some(glint_passes(ent.age));
         }
     }
     layers
+}
+
+/// The shape of an armour piece.
+#[derive(Clone)]
+enum Shell {
+    Vertices(Vec<ModelVertex>),
+    Boxes(Vec<PosedBox>),
+}
+
+impl Shell {
+    /// The layer of this shape on `slot`.
+    fn on(self, slot: TextureSlot) -> EntityLayer {
+        match self {
+            Self::Vertices(vertices) => EntityLayer::new(slot, vertices),
+            Self::Boxes(boxes) => EntityLayer::of_boxes(slot, boxes),
+        }
+    }
 }
 
 /// The kinds whose renderer has a `LayerBipedArmor`.
@@ -152,7 +184,7 @@ mod tests {
     }
 
     fn slots(ent: &EntityRenderSnapshot) -> Vec<TextureSlot> {
-        armor_layers(ent, 1.0, BipedStyle::V1_8)
+        armor_layers(ent, 1.0, BipedStyle::V1_8, ArmorLook::default())
             .iter()
             .map(|l| l.slot)
             .collect()
@@ -160,7 +192,7 @@ mod tests {
 
     #[test]
     fn a_bare_player_wears_nothing() {
-        assert!(armor_layers(&player(), 1.0, BipedStyle::V1_8).is_empty());
+        assert!(slots(&player()).is_empty());
     }
 
     #[test]

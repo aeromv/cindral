@@ -491,6 +491,7 @@ impl App {
             text_screens: TextScreens::default(),
             server_pack: server_pack_control::ServerPackRuntime::default(),
             clock: FrameClock::new(Instant::now()),
+            crowd: Default::default(),
             exit_error: None,
             recovery_marker: None,
             recovery_active: false,

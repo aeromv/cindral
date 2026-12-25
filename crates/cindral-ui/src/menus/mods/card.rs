@@ -69,6 +69,7 @@ pub(super) fn mod_icon(id: &str) -> Icon {
         "no_hurt_cam" | "back_view" => Icon::Camera,
         "keystrokes" => Icon::Keyboard,
         "combo_counter" => Icon::Lightning,
+        "fight_summary" => Icon::Sword,
         "armor_status" => Icon::Shield,
         "potion_effects" => Icon::Flask,
         "legacy_animations" => Icon::Sword,

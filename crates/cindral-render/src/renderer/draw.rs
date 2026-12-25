@@ -287,6 +287,23 @@ impl Renderer {
                 .render(pass, &self.local_camera_bind_group, batches);
         }
 
+        if !self.entity_quads.is_empty() {
+            draws += self.entity_quads.batch_count();
+            self.quad_indices.bind(pass);
+            self.entity_renderer.render_quads(
+                pass,
+                &self.local_camera_bind_group,
+                self.entity_quads.iter(),
+            );
+        }
+        if let (Some(boxes), Some(pipelines)) = (&self.boxes, self.entity_renderer.box_pipelines())
+        {
+            if boxes.has_lit() {
+                self.quad_indices.bind(pass);
+                draws += boxes.draw_lit(pass, &pipelines.lit, &self.local_camera_bind_group);
+            }
+        }
+
         // The guardian beams, opaque like the entities they join.
         if !self.tinted_batches.is_empty() {
             let batches = self.tinted_batches.iter();
@@ -331,6 +348,16 @@ impl Renderer {
             let batches = self.glint_batches.iter();
             self.entity_renderer
                 .render_glint(pass, &self.local_camera_bind_group, batches);
+        }
+        if let (true, Some(boxes), Some(pipelines)) = (
+            self.glint_enabled,
+            &self.boxes,
+            self.entity_renderer.box_pipelines(),
+        ) {
+            if boxes.has_glint() {
+                self.quad_indices.bind(pass);
+                draws += boxes.draw_glint(pass, &pipelines.glint, &self.local_camera_bind_group);
+            }
         }
         draws
     }

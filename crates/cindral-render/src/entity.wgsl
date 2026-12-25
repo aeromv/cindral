@@ -161,6 +161,64 @@ fn vs_main(in: VertexIn) -> VertexOut {
     return entity_vertex(in);
 }
 
+// The boxes of posed models (box_pass.rs): the corners are uploaded once and
+// each box of the frame brings its matrix.
+struct EntityBox {
+    // Rows of the matrix from the shape to the world.
+    row0: vec4<f32>,
+    row1: vec4<f32>,
+    row2: vec4<f32>,
+    // `[cos, sin] * scale` and the shift of the texture coordinates.
+    uv: vec4<f32>,
+    shape: u32,
+    light: u32,
+    unused0: u32,
+    unused1: u32,
+};
+
+struct BoxCorner {
+    position: vec3<f32>,
+    u: f32,
+    normal: vec3<f32>,
+    v: f32,
+};
+
+const CORNERS_PER_BOX = 24u;
+
+@group(2) @binding(0) var<storage, read> boxes: array<EntityBox>;
+@group(2) @binding(1) var<storage, read> corners: array<BoxCorner>;
+
+// The vertex `index` of the frame: 24 a box, four a face.
+fn box_vertex(index: u32) -> VertexIn {
+    let placed = boxes[index / CORNERS_PER_BOX];
+    let corner = corners[placed.shape * CORNERS_PER_BOX + index % CORNERS_PER_BOX];
+    let local = vec4<f32>(corner.position, 1.0);
+    let uv = vec2<f32>(corner.u, corner.v) + placed.uv.zw;
+    var out: VertexIn;
+    out.position = vec3<f32>(
+        dot(placed.row0, local),
+        dot(placed.row1, local),
+        dot(placed.row2, local),
+    );
+    // Only the axis the normal leans to is read, so its length does not matter.
+    out.normal = vec3<f32>(
+        dot(placed.row0.xyz, corner.normal),
+        dot(placed.row1.xyz, corner.normal),
+        dot(placed.row2.xyz, corner.normal),
+    );
+    out.uv = vec2<f32>(
+        uv.x * placed.uv.x - uv.y * placed.uv.y,
+        uv.x * placed.uv.y + uv.y * placed.uv.x,
+    );
+    out.light = placed.light;
+    return out;
+}
+
+@vertex
+fn vs_box(@builtin(vertex_index) index: u32) -> VertexOut {
+    return entity_vertex(box_vertex(index));
+}
+
 // The two fixed lights of `RenderHelper.enableGUIStandardItemLighting` in the
 // GUI's eye space: the vectors (0.2, 1, -0.7) and (-0.2, 1, 0.7), normalised
 // and turned by `rotate(-30, y)` then `rotate(165, x)`. Pinned by the test
@@ -259,8 +317,7 @@ struct AdditiveOut {
     @location(3) @interpolate(flat) squared: f32,
 };
 
-@vertex
-fn vs_additive(in: VertexIn) -> AdditiveOut {
+fn additive_vertex(in: VertexIn) -> AdditiveOut {
     var out: AdditiveOut;
     out.clip_position = camera.view_proj * vec4<f32>(in.position - camera.origin, 1.0);
     out.world_position = in.position - camera.origin;
@@ -272,6 +329,16 @@ fn vs_additive(in: VertexIn) -> AdditiveOut {
     ) / 255.0;
     out.squared = f32((in.light >> 24u) & 1u);
     return out;
+}
+
+@vertex
+fn vs_additive(in: VertexIn) -> AdditiveOut {
+    return additive_vertex(in);
+}
+
+@vertex
+fn vs_box_additive(@builtin(vertex_index) index: u32) -> AdditiveOut {
+    return additive_vertex(box_vertex(index));
 }
 
 @fragment

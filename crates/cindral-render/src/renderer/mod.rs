@@ -438,6 +438,11 @@ pub struct Renderer {
     /// Whether the enchantment glint is drawn (off with the No Enchants mod).
     glint_enabled: bool,
     entity_batches: BatchBuffer,
+    /// Entity batches of quads, four vertices each: the 3D skin layers.
+    entity_quads: BatchBuffer,
+    /// The boxes of players and armour, placed by the graphics card; `None`
+    /// where it cannot.
+    boxes: Option<crate::box_pass::BoxPass>,
     /// The glowing layers of the entities, drawn after them.
     additive_batches: BatchBuffer,
     /// The enchantment glint of worn armour, drawn over it at equal depth.

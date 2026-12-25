@@ -24,6 +24,7 @@ mod armor_stand;
 mod arrows;
 mod banner_cache;
 mod bolt;
+mod boxes;
 mod capes;
 mod creatures;
 pub(crate) mod cull;
@@ -62,8 +63,10 @@ use std::collections::HashMap;
 
 use cindral_game::entity::{EntityKind, EntityRenderSnapshot};
 use cindral_model::entity::{BipedStyle, ModelVertex, TextureSlot};
-use cindral_render::EntityVertex;
+use cindral_render::{EntityBox, EntityVertex};
 use glam::{Mat4, Vec3};
+
+use glow::UvMap;
 
 pub(crate) use animals::WITCH_SCALE;
 pub use capes::{CapeSettings, OwnCape};
@@ -160,6 +163,23 @@ pub(super) struct Viewer {
     /// Where the world is seen from, which the level of detail of the 3D
     /// Skin Layers depends on; `None` in the inventory preview.
     pub(super) camera: Option<Vec3>,
+    /// Whether the renderer takes the players and the armour as boxes and the
+    /// 3D skin layers as quads ([`MeshedEntities::boxes`]).
+    pub(super) compact: bool,
+    /// The distance past which the players of a crowd are drawn simpler, while
+    /// the Crowd Mode option has it on.
+    pub(super) simple_beyond: Option<f32>,
+}
+
+impl Viewer {
+    /// Whether `ent` is a far player of a crowd, drawn without the outer skin
+    /// layer and the enchantment glint. What it wears and holds stays.
+    fn simplifies(&self, ent: &EntityRenderSnapshot) -> bool {
+        let (Some(distance), Some(camera)) = (self.simple_beyond, self.camera) else {
+            return false;
+        };
+        ent.kind == EntityKind::Player && ent.position.distance_squared(camera) > distance.powi(2)
+    }
 }
 
 /// The meshes of a frame: the lit entities, and the glowing layers that are
@@ -177,8 +197,13 @@ pub(crate) struct MeshedEntities {
     /// The shadows under the entities.
     pub(crate) shadows: HashMap<TextureSlot, Vec<EntityVertex>>,
     /// The voxels of the lit players, apart from `solid`: they are the
-    /// largest lists.
+    /// largest lists. Four vertices a quad for a [`Viewer::compact`], six
+    /// otherwise.
     pub(crate) voxels: HashMap<TextureSlot, Vec<EntityVertex>>,
+    /// The boxes of players and armour, for a [`Viewer::compact`] only.
+    pub(crate) boxes: HashMap<TextureSlot, Vec<EntityBox>>,
+    /// The glint over them.
+    pub(crate) glint_boxes: Vec<EntityBox>,
 }
 
 impl MeshedEntities {
@@ -202,6 +227,12 @@ impl MeshedEntities {
                 used
             });
         }
+        self.boxes.retain(|_, list| {
+            let used = !list.is_empty();
+            list.clear();
+            used
+        });
+        self.glint_boxes.clear();
     }
 }
 
@@ -226,6 +257,8 @@ pub(super) fn mesh_entities_with(
         tinted,
         shadows,
         voxels: voxel_batches,
+        boxes,
+        glint_boxes,
     } = out;
 
     let vanilla_fire;
@@ -266,6 +299,21 @@ pub(super) fn mesh_entities_with(
                 continue;
             }
             let light = light | dye_bits(layer.dye) | (u32::from(layer.cutoff) << CUTOFF_SHIFT);
+            if !layer.boxes.is_empty() {
+                let dest = boxes.entry(layer.slot).or_default();
+                for posed in &layer.boxes {
+                    let placed = EntityBox::new(matrix * posed.matrix, posed.shape, light);
+                    dest.push(placed);
+                    glint_boxes.extend(layer.glint.iter().flatten().map(|pass| {
+                        let UvMap {
+                            shift,
+                            angle,
+                            scale,
+                        } = pass.uv;
+                        placed.moved_texture(pass.light_word(), shift, angle, scale)
+                    }));
+                }
+            }
             let target = if layer.translucent {
                 &mut *ghost
             } else {
@@ -293,12 +341,16 @@ pub(super) fn mesh_entities_with(
                 }));
             }
             if let Some(voxels) = &layer.voxels {
-                let dest = if layer.translucent {
-                    dest
+                if layer.translucent {
+                    voxels.append(&matrix, viewer.camera, light, dest);
                 } else {
-                    voxel_batches.entry(layer.slot).or_default()
-                };
-                voxels.append(&matrix, viewer.camera, light, dest);
+                    let dest = voxel_batches.entry(layer.slot).or_default();
+                    if viewer.compact {
+                        voxels.append_quads(&matrix, viewer.camera, light, dest);
+                    } else {
+                        voxels.append(&matrix, viewer.camera, light, dest);
+                    }
+                }
             }
         }
         fire::add_fire(solid, ent, view_yaw, fire_strips);

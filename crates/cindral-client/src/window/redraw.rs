@@ -615,6 +615,25 @@ impl App {
             entity_textures.set_camera_position(self.camera.relative_eye());
             entity_textures.set_hand_swing(hand.swing);
             entity_textures.set_biped_style(style);
+            let players = entities
+                .iter()
+                .filter(|ent| ent.kind == cindral_game::entity::EntityKind::Player)
+                .count();
+            let wanted = self.options.video.performance.crowd_fps;
+            let video = &self.options.video;
+            let cap = || {
+                if video.vsync {
+                    let screen = self.window.as_ref()?.current_monitor()?;
+                    Some(screen.refresh_rate_millihertz()? as f32 / 1000.0)
+                } else {
+                    let cap = frame_cap(video.max_fps, self.focused);
+                    (cap < options::UNLIMITED_FPS).then_some(cap as f32)
+                }
+            };
+            let fps = self.clock.fps;
+            let simple_beyond = self.crowd.update(now, (wanted, fps), players, cap);
+            entity_textures.set_simple_beyond(simple_beyond);
+            self.world_items.set_simple_beyond(simple_beyond);
             entity_textures.set_skin_layers(self.mods.skin_layers());
             entity_textures.set_capes(
                 self.mods.capes(),

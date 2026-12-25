@@ -321,7 +321,13 @@ impl Renderer {
             &hand_camera_buffer,
             "hand camera bind group",
         );
-        let entity_renderer = EntityRenderer::new(&device, &camera_layout, format);
+        let boxes = crate::box_pass::BoxPass::new(&device, adapter.vertex_storage);
+        let entity_renderer = EntityRenderer::new(
+            &device,
+            &camera_layout,
+            boxes.as_ref().map(crate::box_pass::BoxPass::layout),
+            format,
+        );
         let outline = LineRenderer::new(&device, &camera_layout, format, SELECTION_EDGES);
         let debug_lines = LineRenderer::new(&device, &camera_layout, format, MAX_DEBUG_LINES);
         let weather = WeatherRenderer::new(&device, &queue, &camera_layout, format);
@@ -526,6 +532,8 @@ impl Renderer {
             hurt_color: super::VANILLA_HURT_COLOR,
             glint_enabled: true,
             entity_batches: BatchBuffer::default(),
+            entity_quads: BatchBuffer::default(),
+            boxes,
             additive_batches: BatchBuffer::default(),
             glint_batches: BatchBuffer::default(),
             ghost_batches: BatchBuffer::default(),

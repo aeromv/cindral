@@ -514,6 +514,7 @@ mod tests {
             backend: "Vulkan".to_owned(),
             backend_type: Some(wgpu::Backend::Vulkan),
             indirect: true,
+            vertex_storage: true,
             ..AdapterSummary::default()
         };
         let camera = Camera::default();

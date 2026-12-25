@@ -852,11 +852,16 @@ fn nothing_a_server_sends_stops_the_game_thread() {
             .map_or(1, |threads| (threads.get() / 2).max(1) as u64),
         None => 1,
     };
+    // CI starts somewhere else at every run, to try packets nobody has seen.
+    let first = std::env::var("CINDRAL_HOSTILE_SEED")
+        .ok()
+        .and_then(|seed| seed.parse::<u64>().ok())
+        .map_or(1, |seed| seed.saturating_mul(rounds).saturating_add(1));
     let results: Vec<Result<usize, String>> = std::thread::scope(|scope| {
         let workers: Vec<_> = (0..threads)
             .map(|worker| {
                 scope.spawn(move || {
-                    (1..=rounds)
+                    (first..first.saturating_add(rounds))
                         .filter(|seed| seed % threads == worker)
                         .map(round)
                         .collect::<Vec<_>>()
