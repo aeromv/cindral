@@ -4,7 +4,7 @@
 
 use cindral_game::collision::Aabb;
 use cindral_game::combat::body_size;
-use cindral_game::combat::ClickViewer;
+use cindral_game::combat::{ClickViewer, Pointed};
 use cindral_game::editors::book::{WRITABLE_BOOK, WRITTEN_BOOK};
 use cindral_game::entity::dragon_parts::owner_of_part;
 use cindral_game::entity::{EntityId, EntityKind, EntityRecord};
@@ -14,17 +14,19 @@ use cindral_game::item_use::{DoorToggle, UseTick};
 use cindral_game::placement::{Placement, Placer};
 
 use super::swing_effects;
-use crate::game::combat;
 use crate::game::commands::{command_of, CommandQueue};
 use crate::game::state::Game;
 use crate::network::ClientCommand;
+
+/// The ender pearl item id (MCP `Items.ender_pearl`).
+const ENDER_PEARL: i16 = 368;
 
 /// The arrow item id (MCP `Items.arrow`): a bow needs one to be drawn.
 const ARROW: i16 = 262;
 
 /// Runs one tick of the use button (`cindral_game::item_use`): the click on
 /// a block or in the air, the held button and the release.
-pub(in crate::game) fn run_use(game: &mut Game, queue: &mut CommandQueue) {
+pub(in crate::game) fn run_use(game: &mut Game, queue: &mut CommandQueue, pointed: &Pointed) {
     let pressed = std::mem::take(&mut game.controls.use_pressed);
     if game.dead() {
         return;
@@ -32,7 +34,6 @@ pub(in crate::game) fn run_use(game: &mut Game, queue: &mut CommandQueue) {
     if pressed || game.controls.input.use_item {
         gather_blocking_entities(game);
     }
-    let pointed = combat::pointed(game);
     let target = pointed.block();
     // A part of a dragon is clicked through its dragon, under its own id.
     let entity = pointed.entity().and_then(|hit| {
@@ -86,6 +87,9 @@ pub(in crate::game) fn run_use(game: &mut Game, queue: &mut CommandQueue) {
             // open the book screen when the item is used.
             if matches!(item.item_id, WRITABLE_BOOK | WRITTEN_BOOK) {
                 game.pending_book = Some(item.clone());
+            }
+            if item.item_id == ENDER_PEARL {
+                game.metrics.pearl_tick = Some(game.status_data.ticks);
             }
         }
         queue.push(command_of(outgoing));

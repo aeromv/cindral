@@ -216,32 +216,59 @@ impl Interaction {
         tick: &AttackTick<'_, W>,
         clicks: u8,
     ) -> AttackOutput {
+        self.count_down();
         let mut run = AttackRun {
             interaction: self,
             tick,
             output: AttackOutput::default(),
         };
-        run.interaction.click_delay = run.interaction.click_delay.saturating_sub(1);
-        for _ in 0..clicks {
-            if run.interaction.click_delay == 0 {
-                run.click();
-            }
-        }
+        run.clicks(clicks);
         run.hold();
         run.output
     }
 
-    /// The attack button in a tick in which an item is in use: no click runs,
-    /// but the pause after a miss goes on, and ends once the button is up
-    /// (`leftClickCounter` in `Minecraft.runTick` and
-    /// `sendClickBlockToController`). Without this the pause waited for the
-    /// sword to come down, and swallowed the first clicks after a block.
-    pub fn rest_attack(&mut self, held: bool) {
-        self.click_delay = if held {
-            self.click_delay.saturating_sub(1)
-        } else {
-            0
+    /// The pause after a miss goes on, in every tick, whatever the player
+    /// does (`leftClickCounter` in `Minecraft.runTick`). Without this it
+    /// waited for the sword to come down, and swallowed the first clicks
+    /// after a block.
+    pub fn count_down(&mut self) {
+        self.click_delay = self.click_delay.saturating_sub(1);
+    }
+
+    /// The presses of the attack button alone. `Minecraft.runTick` handles
+    /// the use button between them and the held button ([`Self::hold`]).
+    pub fn click<W: BlockSource + ?Sized>(
+        &mut self,
+        tick: &AttackTick<'_, W>,
+        clicks: u8,
+    ) -> AttackOutput {
+        let mut run = AttackRun {
+            interaction: self,
+            tick,
+            output: AttackOutput::default(),
         };
+        run.clicks(clicks);
+        run.output
+    }
+
+    /// The held attack button (MCP `Minecraft.sendClickBlockToController`),
+    /// the last of the buttons in a tick.
+    pub fn hold<W: BlockSource + ?Sized>(&mut self, tick: &AttackTick<'_, W>) -> AttackOutput {
+        let mut run = AttackRun {
+            interaction: self,
+            tick,
+            output: AttackOutput::default(),
+        };
+        run.hold();
+        run.output
+    }
+
+    /// [`Self::hold`] while an item is in use: nothing is dug and a dig in
+    /// progress stays, but the pause after a miss ends once the button is up.
+    pub fn rest_hold(&mut self, held: bool) {
+        if !held {
+            self.click_delay = 0;
+        }
     }
 
     /// Stops digging, telling the server (MCP
@@ -340,6 +367,14 @@ impl<W: BlockSource + ?Sized> AttackRun<'_, '_, W> {
 
     fn swing(&mut self) {
         self.output.packets.push(Outgoing::Swing);
+    }
+
+    fn clicks(&mut self, clicks: u8) {
+        for _ in 0..clicks {
+            if self.interaction.click_delay == 0 {
+                self.click();
+            }
+        }
     }
 
     /// MCP `Minecraft.clickMouse`. Every item digs, a sword and a potion

@@ -396,3 +396,44 @@ fn the_pause_after_a_miss_runs_out_while_blocking() {
         "the first click after the block swings"
     );
 }
+
+/// `Minecraft.runTick` handles the use button before the held attack button:
+/// a sword raised in the tick of the click stops the dig there and then.
+#[test]
+fn a_block_hit_at_the_floor_digs_no_further_in_the_tick_the_sword_goes_up() {
+    let mut game = game_on_floor_with(BlockState::AIR);
+    game.windows.apply_set_slot(0, 36, wire_item(276, 0));
+    game.pitch = 85.9;
+    game.controls.input.attack = true;
+    let mut queue = CommandQueue::default();
+    let pointed = combat::pointed(&game);
+    game.controls.attack_presses = 1;
+    run_clicks(&mut game, &mut queue, &pointed);
+    run_hold(&mut game, &mut queue, &pointed);
+    // A dig in progress swallows the press; the sword goes up once the
+    // crosshair left the block.
+    game.controls.input.attack = false;
+    run_attack(&mut game, &mut queue);
+    game.controls.input.attack = true;
+    game.controls.input.use_item = true;
+    game.controls.use_pressed = true;
+    let sent = queue.ordered.len();
+    run_clicks(&mut game, &mut queue, &pointed);
+    crate::game::actions::use_item::run_use(&mut game, &mut queue, &pointed);
+    assert!(game.item_use.is_using());
+    let raised = queue.ordered.len();
+    assert!(raised > sent);
+    run_hold(&mut game, &mut queue, &pointed);
+    assert_eq!(queue.ordered.len(), raised, "nothing after the sword");
+    assert_eq!(game.interaction.digging_block(), None);
+}
+
+#[test]
+fn a_pearl_and_a_warp_are_not_setbacks() {
+    use crate::game::net::player::is_setback;
+    assert!(is_setback(0.5, false));
+    assert!(is_setback(0.5, true), "a small pull stays one");
+    assert!(!is_setback(5.0, true), "the pearl landed");
+    assert!(!is_setback(13.0, false), "a warp");
+    assert!(!is_setback(0.01, false));
+}

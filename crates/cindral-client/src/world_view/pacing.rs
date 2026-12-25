@@ -40,7 +40,7 @@ impl SnapshotPacingStats {
         let p95_ms = self.p95_interval_us as f32 / 1000.0;
         let p99_ms = self.p99_interval_us as f32 / 1000.0;
         format!(
-            "Snapshots: P50 {:.1}ms, P95 {:.1}ms, P99 {:.1}ms | repeated {}, burst-dropped {}",
+            "Snapshots: P50 {:.1}ms, P95 {:.1}ms, P99 {:.1}ms | in total: repeated {}, burst-dropped {}",
             p50_ms, p95_ms, p99_ms, self.repeated_draws, self.burst_dropped
         )
     }

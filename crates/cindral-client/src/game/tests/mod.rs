@@ -30,7 +30,6 @@ use glam::{DVec3, Vec3};
 use super::abilities::*;
 use super::actions::attack::*;
 use super::actions::hotbar::*;
-use super::actions::use_item::*;
 use super::actions::*;
 use super::body::*;
 use super::combat;
@@ -142,6 +141,21 @@ fn game_on_floor_with(plant: BlockState) -> Game {
     game.world = Some(world);
     game.state = Some(GameState::new(DVec3::new(0.5, 64.0, 0.5)));
     game
+}
+
+/// The attack button of a tick in which the use button does nothing.
+fn run_attack(game: &mut Game, queue: &mut CommandQueue) {
+    let pointed = combat::pointed(game);
+    run_clicks(game, queue, &pointed);
+    run_hold(game, queue, &pointed);
+}
+
+/// The use button of a tick, and what follows it.
+fn run_use(game: &mut Game, queue: &mut CommandQueue) {
+    let pointed = combat::pointed(game);
+    super::actions::use_item::run_use(game, queue, &pointed);
+    game.item_use
+        .settle(game.hotbar.selected, game.windows.selected_item());
 }
 
 /// Presses the use button once and runs the tick of the button.

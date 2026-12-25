@@ -15,7 +15,7 @@ use cindral_game::piston::motion;
 use cindral_game::InputIntent;
 
 use super::abilities::{apply_movement_stats, report_flight};
-use super::actions::attack::run_attack;
+use super::actions::attack::{run_clicks, run_hold};
 use super::actions::hotbar::{
     run_hotbar_keys, run_pick_blocks, sync_held_item, sync_held_item_before_click,
 };
@@ -156,13 +156,20 @@ pub(super) fn tick(
             queue.push(command_of(outgoing));
         }
     }
+    // `getMouseOver` runs once, before the buttons.
+    let pointed = combat::pointed(game);
     let since = queue.ordered.len();
-    run_attack(game, queue);
+    run_clicks(game, queue, &pointed);
     sync_held_item_before_click(game, queue, since);
     let since = queue.ordered.len();
-    run_use(game, queue);
+    run_use(game, queue, &pointed);
     sync_held_item_before_click(game, queue, since);
     run_pick_blocks(game, queue);
+    let since = queue.ordered.len();
+    run_hold(game, queue, &pointed);
+    sync_held_item_before_click(game, queue, since);
+    game.item_use
+        .settle(game.hotbar.selected, game.windows.selected_item());
     publish_text_screens(game, frames);
     tick_hand(game);
     let sneaking = game

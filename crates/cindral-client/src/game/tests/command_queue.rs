@@ -216,6 +216,7 @@ fn interleaved_actions_keep_one_report_per_tick_and_their_own_tick() {
     game.controls.input.attack = false;
     ends.push(queue.ordered.len());
     game.controls.use_pressed = true;
+    game.controls.input.use_item = true;
     run_ticks(&mut game, &mut queue, 1);
     ends.push(queue.ordered.len());
     run_ticks(&mut game, &mut queue, 1);
@@ -248,10 +249,20 @@ fn interleaved_actions_keep_one_report_per_tick_and_their_own_tick() {
     assert!(segments[1]
         .iter()
         .any(|c| matches!(c, ClientCommand::PlayerDigging { .. })));
-    assert!(segments[2].iter().any(|c| matches!(
-        c,
-        ClientCommand::Swing | ClientCommand::PlayerBlockPlacement { .. }
-    )));
+    // `rightClickMouse` does nothing while a block is being dug, and the dig
+    // only stops after it (`sendClickBlockToController`): the held button
+    // uses the item in the next tick.
+    let uses = |c: &&ClientCommand| {
+        matches!(
+            c,
+            ClientCommand::UseItem { .. } | ClientCommand::PlayerBlockPlacement { .. }
+        )
+    };
+    assert!(segments[2]
+        .iter()
+        .any(|c| matches!(c, ClientCommand::PlayerDigging { .. })));
+    assert!(!segments[2].iter().any(uses));
+    assert!(segments[3].iter().any(uses), "{:?}", segments[3]);
 }
 
 fn pushed_positions(queue: &mut CommandQueue, count: u32) {

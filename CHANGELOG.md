@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.23 — 25 December 2026
+
+- The buttons of a tick run in the order of Minecraft 1.8.9: attack clicks, use, then the held attack button. A sword raised while you hit a block no longer sends one more dig after the block.
+- Fixed: changing the held item while blocking or eating started using the new item one tick earlier than 1.8.9 does.
+- What the crosshair points at is found once a tick for all buttons, as in 1.8.9.
+- Fixed: the log said the server confirmed a block break when it had refused it, and called ender pearls and teleports setbacks. A kick from a server is no longer logged as an error.
+
 ## 0.9.22 — 25 December 2026
 
 - The graphics card now places players, armor and the enchantment glint. In an arena with 60 players in armor, half of it enchanted, Cindral drew about 5 times as many frames as Minecraft 1.8.9 with the same settings on the same PC, up from about 3 times in 0.9.21.

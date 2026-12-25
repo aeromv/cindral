@@ -74,6 +74,22 @@ pub(in crate::game) fn is_flat(world_type: &str) -> bool {
     world_type.eq_ignore_ascii_case("flat")
 }
 
+/// The ticks an ender pearl may fly before a teleport is no longer its own.
+const PEARL_FLIGHT: u64 = 200;
+
+/// The shortest move, in blocks, taken for the landing of a pearl.
+const PEARL_STEP: f64 = 1.0;
+
+/// The longest move, in blocks, a server makes to correct a position: one
+/// beyond is a teleport (a spawn, an arena, a warp).
+const SETBACK_LIMIT: f64 = 8.0;
+
+/// Whether a placement that moved the player by `pulled` blocks corrected
+/// its position. `pearl` tells that an ender pearl is in the air.
+pub(in crate::game) fn is_setback(pulled: f64, pearl: bool) -> bool {
+    pulled > 0.05 && pulled < SETBACK_LIMIT && !(pearl && pulled > PEARL_STEP)
+}
+
 /// Applies a server placement.
 pub(in crate::game) fn apply_placement(
     game: &mut Game,
@@ -123,12 +139,15 @@ pub(in crate::game) fn apply_placement(
             game.status_data.resyncs += 1;
             // A pull of more than a few centimetres is a setback the player
             // feels; it goes to the log file so a session can be studied.
+            // The same packet also lands an ender pearl and moves a player
+            // to a spawn or an arena, which is nothing to look into.
             let pulled = predicted.distance(position);
-            if pulled > 0.05 && pulled < 32.0 {
+            let now = game.status_data.ticks;
+            let ago = |tick: Option<u64>| tick.map(|tick| now.saturating_sub(tick));
+            let pearl = ago(game.metrics.pearl_tick).is_some_and(|ago| ago <= PEARL_FLIGHT);
+            if is_setback(pulled, pearl) {
                 // What led to it: a knockback a tick or two before points at
                 // its timing, a recent catch-up burst at the game thread.
-                let now = game.status_data.ticks;
-                let ago = |tick: Option<u64>| tick.map(|tick| now.saturating_sub(tick));
                 let sprinting = state.player().sprinting;
                 tracing::info!(
                     blocks = format_args!("{pulled:.2}"),
@@ -142,9 +161,13 @@ pub(in crate::game) fn apply_placement(
                     "setback: the server moved the player back",
                 );
             } else {
+                if pearl && pulled > PEARL_STEP {
+                    game.metrics.pearl_tick = None;
+                }
                 tracing::debug!(
                     ?predicted,
                     authoritative = ?position,
+                    pearl,
                     "the server placed the player",
                 );
             }

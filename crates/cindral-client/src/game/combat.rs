@@ -214,6 +214,9 @@ fn throw_stars(game: &mut Game, emitter: &HitEmitter, extra: u8) {
 /// Tells apart "no entity known", "entity out of reach" and "ray misses the
 /// box" when an attack does not land.
 pub(super) fn log_click(game: &Game, pointed: &Pointed) {
+    if !tracing::enabled!(tracing::Level::DEBUG) {
+        return;
+    }
     let nearest = game.eye().and_then(|eye| {
         game.entities
             .entities()

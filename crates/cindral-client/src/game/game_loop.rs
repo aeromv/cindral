@@ -397,7 +397,7 @@ pub(super) fn handle_event(
             false
         }
         GameEvent::Disconnected(end) => {
-            tracing::error!(%end, "network session ended");
+            tracing::warn!(%end, "the session ended");
             game.status = format!("ERROR {end}");
             game.status_data.status = game.status.clone();
             game.end = Some(end);

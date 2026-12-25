@@ -89,17 +89,18 @@ pub(in crate::game) fn bulk_payloads(packet: &MapChunkBulk) -> Vec<(ChunkPos, Ch
 pub(in crate::game) fn acknowledge_block(game: &mut Game, position: BlockPos, block_state: u16) {
     tracing::debug!(?position, block_state, "block change applied");
     match game.interaction.acknowledge_block(position) {
+        // The answer to a break is air, or the block again when the server
+        // refuses it (a protected spawn, an arena).
+        Some(BlockAck::Break) if block_state != 0 => {
+            tracing::debug!(?position, block_state, "the server kept the block");
+        }
         Some(BlockAck::Break) => {
             game.status_data.breaks_acknowledged += 1;
-            tracing::info!(
-                ?position,
-                block_state,
-                "the server confirmed the block break"
-            );
+            tracing::debug!(?position, "the server confirmed the block break");
         }
         Some(BlockAck::Placement) => {
             game.status_data.placements_acknowledged += 1;
-            tracing::info!(
+            tracing::debug!(
                 ?position,
                 block_state,
                 "the server confirmed the block placement"

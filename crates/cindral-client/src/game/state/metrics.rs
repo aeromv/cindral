@@ -36,6 +36,8 @@ pub(in crate::game) struct TickMetrics {
     pub(in crate::game) last_catch_up_tick: Option<u64>,
     /// The game tick at which the last knockback of the player arrived.
     pub(in crate::game) knockback_tick: Option<u64>,
+    /// The game tick of the last thrown ender pearl that did not land yet.
+    pub(in crate::game) pearl_tick: Option<u64>,
     /// The minute summary of the game thread in the log.
     pub(in crate::game) minute: MinuteHealth,
 }
@@ -131,6 +133,7 @@ impl Default for TickMetrics {
             last_input_queue_latency_us: 0,
             last_catch_up_tick: None,
             knockback_tick: None,
+            pearl_tick: None,
             minute: MinuteHealth::new(Instant::now()),
         }
     }

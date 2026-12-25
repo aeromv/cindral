@@ -349,16 +349,13 @@ impl ItemUse {
     ) -> UseOutput {
         self.delay = self.delay.saturating_sub(1);
         let mut output = UseOutput::default();
-        if self
-            .using
-            .as_ref()
-            .is_some_and(|using| !using.matches(tick.slot, tick.item))
-        {
-            self.using = None;
-        }
         if let Some(using) = self.using.as_mut() {
             if tick.held {
-                using.used_ticks += 1;
+                // Another item in the hand ends the use later in the tick
+                // ([`Self::settle`]), so the new one starts with the next.
+                if using.matches(tick.slot, tick.item) {
+                    using.used_ticks += 1;
+                }
             } else {
                 self.using = None;
                 output.packets.push(release_packet());
@@ -369,6 +366,21 @@ impl ItemUse {
             self.click(interaction, tick, &mut output);
         }
         output
+    }
+
+    /// Ends the use when another item is in the hand, without telling the
+    /// server, which does the same. MCP `EntityPlayer.onUpdate` does it after
+    /// the buttons of the tick and before the movement: a sword swapped for
+    /// an apple with the use button down is let go in one tick and the apple
+    /// is eaten from the next.
+    pub fn settle(&mut self, slot: u8, item: Option<&ItemStack>) {
+        if self
+            .using
+            .as_ref()
+            .is_some_and(|using| !using.matches(slot, item))
+        {
+            self.using = None;
+        }
     }
 
     /// MCP `Minecraft.rightClickMouse`.
@@ -758,6 +770,11 @@ mod tests {
         let mut moved = tick(Some(&sword), false, true);
         moved.slot = 1;
         let output = run(&mut state, &mut interaction, &moved);
+        // The new item is not used in the tick of the change.
+        assert!(output.packets.is_empty());
+        assert!(state.is_using());
+        state.settle(1, Some(&sword));
+        assert!(!state.is_using());
         assert!(!output.packets.iter().any(|packet| matches!(
             packet,
             Outgoing::Dig {
