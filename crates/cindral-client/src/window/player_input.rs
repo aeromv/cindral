@@ -3,10 +3,13 @@
 //! The input the window hands to the game thread: the held keys, the
 //! mouse look and the presses since the last update.
 
+use std::time::Instant;
+
 use winit::dpi::PhysicalPosition;
 use winit::window::CursorGrabMode;
 
 use super::App;
+use crate::input::cursor_motion::Area;
 use crate::input::mouse_look::look_turn;
 use crate::input::{InputState, InputUpdate};
 use crate::options::Action;
@@ -20,9 +23,18 @@ impl App {
             self.unpress_all();
         }
         self.input.mouse_captured = capture;
+        if capture {
+            self.input.cursor.take(self.options.controls.raw_input);
+        } else {
+            self.input.cursor.release();
+        }
         let mut centred = None;
         if let Some(window) = &self.window {
-            if capture {
+            if self.input.cursor.is_active() {
+                // The look reads the cursor, which must be free to move;
+                // `CursorMotion` keeps it in the window.
+                let _ = window.set_cursor_grab(CursorGrabMode::None);
+            } else if capture {
                 // Locked is preferred (infinite relative motion); fall back to
                 // Confined on backends where locking is unsupported.
                 let _ = window
@@ -51,6 +63,44 @@ impl App {
             self.ui_input.pointer_moved(position);
             self.inventory_pointer(position);
             self.creative_pointer(position);
+        }
+    }
+
+    /// Whether a motion of the mouse turns the look.
+    pub(super) fn look_follows_mouse(&self) -> bool {
+        self.input.mouse_captured
+            && !self.screen().blocks_game_input()
+            && !self.death_screen_visible()
+    }
+
+    /// Takes the motion of the desktop cursor, with Raw Input off.
+    fn read_cursor(&mut self) {
+        if !self.input.cursor.is_active() {
+            return;
+        }
+        let area = self
+            .window
+            .as_ref()
+            // A game in the background leaves the cursor to the others.
+            .filter(|window| self.look_follows_mouse() && window.has_focus())
+            .and_then(|window| {
+                let origin = window.inner_position().ok()?;
+                let size = window.inner_size();
+                Some(Area {
+                    origin: (origin.x, origin.y),
+                    size: (size.width as i32, size.height as i32),
+                })
+            });
+        let Some(area) = area else {
+            self.input.cursor.forget();
+            return;
+        };
+        let moved = self.input.cursor.read(area);
+        if moved != (0, 0) {
+            self.input
+                .mouse
+                .add((f64::from(moved.0), f64::from(moved.1)));
+            self.input.last_time = Instant::now();
         }
     }
 
@@ -94,6 +144,7 @@ impl App {
         if self.session.is_none() {
             return;
         }
+        self.read_cursor();
         let mut state = self.key_state();
         self.mods.apply_to_state(&mut state);
         if self.mods.take_state_changed() {

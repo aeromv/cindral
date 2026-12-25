@@ -28,6 +28,8 @@ pub(in crate::window) struct InputTracking {
     /// The mouse motion not yet handed to the game, kept in whole pixels
     /// (ADR-0076).
     pub(in crate::window) mouse: crate::input::mouse_look::MouseSteps,
+    /// The desktop cursor the look follows with Raw Input off.
+    pub(in crate::window) cursor: crate::input::cursor_motion::CursorMotion,
     pub(in crate::window) last: InputState,
     pub(in crate::window) last_time: Instant,
 }

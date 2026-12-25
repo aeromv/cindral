@@ -83,6 +83,7 @@ cindral.options.titleStyle=Écran titre
 cindral.options.titleStyle.modern=Moderne
 cindral.options.titleStyle.classic=Classique
 cindral.options.dynamicFov=FOV dynamique
+cindral.options.rawInput=Raw Input
 cindral.options.display.altTab=Résolution du bureau avec Alt+Tab
 cindral.options.display.note=Plein écran seulement. Plus basse, l'image est étirée : plus de FPS.
 cindral.options.display=Affichage

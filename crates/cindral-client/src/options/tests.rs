@@ -41,6 +41,7 @@ fn options_survive_a_restart() {
     options.video.render_distance = 12;
     options.video.max_fps = UNLIMITED_FPS;
     options.controls.invert_mouse = true;
+    options.controls.raw_input = true;
     options.controls.mouse_sensitivity = 0.9;
     options.chat.visibility = ChatVisibility::Commands;
     options.chat.colors = false;

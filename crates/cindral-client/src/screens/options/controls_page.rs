@@ -155,6 +155,19 @@ impl OptionsScreen {
             true,
             None,
         );
+        // Only Windows has a cursor way to turn it off for.
+        if cfg!(windows) {
+            let raw = gui.rect(cx + 5.0, 42.0, HALF_W, BUTTON_H);
+            let label = option_label(
+                lang,
+                "cindral.options.rawInput",
+                on_off(lang, options.controls.raw_input),
+            );
+            if self.button(ui, atlas, "raw", raw, &label, true, None) {
+                options.controls.raw_input = !options.controls.raw_input;
+                outcome.changed = true;
+            }
+        }
 
         Self::title(ui, atlas, gui, lang.tr("controls.title"), 8.0);
 

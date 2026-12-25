@@ -83,6 +83,7 @@ cindral.options.titleStyle=Title screen
 cindral.options.titleStyle.modern=Modern
 cindral.options.titleStyle.classic=Classic
 cindral.options.dynamicFov=Dynamic FOV
+cindral.options.rawInput=Raw Input
 cindral.options.display.altTab=Desktop resolution on Alt+Tab
 cindral.options.display.note=Fullscreen only. A lower resolution is stretched: more FPS.
 cindral.options.display=Display

@@ -228,6 +228,17 @@ fn the_controls_page_rebinds_a_key_and_resets_it() {
     assert_eq!(options.keys.get(Action::Jump), KeyCode::Space);
 }
 
+#[cfg(windows)]
+#[test]
+fn raw_input_is_off_until_its_button_is_clicked() {
+    let mut screen = OptionsScreen::new();
+    let mut options = Options::default();
+    assert!(!options.controls.raw_input);
+    click_widget(&mut screen, &mut options, "nav:controls");
+    click_widget(&mut screen, &mut options, "raw");
+    assert!(options.controls.raw_input);
+}
+
 #[test]
 fn a_mouse_button_can_be_captured_and_a_reserved_key_cannot() {
     let mut screen = OptionsScreen::new();

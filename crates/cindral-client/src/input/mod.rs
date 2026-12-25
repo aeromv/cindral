@@ -15,6 +15,7 @@ use std::time::Instant;
 use cindral_game::item_use::DropKind;
 
 pub(crate) mod clipboard;
+pub(crate) mod cursor_motion;
 pub(crate) mod mouse_look;
 pub(crate) mod ui;
 

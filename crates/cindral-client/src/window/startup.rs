@@ -397,6 +397,7 @@ impl App {
                 back_view_on: false,
                 pointer: (0.0, 0.0),
                 mouse: crate::input::mouse_look::MouseSteps::default(),
+                cursor: crate::input::cursor_motion::CursorMotion::default(),
                 last: InputState::default(),
                 last_time: Instant::now(),
             },

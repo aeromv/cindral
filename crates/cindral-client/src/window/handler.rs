@@ -305,10 +305,7 @@ impl ApplicationHandler for App {
         event: DeviceEvent,
     ) {
         if let DeviceEvent::MouseMotion { delta } = event {
-            if self.input.mouse_captured
-                && !self.screen().blocks_game_input()
-                && !self.death_screen_visible()
-            {
+            if self.look_follows_mouse() && !self.input.cursor.is_active() {
                 // A positive delta moves the mouse to the right and down; the
                 // game logic turns right and looks down with it. The motion
                 // is turned into a look once a frame, in whole pixels.

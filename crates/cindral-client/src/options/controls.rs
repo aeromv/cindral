@@ -13,6 +13,9 @@ pub struct ControlOptions {
     pub mouse_sensitivity: f32,
     /// Whether moving the mouse up looks down.
     pub invert_mouse: bool,
+    /// Whether the look reads the mouse itself. Off, it follows the Windows
+    /// cursor with its speed and acceleration, as the vanilla client does.
+    pub raw_input: bool,
     /// Whether item tooltips show the advanced lines (F3 + H); vanilla keeps
     /// it with the other options (`GameSettings.advancedItemTooltips`).
     pub advanced_tooltips: bool,
@@ -23,6 +26,7 @@ impl Default for ControlOptions {
         Self {
             mouse_sensitivity: 0.5,
             invert_mouse: false,
+            raw_input: false,
             advanced_tooltips: false,
         }
     }
