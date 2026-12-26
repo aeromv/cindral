@@ -52,7 +52,7 @@ memory-stats = "1.2.0"
 [target.'cfg(windows)'.dependencies]
 # timeBeginPeriod: a 1 ms timer for the game thread's tick (timer_resolution.rs).
 # GetCursorPos and its family: the look with Raw Input off (cursor_motion.rs).
-windows-sys = { version = "0.61", features = [
+windows-sys = { version = "0.101", features = [
     "Win32_Foundation",
     "Win32_Media",
     "Win32_System_SystemInformation",
