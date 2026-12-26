@@ -41,7 +41,7 @@ cindral-world.workspace = true
 # `wayland-data-control`: without it Linux only gets the X11 backend, and a copy made on
 # Wayland is not seen by Wayland-native applications.
 arboard = { version = "3", default-features = false, features = ["wayland-data-control"] }
-wgpu = "30.0.1"
+wgpu = "31.0.1"
 winit = "0.30.8"
 discord-rich-presence = "1.1.0"
 
