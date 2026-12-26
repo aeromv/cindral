@@ -23,6 +23,9 @@ use crate::renderer::{create_gpu_mesh_pass, GpuMeshPass};
 /// How many shapes are kept: more than are ever in view together. Dyed leather
 /// and custom items can make new ones without end.
 const KEPT_SHAPES: usize = 256;
+/// How many frames a full list is kept before it starts again: a crowd with
+/// more shapes than fit must not upload all of them every frame.
+const FULL_FRAMES: u32 = 600;
 /// How unequal the scales of the axes of a matrix may be, relative to the
 /// largest: past it the shader would light the item wrong.
 const SCALE_TOLERANCE: f32 = 1e-3;
@@ -86,6 +89,8 @@ pub struct PlacedItems {
     keys: Vec<ShapeKey>,
     shapes: Vec<ItemMesh>,
     batches: Vec<Batch>,
+    /// The frames since a shape was first refused.
+    full_for: Option<u32>,
 }
 
 fn next_epoch() -> u64 {
@@ -100,6 +105,7 @@ impl Default for PlacedItems {
             keys: Vec::new(),
             shapes: Vec::new(),
             batches: Vec::new(),
+            full_for: None,
         }
     }
 }
@@ -107,8 +113,11 @@ impl Default for PlacedItems {
 impl PlacedItems {
     /// Removes the items and keeps the shapes, for the next frame.
     pub fn clear(&mut self) {
-        if self.shapes.len() > KEPT_SHAPES {
-            self.forget_shapes();
+        if let Some(frames) = &mut self.full_for {
+            *frames += 1;
+            if *frames >= FULL_FRAMES {
+                self.forget_shapes();
+            }
         }
         for batch in &mut self.batches {
             batch.items.clear();
@@ -125,7 +134,8 @@ impl PlacedItems {
     /// first time: unposed quads as `ItemMesh::push_quads` writes them.
     ///
     /// Returns whether it was added. A pose that stretches the item more along
-    /// one axis than along another is refused.
+    /// one axis than along another is refused, and so is a new shape when the
+    /// list is full.
     pub fn place(
         &mut self,
         key: ShapeKey,
@@ -144,6 +154,10 @@ impl PlacedItems {
         }
         let index = match self.keys.iter().position(|known| *known == key) {
             Some(index) => index,
+            None if self.keys.len() >= KEPT_SHAPES => {
+                self.full_for.get_or_insert(0);
+                return false;
+            }
             None => {
                 self.keys.push(key);
                 self.shapes.push(shape());
@@ -362,5 +376,31 @@ mod tests {
         assert_ne!(before, PlacedItems::default().epoch);
         placed.forget_shapes();
         assert_ne!(before, placed.epoch);
+    }
+
+    #[test]
+    fn a_full_list_refuses_new_shapes_and_starts_again_later() {
+        let mut placed = PlacedItems::default();
+        let pose = Mat4::IDENTITY;
+        let mut made = 0;
+        let frame = |placed: &mut PlacedItems, made: &mut usize| {
+            placed.clear();
+            (0..KEPT_SHAPES + 50)
+                .filter(|&quads| {
+                    placed.place(key(quads), (&pose, light()), false, || {
+                        *made += 1;
+                        ItemMesh::default()
+                    })
+                })
+                .count()
+        };
+        for _ in 0..FULL_FRAMES {
+            assert_eq!(frame(&mut placed, &mut made), KEPT_SHAPES);
+        }
+        assert_eq!(made, KEPT_SHAPES);
+        let epoch = placed.epoch;
+        frame(&mut placed, &mut made);
+        assert_ne!(placed.epoch, epoch);
+        assert_eq!(made, 2 * KEPT_SHAPES);
     }
 }
