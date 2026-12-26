@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.25 — 26 December 2026
+
+- Higher frame rates in crowds. In an arena with 60 players in armor, Cindral drew about 1.6 times as many frames as 0.9.24 on the same PC.
+- A player and the armor it wears are posed once, and the text of a name tag is laid out once instead of every frame.
+- Held, dropped and framed items are now placed by the graphics card, like players and armor since 0.9.22.
+- The HUD is only built again when something in it changes.
+
 ## 0.9.24 — 25 December 2026
 
 - New option **Raw Input** in Options → Controls, off by default (Windows). Off, the look follows the Windows cursor with its pointer speed and acceleration, as Minecraft 1.8.9 does, so a sensitivity feels the same in both.
