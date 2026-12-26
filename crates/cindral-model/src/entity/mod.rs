@@ -79,7 +79,7 @@ pub use villager::{witch_nose_angles, VillagerModel};
 pub use wither::WitherModel;
 pub use wolf::WolfModel;
 
-use glam::{Mat4, Vec3};
+use glam::{Mat4, Vec3, Vec4};
 
 // ---------------------------------------------------------------------------
 // Shared geometry primitives
@@ -618,12 +618,23 @@ impl ModelPart {
     /// Computes the local transformation matrix for this part.
     #[must_use]
     pub fn transform(&self, parent: Mat4) -> Mat4 {
-        let p = Vec3::new(self.pivot[0], self.pivot[1], self.pivot[2]);
+        // The translation to the pivot, then the turns about z, y and x,
+        // multiplied out. A leg turns about one axis only.
+        let turn = |angle: f32| {
+            if angle == 0.0 {
+                (0.0, 1.0)
+            } else {
+                angle.sin_cos()
+            }
+        };
+        let [(sx, cx), (sy, cy), (sz, cz)] = self.rotation.map(turn);
         parent
-            * Mat4::from_translation(p)
-            * Mat4::from_rotation_z(self.rotation[2])
-            * Mat4::from_rotation_y(self.rotation[1])
-            * Mat4::from_rotation_x(self.rotation[0])
+            * Mat4::from_cols(
+                Vec4::new(cz * cy, sz * cy, -sy, 0.0),
+                Vec4::new(cz * sy * sx - sz * cx, sz * sy * sx + cz * cx, cy * sx, 0.0),
+                Vec4::new(cz * sy * cx + sz * sx, sz * sy * cx - cz * sx, cy * cx, 0.0),
+                Vec3::from(self.pivot).extend(1.0),
+            )
     }
 
     /// Emits all boxes in this part.

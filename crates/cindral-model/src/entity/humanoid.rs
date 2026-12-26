@@ -2,6 +2,8 @@
 
 //! 1.8 Humanoid biped model (Player, Zombie, Skeleton).
 
+use std::sync::LazyLock;
+
 use glam::{Mat4, Vec3};
 
 use super::child::{emit_child, ChildLayout};
@@ -35,7 +37,10 @@ impl HumanoidModel {
     /// Builds a 1.8 player humanoid model (Steve or Alex) with base and outer layers.
     #[must_use]
     pub fn new(is_slim: bool) -> Self {
-        Self::create(is_slim, false)
+        // Built once: a crowd asks for one a player, every frame.
+        static PLAYERS: LazyLock<[HumanoidModel; 2]> =
+            LazyLock::new(|| [false, true].map(|slim| HumanoidModel::create(slim, false)));
+        PLAYERS[usize::from(is_slim)].clone()
     }
 
     /// Builds a 1.8 zombie biped model with mirrored 64×32 limb textures.

@@ -40,6 +40,8 @@ const PORTRAIT_CELL: (u32, u32) = (0, CELLS_PER_ROW - PORTRAIT_CELLS);
 
 /// The atlas texture, its cell bookkeeping and the scratch targets.
 pub(crate) struct IconAtlas {
+    /// Changes whenever a key may have another cell than before.
+    generation: u64,
     atlas: wgpu::Texture,
     atlas_view: wgpu::TextureView,
     scratch: wgpu::Texture,
@@ -93,6 +95,7 @@ impl IconAtlas {
             atlas_view: atlas.create_view(&wgpu::TextureViewDescriptor::default()),
             scratch_view: scratch.create_view(&wgpu::TextureViewDescriptor::default()),
             depth_view: depth.create_view(&wgpu::TextureViewDescriptor::default()),
+            generation: 0,
             atlas,
             scratch,
             camera_buffer,
@@ -117,6 +120,12 @@ impl IconAtlas {
     pub(crate) fn invalidate(&mut self) {
         self.cells.clear();
         self.next_cell = 0;
+        self.generation += 1;
+    }
+
+    /// A number that stays the same as long as every [`Self::uv`] does.
+    pub(crate) fn generation(&self) -> u64 {
+        self.generation
     }
 
     /// The normalised `[u_min, v_min, u_max, v_max]` of a rendered icon.
@@ -181,6 +190,7 @@ impl IconAtlas {
         let origin = cell_origin(cell);
         self.draw_into(device, queue, ICON_CELL_SIZE, origin, draw);
         self.cells.insert(key, cell);
+        self.generation += 1;
     }
 
     /// Redraws the portrait block with `draw`, which receives a pass whose
@@ -259,6 +269,7 @@ impl IconAtlas {
     /// wraps.
     pub(crate) fn forget(&mut self, key: u64) {
         self.cells.remove(&key);
+        self.generation += 1;
     }
 
     /// Clears the atlas to transparent so unused cells sample nothing.

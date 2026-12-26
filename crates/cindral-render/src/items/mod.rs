@@ -13,12 +13,15 @@
 mod dynamic_mesh;
 mod glint;
 mod icon_atlas;
+mod placed;
 mod world_glint;
 
 pub(crate) use dynamic_mesh::DynamicMesh;
 pub(crate) use glint::GlintPass;
 pub(crate) use icon_atlas::IconAtlas;
 pub use icon_atlas::{ICON_ATLAS_SIZE, ICON_CELL_SIZE, PORTRAIT_KEY, PORTRAIT_SIZE};
+pub(crate) use placed::{placed_layout, PlacedItemPass};
+pub use placed::{PlacedItems, ShapeKey};
 pub(crate) use world_glint::WorldGlint;
 
 use cindral_mesh::item::ItemMesh;

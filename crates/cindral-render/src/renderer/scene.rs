@@ -14,6 +14,7 @@ use super::Renderer;
 use crate::border::BorderView;
 use crate::clouds::CloudMode;
 use crate::environment::RenderEnvironment;
+use crate::items::PlacedItems;
 use crate::motion_blur::MotionBlurSettings;
 use crate::nametag::Nametag;
 use crate::outline::{DebugLine, OutlineBox};
@@ -317,8 +318,7 @@ impl Renderer {
     /// Replaces the name tags drawn in the world pass of the next frames; an
     /// empty slice hides them. `size` is the window in pixels.
     pub fn set_nametags(&mut self, tags: &[Nametag], size: (u32, u32)) {
-        self.nametags
-            .set(&self.device, &self.writes, tags, size, &self.ui_atlas);
+        self.nametags.set(&self.device, &self.writes, tags, size);
     }
 
     /// Replaces the world-space item geometry drawn after the entities
@@ -326,6 +326,12 @@ impl Renderer {
     /// origin of the camera (F2-1b).
     pub fn set_world_items(&mut self, mesh: &ItemMesh) {
         self.world_items.update(&self.device, &self.writes, mesh);
+    }
+
+    /// Replaces the items of entities the graphics card places, drawn with
+    /// those of [`Renderer::set_world_items`]; the enchanted ones glint.
+    pub fn set_placed_items(&mut self, items: &PlacedItems) {
+        self.placed_items.update(&self.device, &self.writes, items);
     }
 
     /// Replaces the first-person held item, in camera space like the hand.

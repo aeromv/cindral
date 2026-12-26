@@ -85,6 +85,9 @@ pub(super) fn push(
         tints: &tints,
     };
     if detail == Detail::Flat && !model.gui_3d {
+        if layers.place(quads, Some(|quad| !is_edge(quad)), (&pose, &style), false) {
+            return;
+        }
         // Each layer of a sprite is its two faces, then its edge.
         for faces in quads.chunk_by(|a, b| is_edge(a) == is_edge(b)) {
             if !is_edge(&faces[0]) {
@@ -95,7 +98,7 @@ pub(super) fn push(
     }
     let glint = detail == Detail::Whole
         && resources.glints(stack.item_id, stack.damage, stack.nbt.as_deref());
-    layers.push_world_lit(quads, &pose, &style, glint);
+    layers.push_model(quads, &pose, &style, glint);
 }
 
 /// The stack the layer draws: a player with a bobber out holds a plain rod

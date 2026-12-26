@@ -971,7 +971,7 @@ fn clipped_uv(glyph: &Glyph, quad: Rect, visible: Rect) -> ([f32; 2], [f32; 2]) 
 }
 
 /// Centre of the white texel of `atlas`, used for solid rectangles.
-fn white_texel_uv(atlas: &FontAtlas) -> [f32; 2] {
+pub(crate) fn white_texel_uv(atlas: &FontAtlas) -> [f32; 2] {
     let [u_min, v_min, u_max, v_max] = atlas.white_uv;
     let u = (u_min + u_max) * 0.5;
     let v = (v_min + v_max) * 0.5;

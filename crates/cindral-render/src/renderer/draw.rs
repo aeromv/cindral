@@ -121,9 +121,18 @@ impl Renderer {
         pass.set_pipeline(&self.terrain_pipeline);
         pass.set_bind_group(0, &self.local_terrain_bind_group, &[]);
         self.world_items.draw(&mut pass);
+        if !self.placed_items.is_empty(false) {
+            pass.set_pipeline(&self.placed_item_pipeline);
+            self.placed_items.draw(&mut pass, false);
+        }
         if self.glint_enabled {
             self.world_glint
                 .draw_world(&mut pass, &self.local_terrain_bind_group);
+            self.world_glint.draw_placed(
+                &mut pass,
+                &self.local_terrain_bind_group,
+                &self.placed_items,
+            );
         }
         draw_stats.entities += self.draw_entity_overlays(&mut pass);
         self.stamp(&mut pass, 3);

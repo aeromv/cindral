@@ -102,6 +102,7 @@ impl Renderer {
             &view,
         );
         self.ui_atlas = atlas.clone();
+        self.ui_built = None;
         Ok(())
     }
 
@@ -127,6 +128,7 @@ impl Renderer {
             &view,
         ));
         self.ui_pass.set_brand_atlas(Some(atlas.clone()));
+        self.ui_built = None;
         Ok(())
     }
 

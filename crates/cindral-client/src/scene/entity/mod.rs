@@ -27,6 +27,7 @@ mod bolt;
 mod boxes;
 mod capes;
 mod creatures;
+mod crowd;
 pub(crate) mod cull;
 mod custom_models;
 mod dragon_beam;
@@ -63,7 +64,7 @@ use std::collections::HashMap;
 
 use cindral_game::entity::{EntityKind, EntityRenderSnapshot};
 use cindral_model::entity::{BipedStyle, ModelVertex, TextureSlot};
-use cindral_render::{EntityBox, EntityVertex};
+use cindral_render::{EntityBox, EntityVertex, TextureMove};
 use glam::{Mat4, Vec3};
 
 use glow::UvMap;
@@ -182,6 +183,9 @@ impl Viewer {
     }
 }
 
+/// The lists of a frame, by the texture they are drawn with.
+type Batches<T> = HashMap<TextureSlot, Vec<T>>;
+
 /// The meshes of a frame: the lit entities, and the glowing layers that are
 /// added over them.
 #[derive(Default)]
@@ -281,7 +285,17 @@ pub(super) fn mesh_entities_with(
         let matrix = transform::model_matrix(ent);
         let xform = MatrixTransform::new(matrix);
         let light = entity_light(ent);
-        for layer in mobs::build_entity_layers_for(ent, skins, viewer) {
+        let layers = if crowd::is_plain_player(ent, viewer) {
+            let lists = crowd::PlayerLists {
+                boxes,
+                glint: glint_boxes,
+                voxels: voxel_batches,
+            };
+            crowd::add_player(lists, ent, skins, viewer, (&matrix, light))
+        } else {
+            mobs::build_entity_layers_for(ent, skins, viewer)
+        };
+        for layer in layers {
             if let Some(glow) = layer.glow {
                 let word = glow.light_word();
                 let map_uv = glow.uv.mapping();
@@ -300,19 +314,7 @@ pub(super) fn mesh_entities_with(
             }
             let light = light | dye_bits(layer.dye) | (u32::from(layer.cutoff) << CUTOFF_SHIFT);
             if !layer.boxes.is_empty() {
-                let dest = boxes.entry(layer.slot).or_default();
-                for posed in &layer.boxes {
-                    let placed = EntityBox::new(matrix * posed.matrix, posed.shape, light);
-                    dest.push(placed);
-                    glint_boxes.extend(layer.glint.iter().flatten().map(|pass| {
-                        let UvMap {
-                            shift,
-                            angle,
-                            scale,
-                        } = pass.uv;
-                        placed.moved_texture(pass.light_word(), shift, angle, scale)
-                    }));
-                }
+                add_boxes(boxes, glint_boxes, &layer, &matrix, light);
             }
             let target = if layer.translucent {
                 &mut *ghost
@@ -365,6 +367,30 @@ pub(super) fn mesh_entities_with(
         dragon_beam::add_beam(solid, ent, snapshots);
         fishing::add_bobber(solid, ent, snapshots, light, eye);
         shadow::add_shadow(shadows, ent, camera);
+    }
+}
+
+/// Adds the boxes of `layer`, carried to the world by `matrix`, and the glint
+/// over them.
+fn add_boxes(
+    boxes: &mut Batches<EntityBox>,
+    glint: &mut Vec<EntityBox>,
+    layer: &mobs::EntityLayer,
+    matrix: &Mat4,
+    light: u32,
+) {
+    let dest = boxes.entry(layer.slot).or_default();
+    for posed in &layer.boxes {
+        let placed = EntityBox::new(*matrix * posed.matrix, posed.shape, light);
+        dest.push(placed);
+        glint.extend(layer.glint.iter().flatten().map(|pass| {
+            let UvMap {
+                shift,
+                angle,
+                scale,
+            } = pass.uv;
+            placed.moved_texture(pass.light_word(), TextureMove::new(shift, angle, scale))
+        }));
     }
 }
 

@@ -7,6 +7,8 @@
 //! The corners of every cuboid come from the models themselves, once, so the
 //! picture is the one [`HumanoidModel::emit_mesh`] gives.
 
+use std::sync::LazyLock;
+
 use cindral_model::entity::HumanoidModel;
 use cindral_render::{BoxCorner, CORNERS_PER_BOX};
 use glam::{Mat4, Vec3};
@@ -47,6 +49,11 @@ impl Shapes {
         model * SHAPES_PER_MODEL
     }
 
+    /// The index of the first shape of the part `index` of the model.
+    pub(super) fn first_of(self, index: usize) -> u32 {
+        self.first() + index as u32 * 2
+    }
+
     /// The model, unposed and whole.
     fn model(self) -> HumanoidModel {
         match self {
@@ -54,6 +61,25 @@ impl Shapes {
             Self::Armor(slot) => HumanoidModel::armor(slot),
         }
     }
+}
+
+/// Where a posed `model` scaled by `scale` about its feet puts its parts, in
+/// blocks, in the order of [`HumanoidModel::parts`].
+pub(super) fn part_matrices(model: &HumanoidModel, scale: f32) -> [Mat4; 6] {
+    let root = Mat4::from_scale(Vec3::splat(scale / 16.0));
+    model.parts().map(|part| part.transform(root))
+}
+
+/// The boxes of each part of the armour shell of `slot`, 1 boots to 4 helmet.
+pub(super) fn armor_box_counts(slot: u8) -> [u32; 6] {
+    static COUNTS: LazyLock<[[u32; 6]; 4]> = LazyLock::new(|| {
+        [1, 2, 3, 4].map(|slot| {
+            HumanoidModel::armor(slot)
+                .parts()
+                .map(|part| part.boxes.len() as u32)
+        })
+    });
+    COUNTS[usize::from(slot.clamp(1, 4)) - 1]
 }
 
 /// A box of a posed model: its shape and where the model puts it, in blocks.
@@ -66,15 +92,10 @@ pub(super) struct PosedBox {
 /// The boxes of the posed `model`, in the order `emit_mesh` writes them, with
 /// the whole model scaled by `scale` about its feet.
 pub(super) fn posed_boxes(model: &HumanoidModel, shapes: Shapes, scale: f32) -> Vec<PosedBox> {
-    let root = Mat4::from_scale(Vec3::splat(scale / 16.0));
     let parts = model.parts();
     let mut out = Vec::with_capacity(parts.iter().map(|part| part.boxes.len()).sum());
-    for (index, part) in (0_u32..).zip(parts) {
-        if part.boxes.is_empty() {
-            continue;
-        }
-        let matrix = part.transform(root);
-        let first = shapes.first() + index * 2;
+    for (index, (part, matrix)) in parts.iter().zip(part_matrices(model, scale)).enumerate() {
+        let first = shapes.first_of(index);
         out.extend((0..part.boxes.len() as u32).map(|layer| PosedBox {
             matrix,
             shape: first + layer,
@@ -95,7 +116,7 @@ pub(super) fn corners() -> Vec<BoxCorner> {
             for (layer, cuboid) in part.boxes.iter().enumerate() {
                 mesh.clear();
                 cuboid.emit_triangles(Mat4::IDENTITY, &mut mesh);
-                let shape = shapes.first() as usize + index * 2 + layer;
+                let shape = shapes.first_of(index) as usize + layer;
                 // A face is written as the corners 0 1 2 0 2 3.
                 let quads = mesh
                     .chunks_exact(6)

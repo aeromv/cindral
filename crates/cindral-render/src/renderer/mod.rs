@@ -40,7 +40,7 @@ use crate::error::RenderError;
 use crate::frame_pacing::FramePacingTracker;
 use crate::gpu_timer::{DrawCallStats, GpuTimer};
 use crate::hires_blocks::HiresBlocks;
-use crate::items::{DynamicMesh, GlintPass, IconAtlas, WorldGlint};
+use crate::items::{DynamicMesh, GlintPass, IconAtlas, PlacedItemPass, WorldGlint};
 use crate::layer_set::LayerSet;
 use crate::lightmap::{self, TorchFlicker};
 use crate::motion_blur::MotionBlur;
@@ -76,6 +76,7 @@ mod textures;
 
 pub(crate) use pipelines::{
     create_gpu_mesh_pass, create_overlay_pipeline, draw_gpu_pass, draw_gpu_pass_buffers,
+    vertex_layout,
 };
 
 /// Depth attachment format. The sky pipeline in [`crate::sky`] uses the same
@@ -184,10 +185,19 @@ impl CameraUniform {
 /// `RendererLivingEntity.setBrightness`: 30 % towards pure red.
 pub(crate) const VANILLA_HURT_COLOR: [f32; 4] = [1.0, 0.0, 0.0, 0.3];
 
+/// What the vertices of the interface were made from, besides its draw list.
+#[derive(Debug, Clone, Copy)]
+struct UiBuilt {
+    /// `IconAtlas::generation`.
+    icons: u64,
+    /// Whether the overlay buffer holds them, from its start.
+    uploaded: bool,
+}
+
 /// GPU vertex and index buffers for one pass of a chunk mesh.
 pub(crate) struct GpuMeshPass {
-    vertex_buffer: wgpu::Buffer,
-    index_buffer: wgpu::Buffer,
+    pub(crate) vertex_buffer: wgpu::Buffer,
+    pub(crate) index_buffer: wgpu::Buffer,
     index_count: u32,
 }
 
@@ -390,6 +400,9 @@ pub struct Renderer {
     /// Metrics of the atlas bound to `ui_bind_group`; immutable after upload.
     ui_atlas: FontAtlas,
     ui_pass: UiPass,
+    /// The state `ui_pass` was filled from, while a frame with the same draw
+    /// list may draw it again.
+    ui_built: Option<UiBuilt>,
     /// Item icons rendered through the terrain pipeline, drawn as UI quads.
     icon_atlas: IconAtlas,
     /// Terrain pipeline without culling, for icon rendering.
@@ -408,6 +421,9 @@ pub struct Renderer {
     icon_mesh: ItemMesh,
     /// Dropped items and other world-space item geometry, rewritten per frame.
     world_items: DynamicMesh,
+    /// The items of entities, placed by the graphics card.
+    placed_items: PlacedItemPass,
+    placed_item_pipeline: wgpu::RenderPipeline,
     /// The held item in camera space, drawn with the hand's depth range.
     hand_items: DynamicMesh,
     /// The hand camera over the current block texture array.

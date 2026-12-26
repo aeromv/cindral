@@ -60,18 +60,12 @@ pub(super) fn posed_armor_layers(
     pose: impl Fn(&mut HumanoidModel),
 ) -> Vec<EntityLayer> {
     let mut layers = Vec::new();
-    for slot in (1..=4u8).rev() {
-        let Some(item) = &ent.armor[usize::from(slot) - 1] else {
-            continue;
-        };
-        let Some(material) = ArmorMaterial::from_item_id(item.item_id) else {
-            continue;
-        };
-        let mut model = HumanoidModel::armor(slot);
+    for piece in worn_pieces(ent) {
+        let mut model = HumanoidModel::armor(piece.slot);
         pose(&mut model);
         // A baby has other proportions, which the shapes do not know.
         let shell = if look.boxes && !ent.meta.baby {
-            Shell::Boxes(posed_boxes(&model, Shapes::Armor(slot), scale))
+            Shell::Boxes(posed_boxes(&model, Shapes::Armor(piece.slot), scale))
         } else {
             let mut vertices = if ent.meta.baby {
                 model.emit_child_mesh()
@@ -81,25 +75,51 @@ pub(super) fn posed_armor_layers(
             scale_mesh(&mut vertices, scale);
             Shell::Vertices(vertices)
         };
-        let leggings = slot == 2;
-        let worn = item.nbt.as_deref().map(ItemLook::of).unwrap_or_default();
-        if material == ArmorMaterial::Leather {
-            let color = worn.leather_color.unwrap_or(DEFAULT_LEATHER);
-            layers.push(
-                shell
-                    .clone()
-                    .on(TextureSlot::LeatherArmor { leggings, color }),
-            );
-            layers.push(shell.on(TextureSlot::LeatherOverlay { leggings }));
-        } else {
-            layers.push(shell.on(TextureSlot::Armor { material, leggings }));
+        let [first, over] = piece.textures;
+        if let (Some(first), Some(_)) = (first, over) {
+            layers.push(shell.clone().on(first));
         }
+        layers.extend(over.or(first).map(|slot| shell.on(slot)));
         // An enchanted piece glows over its texture, in two passes.
-        if let Some(piece) = layers.last_mut().filter(|_| worn.glint && !look.plain) {
-            piece.glint = Some(glint_passes(ent.age));
+        if let Some(top) = layers.last_mut().filter(|_| piece.glint && !look.plain) {
+            top.glint = Some(glint_passes(ent.age));
         }
     }
     layers
+}
+
+/// A piece of armour an entity wears.
+pub(super) struct WornPiece {
+    /// The equipment slot, 1 boots to 4 helmet.
+    pub(super) slot: u8,
+    /// Its textures: leather has a second, undyed one over the first.
+    pub(super) textures: [Option<TextureSlot>; 2],
+    /// Whether it is enchanted.
+    pub(super) glint: bool,
+}
+
+/// What `ent` wears of armour, helmet first.
+pub(super) fn worn_pieces(ent: &EntityRenderSnapshot) -> impl Iterator<Item = WornPiece> + '_ {
+    (1..=4u8).rev().filter_map(|slot| {
+        let item = ent.armor[usize::from(slot) - 1].as_ref()?;
+        let material = ArmorMaterial::from_item_id(item.item_id)?;
+        let leggings = slot == 2;
+        let worn = item.nbt.as_deref().map(ItemLook::of).unwrap_or_default();
+        let textures = if material == ArmorMaterial::Leather {
+            let color = worn.leather_color.unwrap_or(DEFAULT_LEATHER);
+            [
+                Some(TextureSlot::LeatherArmor { leggings, color }),
+                Some(TextureSlot::LeatherOverlay { leggings }),
+            ]
+        } else {
+            [Some(TextureSlot::Armor { material, leggings }), None]
+        };
+        Some(WornPiece {
+            slot,
+            textures,
+            glint: worn.glint,
+        })
+    })
 }
 
 /// The shape of an armour piece.

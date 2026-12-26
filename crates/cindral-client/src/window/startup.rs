@@ -457,6 +457,8 @@ impl App {
                 particle_sprites: Vec::new(),
                 nametags: Vec::new(),
                 placed_tags: Vec::new(),
+                tag_texts: Default::default(),
+                last_ui: None,
                 moving_blocks_mesh: cindral_mesh::Mesh::default(),
                 last_hand: None,
                 tab_hearts: (Default::default(), Instant::now()),

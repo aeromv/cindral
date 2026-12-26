@@ -77,8 +77,8 @@ impl App {
         let inventory_facts = self.inventory_facts();
         self.sync_ui_font(width, height);
         // An owned handle: the steps below borrow `self` mutably.
-        let atlas = Arc::clone(self.assets.ui_atlas.as_ref()?);
-        let atlas = atlas.as_ref();
+        let font = Arc::clone(self.assets.ui_atlas.as_ref()?);
+        let atlas = font.as_ref();
         let sheets = crate::resources::official::hud_sheets(self.assets.gui_atlas.as_ref());
         let screen = self.screen();
         // Without the GUI atlas the hotbar and the status rows are not drawn
@@ -114,7 +114,12 @@ impl App {
                 show_own,
                 &mut self.frame.placed_tags,
             );
-            draw_tags_into(atlas, &self.frame.placed_tags, &mut self.frame.nametags);
+            draw_tags_into(
+                &font,
+                &self.frame.placed_tags,
+                &mut self.frame.tag_texts,
+                &mut self.frame.nametags,
+            );
         }
 
         if self.death_screen_visible() {

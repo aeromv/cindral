@@ -8,8 +8,8 @@ use std::time::{Duration, Instant};
 use cindral_game::inventory::HOTBAR_START;
 use cindral_mesh::item::ItemMesh;
 use cindral_render::{
-    FogKind, FogMedium, FogSettings, NoIcons, RenderEnvironment, Renderer, ScreenOverlays,
-    SkyDetails, SkyState,
+    FogKind, FogMedium, FogSettings, IconProvider, NoIcons, RenderEnvironment, Renderer,
+    ScreenOverlays, SkyDetails, SkyState,
 };
 use winit::event_loop::ActiveEventLoop;
 
@@ -390,17 +390,22 @@ impl App {
             renderer.request_capture();
         }
         self.cpu.lap(Stage::Scene);
-        let rendered = match (ui_frame.as_ref(), self.assets.items.as_deref()) {
-            (Some(frame), Some(items)) => renderer.render_with_ui(
-                &self.camera,
-                &self.overlay,
-                &frame.draw_list,
-                &mut IconSource(items),
-            ),
-            (Some(frame), None) => {
-                renderer.render_with_ui(&self.camera, &self.overlay, &frame.draw_list, &mut NoIcons)
+        let rendered = match ui_frame.as_ref() {
+            Some(frame) => {
+                let mut source = self.assets.items.as_deref().map(IconSource);
+                let icons: &mut dyn IconProvider = match &mut source {
+                    Some(source) => source,
+                    None => &mut NoIcons,
+                };
+                let list = &frame.draw_list;
+                let last = self.frame.last_ui.as_ref();
+                if last.is_some_and(|last| last.draw_list == *list) {
+                    renderer.render_with_kept_ui(&self.camera, &self.overlay, list, icons)
+                } else {
+                    renderer.render_with_ui(&self.camera, &self.overlay, list, icons)
+                }
             }
-            (None, _) => renderer.render(&self.camera, &self.overlay),
+            None => renderer.render(&self.camera, &self.overlay),
         };
         self.cpu.lap(Stage::Render);
         self.cpu.finish();
@@ -417,8 +422,8 @@ impl App {
         let present_us = renderer.presentation_time_us();
         let captured = renderer.take_capture();
         self.record_input_latency(present_us);
-        if let Some(frame) = ui_frame {
-            self.ui.recycle_output(frame);
+        if let Some(older) = std::mem::replace(&mut self.frame.last_ui, ui_frame) {
+            self.ui.recycle_output(older);
         }
         if let Some(captured) = captured {
             self.save_screenshot(captured);
@@ -749,7 +754,13 @@ impl App {
                         forward: self.camera.forward(),
                         half_angle: self.camera.view_cone_half_angle(),
                     }));
+                let placed = self.assets.items.as_ref();
+                self.world_items
+                    .set_placed(placed.filter(|_| renderer.places_boxes()));
                 let dropped = self.world_items.build(entities, items);
+                if let Some(placed) = &dropped.placed {
+                    renderer.set_placed_items(placed);
+                }
                 renderer.set_world_items(&dropped.items);
                 renderer.set_world_glint(&dropped.glint);
                 self.assets.hand_layers.clear();

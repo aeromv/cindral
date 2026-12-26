@@ -34,8 +34,6 @@ const PART_BITS: [u8; 6] = [0x40, 0x02, 0x08, 0x04, 0x20, 0x10];
 const COVERED_BY: [&[usize]; 6] = [&[3], &[2, 1], &[2], &[2], &[1, 0], &[1, 0]];
 /// How far a jacket may reach in depth under a cape, as the flat one does.
 const CAPED_DEPTH: f32 = 1.125;
-/// One model pixel in blocks.
-const PIXEL: f32 = 1.0 / 16.0;
 
 /// What the 3D Skin Layers mod asks for, read from it every frame
 /// (`ModsRuntime::skin_layers`).
@@ -193,10 +191,11 @@ fn about(center: [f32; 3], size: Vec3) -> Mat4 {
 
 /// Replaces the flat outer boxes of the posed `model` of a player by voxels,
 /// where the mod, the skin parts, the armour and the distance to `camera`
-/// allow it. The boxes taken over are removed from `model`.
+/// allow it. The boxes taken over are removed from `model`, whose parts lie at
+/// `places`.
 pub(super) fn voxelize(
     ent: &EntityRenderSnapshot,
-    model: &mut HumanoidModel,
+    (model, places): (&mut HumanoidModel, &[Mat4; 6]),
     (slot, is_slim): (TextureSlot, bool),
     caped: bool,
     skins: &dyn SkinLookup,
@@ -212,7 +211,6 @@ pub(super) fn voxelize(
         parts: [None; 6],
         fast: settings.fast,
     };
-    let root = Mat4::from_scale(Vec3::splat(PIXEL));
     for (index, part) in model.parts_mut().into_iter().enumerate() {
         // Armour is drawn over the flat layer; larger voxels would pierce it.
         let covered = COVERED_BY[index]
@@ -229,7 +227,7 @@ pub(super) fn voxelize(
             }
             _ => Vec3::splat(settings.body_size),
         };
-        draw.parts[index] = Some(part.transform(root) * about(draw.mesh.parts[index].center, size));
+        draw.parts[index] = Some(places[index] * about(draw.mesh.parts[index].center, size));
         part.boxes.truncate(1);
     }
     draw.parts.iter().any(Option::is_some).then_some(draw)

@@ -12,13 +12,14 @@
 //! the full text only where nothing hides it; a crouching player's tag is
 //! only the box and the faint text, hidden by terrain.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use cindral_game::entity::meta::Variant;
 use cindral_game::entity::{EntityKind, EntityRenderSnapshot};
 use cindral_game::hud::team_names::SCORE_LABEL_RANGE_SQ;
-use cindral_render::{Camera, Nametag};
-use cindral_ui::{Color, DrawList, FontAtlas, Rect, TextStyle};
+use cindral_render::{Camera, Nametag, NametagText};
+use cindral_ui::{Color, FontAtlas};
 use glam::{Vec3, Vec4};
 
 /// World size of one font pixel of a tag (MCP `0.016666668 * 1.6`).
@@ -32,11 +33,7 @@ const SNEAK_DROP: f32 = 0.375;
 /// crouching player.
 const TAG_RANGE: f32 = 64.0;
 const SNEAK_TAG_RANGE: f32 = 32.0;
-/// Opacity of the box behind the text.
-const BOX_COLOR: Color = [0.0, 0.0, 0.0, 0.25];
 const WHITE: Color = [1.0, 1.0, 1.0, 1.0];
-/// The alpha of the see-through copy of the text (`0x20FFFFFF`).
-const FAINT_ALPHA: f32 = 32.0 / 255.0;
 /// Height of a font glyph box in font pixels.
 const FONT_HEIGHT: f32 = 9.0;
 /// Half the widest tag kept at the side of the screen, in font pixels: a tag
@@ -200,64 +197,56 @@ fn project(view_projection: glam::Mat4, point: Vec3, width: f32, height: f32) ->
     ])
 }
 
-/// The tags as the renderer draws them (MCP `Render.renderLivingLabel`): the
-/// box, then the text at `0x20FFFFFF` without the depth test, then the text at
-/// full strength with it. A crouching player's tag (`renderName`) has the
-/// box and the faint text only, both under the depth test.
-#[must_use]
-#[cfg(test)]
-pub fn draw_tags(font: &FontAtlas, tags: &[PlacedTag]) -> Vec<Nametag> {
-    let mut out = Vec::with_capacity(tags.len());
-    draw_tags_into(font, tags, &mut out);
-    out
+/// How many laid out texts are kept: more than a full server shows at once.
+const KEPT_TEXTS: usize = 1024;
+
+/// The texts of the tags seen lately, laid out for the font in use.
+#[derive(Debug, Default)]
+pub struct TagTexts {
+    font: Option<Arc<FontAtlas>>,
+    texts: HashMap<Arc<str>, Arc<NametagText>>,
 }
 
-/// Draws `tags` into a reusable `out` buffer, retaining `Vec<Nametag>` capacity.
-pub fn draw_tags_into(font: &FontAtlas, tags: &[PlacedTag], out: &mut Vec<Nametag>) {
-    out.clear();
-    out.reserve(tags.len());
-    for tag in tags {
-        let runs = format_runs(&tag.text);
-        let width: f32 = if runs.len() == 1 {
-            font.measure(&runs[0].0, tag.scale)
-        } else {
-            let plain: String = runs.iter().map(|(text, _)| text.as_str()).collect();
-            font.measure(&plain, tag.scale)
-        };
-        let [cx, top] = tag.anchor;
-        let left = cx - width / 2.0;
-        let mut backdrop = DrawList::new();
-        backdrop.rect(
-            Rect::new(
-                left - tag.scale,
-                top - tag.scale,
-                width + 2.0 * tag.scale,
-                FONT_HEIGHT * tag.scale,
-            ),
-            BOX_COLOR,
-        );
-        let text = |alpha: f32, list: &mut DrawList| {
-            let mut x = left;
-            for (run, color) in &runs {
-                let color = [color[0], color[1], color[2], alpha];
-                list.text([x, top], run.clone(), TextStyle::new(tag.scale, color));
-                x += font.measure(run, tag.scale);
-            }
-        };
-        text(FAINT_ALPHA, &mut backdrop);
-        let mut full = DrawList::new();
-        let (always, tested) = if tag.sneaking {
-            (DrawList::new(), backdrop)
-        } else {
-            text(1.0, &mut full);
-            (backdrop, full)
-        };
-        out.push(Nametag {
-            always,
-            tested,
-            depth: tag.depth,
-        });
+impl TagTexts {
+    /// Drops what was laid out for another font.
+    fn set_font(&mut self, font: &Arc<FontAtlas>) {
+        if !self.font.as_ref().is_some_and(|had| Arc::ptr_eq(had, font)) {
+            self.texts.clear();
+            self.font = Some(Arc::clone(font));
+        }
     }
+
+    fn get(&mut self, text: &Arc<str>, font: &FontAtlas) -> Arc<NametagText> {
+        if let Some(known) = self.texts.get(text) {
+            return Arc::clone(known);
+        }
+        // A server that rewrites its tags forever must not fill the memory.
+        if self.texts.len() >= KEPT_TEXTS {
+            self.texts.clear();
+        }
+        let laid_out = Arc::new(NametagText::new(&format_runs(text), font));
+        self.texts.insert(Arc::clone(text), Arc::clone(&laid_out));
+        laid_out
+    }
+}
+
+/// Turns `tags` into what the renderer draws, in `out`. A text is laid out the
+/// first time it is seen.
+pub fn draw_tags_into(
+    font: &Arc<FontAtlas>,
+    tags: &[PlacedTag],
+    texts: &mut TagTexts,
+    out: &mut Vec<Nametag>,
+) {
+    texts.set_font(font);
+    out.clear();
+    out.extend(tags.iter().map(|tag| Nametag {
+        text: texts.get(&tag.text, font),
+        anchor: tag.anchor,
+        scale: tag.scale,
+        depth: tag.depth,
+        sneaking: tag.sneaking,
+    }));
 }
 
 /// The colours of the formatting codes `0`-`f` (MCP `EnumChatFormatting`).
@@ -341,46 +330,27 @@ mod tests {
         camera
     }
 
-    fn placed(sneaking: bool) -> PlacedTag {
-        PlacedTag {
+    #[test]
+    fn a_text_is_laid_out_once_for_a_font() {
+        let tag = PlacedTag {
             text: Arc::from("§cBob"),
             anchor: [100.0, 50.0],
             scale: 2.0,
             depth: 0.9,
-            sneaking,
-        }
-    }
-
-    fn texts(list: &DrawList) -> Vec<f32> {
-        list.commands()
-            .iter()
-            .filter_map(|command| match command {
-                cindral_ui::DrawCommand::Text { style, .. } => Some(style.color[3]),
-                _ => None,
-            })
-            .collect()
-    }
-
-    #[test]
-    fn a_standing_tag_shows_through_terrain_faintly_and_fully_where_visible() {
-        let [tag] = &draw_tags(&FontAtlas::fallback(), &[placed(false)])[..] else {
-            panic!("one tag");
+            sneaking: true,
         };
-        assert_eq!(tag.depth, 0.9);
-        // The box and the faint text have no depth test, the full text has.
-        assert!(!tag.always.commands().is_empty());
-        assert_eq!(texts(&tag.always), [FAINT_ALPHA]);
-        assert_eq!(texts(&tag.tested), [1.0]);
-    }
-
-    #[test]
-    fn a_crouching_tag_is_only_the_faint_text_behind_the_depth_test() {
-        let [tag] = &draw_tags(&FontAtlas::fallback(), &[placed(true)])[..] else {
-            panic!("one tag");
+        let (mut texts, mut out) = (TagTexts::default(), Vec::new());
+        let mut text_with = |font: &Arc<FontAtlas>| {
+            draw_tags_into(font, std::slice::from_ref(&tag), &mut texts, &mut out);
+            assert_eq!((out.len(), out[0].anchor), (1, [100.0, 50.0]));
+            assert!(out[0].sneaking && out[0].depth == 0.9 && out[0].scale == 2.0);
+            Arc::clone(&out[0].text)
         };
-        assert!(tag.always.commands().is_empty());
-        assert_eq!(texts(&tag.tested), [FAINT_ALPHA]);
-        assert!(tag.tested.commands().len() > 1, "the box comes with it");
+        let font = Arc::new(FontAtlas::fallback());
+        let first = text_with(&font);
+        assert!(Arc::ptr_eq(&first, &text_with(&font)), "kept");
+        let other = text_with(&Arc::new(FontAtlas::fallback()));
+        assert!(!Arc::ptr_eq(&first, &other), "another font");
     }
 
     #[test]

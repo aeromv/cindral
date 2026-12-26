@@ -59,7 +59,7 @@ mod weather;
 pub use adapter::{instance_flags, probe_adapter, AdapterKind, AdapterSummary};
 pub use block_atlas::BlockAtlasError;
 pub use border::{BorderStatus, BorderView};
-pub use box_pass::{BoxCorner, EntityBox, CORNERS_PER_BOX};
+pub use box_pass::{BoxCorner, EntityBox, TextureMove, CORNERS_PER_BOX};
 pub use camera::{Camera, Frustum};
 pub use cindral_ui::screens::gui_scale;
 pub use cindral_ui::SpriteSheet;
@@ -87,11 +87,12 @@ pub use hud::{
 };
 pub use hud_hearts::{HeartsTint, HeartsView};
 pub use items::{
-    IconProvider, NoIcons, ICON_ATLAS_SIZE, ICON_CELL_SIZE, PORTRAIT_KEY, PORTRAIT_SIZE,
+    IconProvider, NoIcons, PlacedItems, ShapeKey, ICON_ATLAS_SIZE, ICON_CELL_SIZE, PORTRAIT_KEY,
+    PORTRAIT_SIZE,
 };
 pub use layer_set::LayerSet;
 pub use motion_blur::{MotionBlurSettings, MotionBlurVersion};
-pub use nametag::Nametag;
+pub use nametag::{Nametag, NametagText};
 pub use outline::{edge_vertices, DebugLine, OutlineBox, MAX_DEBUG_LINES, OUTLINE_GROWTH};
 pub use overlay::{Overlay, OverlayVertex};
 pub use overlays::{Portal, ScreenOverlays, Underwater};

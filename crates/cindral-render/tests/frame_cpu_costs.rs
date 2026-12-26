@@ -13,7 +13,8 @@
 use std::time::Instant;
 
 use cindral_render::{
-    fallback_atlas, Camera, EntityVertex, Nametag, Overlay, RenderEnvironment, Renderer,
+    fallback_atlas, Camera, EntityVertex, Nametag, NametagText, Overlay, RenderEnvironment,
+    Renderer,
 };
 use cindral_ui::{DrawList, Rect, TextStyle};
 use glam::Vec3;
@@ -91,14 +92,15 @@ fn per_frame_cpu_costs() {
 
     let atlas = fallback_atlas();
     renderer.set_font_atlas(&atlas).expect("font atlas");
-    let mut tag_list = DrawList::new();
-    tag_list.rect(Rect::new(10.0, 10.0, 60.0, 10.0), [0.0, 0.0, 0.0, 0.3]);
-    tag_list.text([12.0, 11.0], "Steve", TextStyle::default());
+    let steve = NametagText::new(&[("Steve".to_owned(), [1.0; 4])], &atlas);
+    let steve = std::sync::Arc::new(steve);
     let tags: Vec<Nametag> = (0..8)
         .map(|index| Nametag {
-            always: DrawList::new(),
-            tested: tag_list.clone(),
+            text: steve.clone(),
+            anchor: [40.0, 11.0],
+            scale: 1.0,
             depth: 0.5 + index as f32 * 0.01,
+            sneaking: false,
         })
         .collect();
     let nametags = micros(|| renderer.set_nametags(&tags, (WIDTH, HEIGHT)));

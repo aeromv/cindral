@@ -7,7 +7,7 @@ use cindral_render::HudState;
 use std::time::Instant;
 
 use crate::options::{self};
-use crate::scene::nametag::PlacedTag;
+use crate::scene::nametag::{PlacedTag, TagTexts};
 
 /// What the last frame gathered from the world, kept to reuse its buffers.
 pub(in crate::window) struct FrameScratch {
@@ -28,6 +28,11 @@ pub(in crate::window) struct FrameScratch {
     pub(in crate::window) nametags: Vec<cindral_render::Nametag>,
     /// Reusable screen-placed tag buffer so `place_tags_into` does not allocate per frame.
     pub(in crate::window) placed_tags: Vec<PlacedTag>,
+    /// The texts of the name tags, laid out.
+    pub(in crate::window) tag_texts: TagTexts,
+    /// The interface of the last frame: one that is the same is not turned into
+    /// vertices again.
+    pub(in crate::window) last_ui: Option<cindral_ui::UiOutput>,
     /// Reusable dynamic moving-blocks / flower-pot mesh buffer across frames.
     pub(in crate::window) moving_blocks_mesh: cindral_mesh::Mesh,
     /// The pose of the hand in the last frame, to tell the motion blur when it moves.

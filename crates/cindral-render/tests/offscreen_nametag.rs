@@ -1,18 +1,20 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! Opt-in offscreen test of the name tags of the world pass: the `tested` part
-//! of a tag is hidden by terrain in front of its anchor and the `always` part
-//! is not (MCP `Render.renderLivingLabel`).
+//! Opt-in offscreen test of the name tags of the world pass: the full text of a
+//! tag is hidden by terrain in front of its anchor and the box and the faint
+//! text are not (MCP `Render.renderLivingLabel`).
 //!
 //! Run with
 //! `cargo test -p cindral-render --test offscreen_nametag -- --ignored`
 //! on a machine with a wgpu adapter.
 
+use std::sync::Arc;
+
 use cindral_mesh::{Mesh, Vertex, VertexLight};
 use cindral_render::{
-    Camera, MotionBlurSettings, MotionBlurVersion, Nametag, Overlay, RenderEnvironment, Renderer,
+    fallback_atlas, Camera, MotionBlurSettings, MotionBlurVersion, Nametag, NametagText, Overlay,
+    RenderEnvironment, Renderer,
 };
-use cindral_ui::{DrawList, Rect};
 use cindral_world::ChunkPos;
 use glam::Vec3;
 
@@ -43,64 +45,72 @@ fn wall() -> Mesh {
     }
 }
 
-fn red_box() -> DrawList {
-    let mut list = DrawList::new();
-    list.rect(Rect::new(54.0, 38.0, 20.0, 20.0), RED);
-    list
+/// A tag saying `text` in red over the middle of the frame, at `z`.
+fn tag(camera: &Camera, text: &str, z: f32, sneaking: bool) -> Nametag {
+    let clip = camera.view_projection() * Vec3::new(8.0, 80.0, z).extend(1.0);
+    Nametag {
+        text: Arc::new(NametagText::new(
+            &[(text.to_owned(), RED)],
+            &fallback_atlas(),
+        )),
+        anchor: [WIDTH as f32 / 2.0, 13.0],
+        scale: 10.0,
+        depth: clip.z / clip.w,
+        sneaking,
+    }
 }
 
-/// Renders the wall and one tag whose anchor is at `z`; true if the middle of
-/// the frame is red.
-fn is_red(z: f32, always: DrawList, tested: DrawList) -> bool {
+fn camera(yaw: f32) -> Camera {
+    let mut camera = Camera::new(Vec3::new(8.0, 80.0, 0.0), yaw, 0.0);
+    camera.set_aspect(WIDTH, HEIGHT);
+    camera
+}
+
+/// The wall and the tags.
+fn draw(tags: &[Nametag]) -> Vec<u8> {
     let mut renderer = Renderer::new_offscreen(WIDTH, HEIGHT).expect("offscreen renderer");
     renderer.upload_mesh(ChunkPos::new(0, -1), &wall());
-    let mut camera = Camera::new(Vec3::new(8.0, 80.0, 0.0), 0.0, 0.0);
-    camera.set_aspect(WIDTH, HEIGHT);
-    let clip = camera.view_projection() * Vec3::new(8.0, 80.0, z).extend(1.0);
-    let tag = Nametag {
-        always,
-        tested,
-        depth: clip.z / clip.w,
-    };
-    renderer.set_nametags(&[tag], (WIDTH, HEIGHT));
+    renderer.set_nametags(tags, (WIDTH, HEIGHT));
     renderer.set_environment(RenderEnvironment::new(0, 6_000, 0.0, 8));
     renderer
-        .render(&camera, &Overlay::new(WIDTH, HEIGHT))
+        .render(&camera(0.0), &Overlay::new(WIDTH, HEIGHT))
         .expect("render");
-    let image = renderer.read_pixels().expect("read back the frame");
-    let index = (((HEIGHT / 2) * image.width + WIDTH / 2) * 4) as usize;
-    let pixel = &image.rgba[index..index + 4];
-    pixel[0] > 200 && pixel[1] < 60 && pixel[2] < 60
+    renderer.read_pixels().expect("read back the frame").rgba
+}
+
+/// How many pixels are the red of the text at full strength.
+fn red(pixels: &[u8]) -> usize {
+    pixels
+        .chunks_exact(4)
+        .filter(|p| p[0] > 200 && p[1] < 60 && p[2] < 60)
+        .count()
 }
 
 #[test]
 #[ignore = "requires a GPU adapter"]
-fn the_tested_part_of_a_tag_is_hidden_by_terrain_in_front_of_it() {
-    assert!(
-        is_red(-3.0, DrawList::new(), red_box()),
-        "in front of the wall"
-    );
-    assert!(
-        !is_red(-10.0, DrawList::new(), red_box()),
-        "behind the wall"
-    );
+fn the_full_text_is_hidden_by_terrain_in_front_of_it() {
+    let bare = draw(&[]);
+    assert_eq!(red(&bare), 0);
+    let front = draw(&[tag(&camera(0.0), "M", -3.0, false)]);
+    assert!(red(&front) > 100, "in front of the wall: {}", red(&front));
+    let behind = draw(&[tag(&camera(0.0), "M", -10.0, false)]);
+    assert_eq!(red(&behind), 0, "behind the wall");
+    assert_ne!(behind, bare, "the box and the faint text show through");
 }
 
 #[test]
 #[ignore = "requires a GPU adapter"]
-fn the_always_part_of_a_tag_shows_through_terrain() {
-    assert!(is_red(-10.0, red_box(), DrawList::new()), "behind the wall");
-}
-
-#[test]
-#[ignore = "requires a GPU adapter"]
-fn the_wall_covers_the_middle_of_the_frame() {
-    assert!(!is_red(-3.0, DrawList::new(), DrawList::new()));
+fn the_tag_of_a_crouching_player_is_faint_and_hidden_by_terrain() {
+    let bare = draw(&[]);
+    let front = draw(&[tag(&camera(0.0), "M", -3.0, true)]);
+    assert_ne!(front, bare, "in front of the wall");
+    assert_eq!(red(&front), 0, "never at full strength");
+    assert_eq!(draw(&[tag(&camera(0.0), "M", -10.0, true)]), bare, "behind");
 }
 
 /// The frame after the camera turned through `yaws` with the motion blur `version`
-/// on and a tag behind the wall whose `always` part is a red box.
-fn turned_with_blur(version: MotionBlurVersion, yaws: &[f32]) -> Vec<u8> {
+/// on, and a tag that is only its box behind the wall when `tagged`.
+fn turned_with_blur(version: MotionBlurVersion, yaws: &[f32], tagged: bool) -> Vec<u8> {
     let mut renderer = Renderer::new_offscreen(WIDTH, HEIGHT).expect("offscreen renderer");
     renderer.upload_mesh(ChunkPos::new(0, -1), &wall());
     renderer.set_motion_blur(Some(MotionBlurSettings {
@@ -110,15 +120,9 @@ fn turned_with_blur(version: MotionBlurVersion, yaws: &[f32]) -> Vec<u8> {
     renderer.set_environment(RenderEnvironment::new(0, 6_000, 0.0, 8));
     let mut pixels = Vec::new();
     for &yaw in yaws {
-        let mut camera = Camera::new(Vec3::new(8.0, 80.0, 0.0), yaw, 0.0);
-        camera.set_aspect(WIDTH, HEIGHT);
-        let clip = camera.view_projection() * Vec3::new(8.0, 80.0, -10.0).extend(1.0);
-        let tag = Nametag {
-            always: red_box(),
-            tested: DrawList::new(),
-            depth: clip.z / clip.w,
-        };
-        renderer.set_nametags(&[tag], (WIDTH, HEIGHT));
+        let camera = camera(yaw);
+        let tags = tagged.then(|| tag(&camera, "", -10.0, false));
+        renderer.set_nametags(tags.as_slice(), (WIDTH, HEIGHT));
         renderer
             .render(&camera, &Overlay::new(WIDTH, HEIGHT))
             .expect("render");
@@ -130,25 +134,21 @@ fn turned_with_blur(version: MotionBlurVersion, yaws: &[f32]) -> Vec<u8> {
 #[test]
 #[ignore = "requires a GPU adapter"]
 fn a_tag_behind_a_wall_is_not_blurred_by_the_motion_blur() {
-    let at = |pixels: &[u8], x: u32, y: u32| {
-        let index = ((y * WIDTH + x) * 4) as usize;
-        let p = &pixels[index..index + 3];
-        p[0] > 200 && p[1] < 60 && p[2] < 60
-    };
+    let row = (HEIGHT / 2 * WIDTH) as usize;
     for version in [
         MotionBlurVersion::V1,
         MotionBlurVersion::V2,
         MotionBlurVersion::V3,
     ] {
-        let pixels = turned_with_blur(version, &[0.0, 0.03, 0.06, 0.09]);
-        let y = 48;
-        assert!(
-            at(&pixels, 54, y) && at(&pixels, 73, y),
-            "{version:?}: the box edges"
-        );
-        assert!(
-            !at(&pixels, 52, y) && !at(&pixels, 75, y),
-            "{version:?}: nothing smears out of the box"
-        );
+        let [with, without] =
+            [true, false].map(|tagged| turned_with_blur(version, &[0.0, 0.03, 0.06, 0.09], tagged));
+        let changed: Vec<usize> = (0..WIDTH as usize)
+            .filter(|x| {
+                let pixel = (row + x) * 4;
+                with[pixel..pixel + 3] != without[pixel..pixel + 3]
+            })
+            .collect();
+        // The box of a tag with no text is two font pixels wide.
+        assert_eq!(changed, (54..74).collect::<Vec<_>>(), "{version:?}");
     }
 }

@@ -9,8 +9,8 @@ use cindral_world::ChunkMap;
 use winit::window::Window;
 
 use super::pipelines::{
-    create_overlay_pipeline, create_overlay_pipeline_with_entry, create_terrain_pipeline,
-    ChunkPipelines, TerrainPipelineState, TERRAIN_WGSL,
+    create_overlay_pipeline, create_overlay_pipeline_with_entry, create_placed_item_pipeline,
+    create_terrain_pipeline, ChunkPipelines, TerrainPipelineState, TERRAIN_WGSL,
 };
 use super::resources;
 use super::surface::{
@@ -35,7 +35,7 @@ use crate::error::RenderError;
 use crate::frame_pacing::FramePacingTracker;
 use crate::gpu_timer::{DrawCallStats, GpuTimer};
 use crate::hires_blocks::HiresBlocks;
-use crate::items::{DynamicMesh, GlintPass, IconAtlas, WorldGlint};
+use crate::items::{DynamicMesh, GlintPass, IconAtlas, PlacedItemPass, WorldGlint};
 use crate::layer_set::LayerSet;
 use crate::lightmap::TorchFlicker;
 use crate::motion_blur::MotionBlur;
@@ -386,6 +386,8 @@ impl Renderer {
             "icon entity camera bind group",
         );
         let world_items = DynamicMesh::new(&device, "world items");
+        let placed_item_pipeline =
+            create_placed_item_pipeline(&device, &terrain_shader, &terrain_layout, format);
         let moving_blocks = MovingBlocksPass::new(&device);
         let hand_items = DynamicMesh::new(&device, "hand items");
         let hand_item_bind_group = create_terrain_bind_group(
@@ -502,6 +504,7 @@ impl Renderer {
             gui_bind_group: None,
             ui_atlas,
             ui_pass: UiPass::new(width, height),
+            ui_built: None,
             icon_atlas,
             icon_pipeline,
             icon_bind_group,
@@ -511,6 +514,8 @@ impl Renderer {
             world_glint,
             icon_mesh: ItemMesh::default(),
             world_items,
+            placed_items: PlacedItemPass::default(),
+            placed_item_pipeline,
             hand_items,
             hand_item_bind_group,
             overlay_buffer,

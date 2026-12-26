@@ -12,6 +12,8 @@
 //! The `hover` phase is random per entity in the reference; here it comes
 //! from the entity id so a frame is reproducible (docs/parity.md).
 
+use std::sync::Arc;
+
 use cindral_game::entity::{EntityItem, EntityKind, EntityRenderSnapshot};
 use cindral_game::hand::{bow_model_name, HandPose};
 use cindral_game::item_use::{UseAction, FISHING_ROD};
@@ -23,6 +25,7 @@ use cindral_model::entity::BipedStyle;
 use cindral_model::item::pose::{context_pose, ground_pose, held_pose, legacy_flat_held_pose_for};
 use cindral_model::item::{ItemGeometry, ItemModel};
 use cindral_model::ModelQuad;
+use cindral_render::{PlacedItems, ShapeKey};
 use cindral_world::LightLevel;
 use glam::{Mat4, Vec3};
 
@@ -57,6 +60,8 @@ pub struct WorldItems {
     style: BipedStyle,
     /// See [`Self::set_simple_beyond`].
     simple_beyond: Option<f32>,
+    /// The models the shapes of the placed items came from.
+    placed_from: Option<Arc<ItemResources>>,
 }
 
 impl WorldItems {
@@ -70,6 +75,21 @@ impl WorldItems {
     /// worn on the head, dropped, framed) are left out. `None` builds all.
     pub fn set_cull_view(&mut self, cull: Option<crate::scene::entity::CullView>) {
         self.cull = cull;
+    }
+
+    /// Leaves the items of entities to the graphics card, in
+    /// [`ItemLayers::placed`], where their models allow it. `items` are the
+    /// models [`Self::build`] is given; `None` builds every item here.
+    pub fn set_placed(&mut self, items: Option<&Arc<ItemResources>>) {
+        let same = match (&self.placed_from, items) {
+            (Some(before), Some(now)) => Arc::ptr_eq(before, now),
+            (None, None) => true,
+            _ => false,
+        };
+        if !same {
+            self.placed_from = items.cloned();
+            self.layers.placed = items.map(|_| PlacedItems::default());
+        }
     }
 
     /// Sets the pose the players are drawn in, so that their items follow
@@ -147,6 +167,9 @@ pub struct ItemLayers {
     pub items: ItemMesh,
     /// The enchanted items only, same geometry.
     pub glint: ItemMesh,
+    /// The items left to the graphics card, which are in neither mesh, once
+    /// [`WorldItems::set_placed`] asked for it.
+    pub placed: Option<PlacedItems>,
 }
 
 impl ItemLayers {
@@ -154,6 +177,49 @@ impl ItemLayers {
     pub fn clear(&mut self) {
         self.items.clear();
         self.glint.clear();
+        if let Some(placed) = &mut self.placed {
+            placed.clear();
+        }
+    }
+
+    /// Appends the `quads` of an item model as [`Self::push_world_lit`] does,
+    /// or leaves them to the graphics card. They must belong to the
+    /// [`ItemResources`] of the frame.
+    fn push_model(&mut self, quads: &[ModelQuad], pose: &Mat4, style: &ItemStyle<'_>, glint: bool) {
+        if !self.place(quads, None, (pose, style), glint) {
+            self.push_world_lit(quads, pose, style, glint);
+        }
+    }
+
+    /// Leaves the `quads` of an item model, or those `only` keeps, to the
+    /// graphics card. Returns whether it takes them.
+    fn place(
+        &mut self,
+        quads: &[ModelQuad],
+        only: Option<fn(&ModelQuad) -> bool>,
+        (pose, style): (&Mat4, &ItemStyle<'_>),
+        glint: bool,
+    ) -> bool {
+        let Some(placed) = &mut self.placed else {
+            return false;
+        };
+        let tint = |layer: usize| style.tints.get(layer).copied();
+        let key = ShapeKey {
+            quads: quads.as_ptr() as usize,
+            tints: [0, 1].map(|layer| tint(layer).unwrap_or(cindral_mesh::tint::WHITE)),
+            part: only.is_some(),
+        };
+        placed.place(key, (pose, style.light), glint, || {
+            let mut shape = ItemMesh::default();
+            match only {
+                Some(keep) => {
+                    let kept: Vec<_> = quads.iter().filter(|quad| keep(quad)).cloned().collect();
+                    shape.push_quads(&kept, &Mat4::IDENTITY, style);
+                }
+                None => shape.push_quads(quads, &Mat4::IDENTITY, style),
+            }
+            shape
+        })
     }
 
     /// Appends `quads` placed by `pose`, also to the glint layer when the
@@ -216,7 +282,7 @@ fn push_dropped_item(
     };
     let glint = resources.glints(item.item_id, item.damage, item.nbt.as_deref());
     for pose in copy_poses(entity, item.count, model) {
-        layers.push_world_lit(quads, &pose, &style, glint);
+        layers.push_model(quads, &pose, &style, glint);
     }
 }
 
@@ -281,7 +347,7 @@ fn push_item_frame(
         tints: &tints,
     };
     let glint = resources.glints(item.item_id, item.damage, item.nbt.as_deref());
-    layers.push_world_lit(quads, &pose, &style, glint);
+    layers.push_model(quads, &pose, &style, glint);
 }
 
 /// The world matrix of the item in a frame (`RenderItemFrame.func_82402_b`).
@@ -1282,6 +1348,125 @@ mod glint_render_tests {
                 .write_header()
                 .and_then(|mut writer| writer.write_image_data(&image.rgba))
                 .expect("png");
+        }
+    }
+
+    /// Held, dropped and framed items, enchanted, tinted, mirrored and far, as
+    /// meshes and placed by the graphics card: the same picture. Set
+    /// `CINDRAL_PLACED_DUMP` to a folder to keep both.
+    #[test]
+    #[ignore = "requires the official 1.8.8 client jar and a GPU adapter"]
+    fn the_graphics_card_places_the_same_items() {
+        let resources = ModelResources::load().expect("official resources");
+        let items = Arc::new(resources.items());
+        let atlas = resources.atlas();
+        let glint = resources.resources().glint_texture().expect("glint");
+        let (width, height) = (960, 540);
+        let camera = crate::test_support::world_camera();
+        // A sword, a bow, a grass block, a dyed cap, a splash potion, a torch,
+        // a rod and a spawn egg.
+        let shown = [
+            (276, 0),
+            (261, 0),
+            (2, 0),
+            (298, 0),
+            (373, 16_396),
+            (50, 0),
+            (346, 0),
+            (383, 50),
+        ];
+        let mut snapshots = Vec::new();
+        for (index, (item_id, damage)) in shown.into_iter().enumerate() {
+            let across = index as f32 * 0.5 - 1.75;
+            let nbt = (index % 2 == 0).then(enchanted_nbt);
+            let id = index as i32;
+            let mut lying = dropped(id, across, item_id, damage, nbt.clone());
+            if let Some(item) = &mut lying.item {
+                item.count = 1 + index as u8 * 8;
+            }
+            for (row, kind) in [EntityKind::Player, EntityKind::Zombie]
+                .into_iter()
+                .enumerate()
+            {
+                let mut holder = dropped(id + 20 * (row as i32 + 1), across, 1, 0, None);
+                holder.kind = kind;
+                holder.position.z -= row as f32 + 0.8;
+                holder.body_yaw = index as f32 * 50.0;
+                holder.held = holder.item.take().map(|_| EntityItem {
+                    item_id,
+                    damage,
+                    count: 1,
+                    nbt: nbt.clone(),
+                });
+                snapshots.push(holder);
+            }
+            snapshots.push(lying);
+        }
+
+        for simple_beyond in [None, Some(0.5)] {
+            let draw = |placed: bool| {
+                let mut renderer = Renderer::new_offscreen(width, height).expect("renderer");
+                renderer
+                    .set_block_atlas(
+                        atlas.width(),
+                        atlas.height(),
+                        atlas.layers(),
+                        atlas.pixels(),
+                    )
+                    .expect("atlas");
+                renderer.set_glint_texture(glint.width, glint.height, &glint.pixels);
+                renderer.set_glint_time(1.3);
+                let mut world = WorldItems::default();
+                world.set_placed(placed.then_some(&items));
+                if simple_beyond.is_some() {
+                    world.set_cull_view(Some(crate::scene::entity::CullView {
+                        eye: camera.relative_eye(),
+                        forward: camera.forward(),
+                        half_angle: camera.view_cone_half_angle(),
+                    }));
+                    world.set_simple_beyond(simple_beyond);
+                }
+                // The second frame has the shapes of the first.
+                for _ in 0..2 {
+                    let layers = world.build(&snapshots, &items);
+                    assert_eq!(placed, layers.items.is_empty());
+                    renderer.set_world_items(&layers.items);
+                    renderer.set_world_glint(&layers.glint);
+                    if let Some(list) = &layers.placed {
+                        assert!(list.len() > 20, "{} items", list.len());
+                        renderer.set_placed_items(list);
+                    }
+                    renderer
+                        .render(&camera, &Overlay::new(width, height))
+                        .expect("render");
+                }
+                renderer.read_pixels().expect("readback")
+            };
+            let (meshes, placed) = (draw(false), draw(true));
+            if let Ok(folder) = std::env::var("CINDRAL_PLACED_DUMP") {
+                for (name, image) in [("meshes", &meshes), ("placed", &placed)] {
+                    let path = format!("{folder}/items_{name}_{}.png", simple_beyond.is_some());
+                    let file = std::fs::File::create(path).expect("dump file");
+                    let mut encoder = png::Encoder::new(file, image.width, image.height);
+                    encoder.set_color(png::ColorType::Rgba);
+                    encoder.set_depth(png::BitDepth::Eight);
+                    encoder
+                        .write_header()
+                        .and_then(|mut writer| writer.write_image_data(&image.rgba))
+                        .expect("png");
+                }
+            }
+            let pairs = || {
+                let placed = placed.rgba.chunks_exact(4);
+                meshes.rgba.chunks_exact(4).zip(placed)
+            };
+            let drawn = pairs().filter(|(a, _)| *a != &meshes.rgba[..4]).count();
+            assert!(drawn > 10_000, "{drawn} pixels");
+            // The last bit of a corner may fall on the other side of a pixel.
+            let differ = pairs()
+                .filter(|(a, b)| a.iter().zip(*b).any(|(a, b)| a.abs_diff(*b) > 3))
+                .count();
+            assert!(differ * 500 < drawn, "{differ} of {drawn} pixels differ");
         }
     }
 }

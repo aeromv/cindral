@@ -6,7 +6,7 @@
 use cindral_ui::DrawList;
 
 use super::submit::Job;
-use super::{CameraUniform, HAND_FOG_FREE, OVERLAY_MIN_BYTES};
+use super::{CameraUniform, UiBuilt, HAND_FOG_FREE, OVERLAY_MIN_BYTES};
 use super::{PendingPresent, Renderer};
 use crate::camera::Camera;
 use crate::dynamic_lights;
@@ -25,6 +25,7 @@ impl Renderer {
     /// the backend requests it.
     pub fn render(&mut self, camera: &Camera, overlay: &Overlay) -> Result<(), RenderError> {
         self.ui_pass.clear();
+        self.ui_built = None;
         self.render_frame(camera, overlay)
     }
 
@@ -47,10 +48,31 @@ impl Renderer {
         draw_list: &DrawList,
         icons: &mut dyn IconProvider,
     ) -> Result<(), RenderError> {
+        self.ui_built = None;
+        self.render_with_kept_ui(camera, overlay, draw_list, icons)
+    }
+
+    /// [`Self::render_with_ui`] for a `draw_list` equal to the one of the last
+    /// frame: its vertices are drawn again, unless something else they came
+    /// from (a font, the size of the window, an icon) has changed.
+    pub fn render_with_kept_ui(
+        &mut self,
+        camera: &Camera,
+        overlay: &Overlay,
+        draw_list: &DrawList,
+        icons: &mut dyn IconProvider,
+    ) -> Result<(), RenderError> {
         self.prepare_icons(draw_list, icons);
         let atlas = &self.icon_atlas;
-        self.ui_pass
-            .rebuild_with_icons(draw_list, &self.ui_atlas, &|key| atlas.uv(key));
+        let icons = atlas.generation();
+        if self.ui_built.is_none_or(|built| built.icons != icons) {
+            self.ui_pass
+                .rebuild_with_icons(draw_list, &self.ui_atlas, &|key| atlas.uv(key));
+            self.ui_built = Some(UiBuilt {
+                icons,
+                uploaded: false,
+            });
+        }
         self.render_frame(camera, overlay)
     }
 
@@ -182,6 +204,13 @@ impl Renderer {
     }
 
     fn upload_overlay(&mut self, overlay: &Overlay) {
+        // The buffer still has the vertices of a frame with nothing else in it.
+        if overlay.is_empty() && self.ui_built.is_some_and(|built| built.uploaded) {
+            return;
+        }
+        if let Some(built) = &mut self.ui_built {
+            built.uploaded = overlay.is_empty();
+        }
         let hud_bytes: &[u8] = bytemuck::cast_slice(overlay.vertices());
         let ui_bytes: &[u8] = bytemuck::cast_slice(self.ui_pass.vertices());
         let total = hud_bytes.len() + ui_bytes.len();

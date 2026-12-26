@@ -138,6 +138,42 @@ fn vs_main(in: VertexIn) -> VertexOut {
     return terrain_vertex(in, shade, 256u);
 }
 
+// An item placed by the graphics card (`items/placed.rs`): the quads of its
+// model and, per instance, the matrix to the world and the packed light.
+struct PlacedItem {
+    @location(6) row0: vec4<f32>,
+    @location(7) row1: vec4<f32>,
+    @location(8) row2: vec4<f32>,
+    @location(9) light: u32,
+};
+
+// The two lights of `RenderHelper.enableStandardItemLighting`, fixed in the
+// world: ambient 0.4 and 0.6 each (`item_light_factor` in `cindral-mesh`).
+fn item_light_factor(normal: vec3<f32>) -> f32 {
+    let light = normalize(vec3<f32>(0.2, 1.0, -0.7));
+    let other = vec3<f32>(-light.x, light.y, -light.z);
+    let diffuse = max(dot(normal, light), 0.0) + max(dot(normal, other), 0.0);
+    return min(0.4 + 0.6 * diffuse, 1.0);
+}
+
+@vertex
+fn vs_item(in: VertexIn, item: PlacedItem) -> VertexOut {
+    var vertex = in;
+    let at = vec4<f32>(in.position, 1.0);
+    vertex.position = vec3<f32>(dot(item.row0, at), dot(item.row1, at), dot(item.row2, at));
+    vertex.light = item.light;
+    var out = terrain_vertex(vertex, 1.0, 256u);
+    // The matrix scales every axis alike, so it turns the normals too.
+    let normal = normalize(vec3<f32>(
+        dot(item.row0.xyz, in.normal),
+        dot(item.row1.xyz, in.normal),
+        dot(item.row2.xyz, in.normal),
+    ));
+    // Rounded to a byte, as a baked tint is.
+    out.tint = floor(out.tint * 255.0 * item_light_factor(normal) + 0.5) / 255.0;
+    return out;
+}
+
 @vertex
 fn vs_chunk(@location(0) position: vec3<f32>, @location(1) uv: vec2<f32>,
             @location(2) packed: vec2<u32>, @location(3) tint: u32) -> VertexOut {

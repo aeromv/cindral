@@ -18,7 +18,7 @@ use super::animals::animal_layers;
 use super::armor::{armor_layers, ArmorLook};
 use super::armor_stand::{armor_stand_layers, posed_stand_biped};
 use super::arrows::arrow_layers;
-use super::boxes::{posed_boxes, PosedBox, Shapes};
+use super::boxes::{part_matrices, posed_boxes, PosedBox, Shapes};
 use super::creatures::{creature_layers, creeper_layers};
 use super::custom_models::{mesh_with_custom, CustomModels, Meshes};
 use super::glow::Glow;
@@ -158,13 +158,22 @@ pub(super) fn build_entity_layers_for(
             layers.insert(0, body);
         }
     }
-    // A skull on the head is drawn even when its wearer is invisible.
-    layers.extend(skull_layers(ent, skins, viewer.camera));
-    // Arrows in the body are drawn on an invisible player too.
-    layers.extend(arrow_layers(ent, viewer.style));
+    // Both are drawn on an invisible player too.
+    layers.extend(carried_layers(ent, skins, viewer));
     if let Some(random) = skins.random_entities() {
         random.retarget(ent, &mut layers);
     }
+    layers
+}
+
+/// What hangs on the model: the skull on the head and the arrows in the body.
+pub(super) fn carried_layers(
+    ent: &EntityRenderSnapshot,
+    skins: &dyn SkinLookup,
+    viewer: Viewer,
+) -> Vec<EntityLayer> {
+    let mut layers = skull_layers(ent, skins, viewer.camera);
+    layers.extend(arrow_layers(ent, viewer.style));
     layers
 }
 
@@ -190,9 +199,10 @@ fn humanoid_layers(
         }
         let slot = skin_slot(ent, is_slim, skins);
         let cape = cape_layer(ent, skins);
+        let places = part_matrices(&model, 1.0);
         let voxels = voxelize(
             ent,
-            &mut model,
+            (&mut model, &places),
             (slot, is_slim),
             cape.is_some(),
             skins,
@@ -344,7 +354,10 @@ pub(crate) fn skin_slot(
 /// The cape of a player, when it is enabled, downloaded and the player is
 /// visible (MCP `LayerCape.doRenderLayer`). A third-party cape of the Capes
 /// mod (ADR-0081) replaces the Mojang one of the profile.
-fn cape_layer(ent: &EntityRenderSnapshot, skins: &dyn SkinLookup) -> Option<EntityLayer> {
+pub(super) fn cape_layer(
+    ent: &EntityRenderSnapshot,
+    skins: &dyn SkinLookup,
+) -> Option<EntityLayer> {
     if ent.flags.skin_parts & CAPE_PART == 0 || ent.flags.is_invisible() {
         return None;
     }

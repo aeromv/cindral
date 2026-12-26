@@ -43,8 +43,9 @@ pub struct CursorMotion {
     active: bool,
     /// Where the cursor was at the last read.
     last: Option<(i32, i32)>,
-    /// The area the cursor is kept in, once it is.
-    kept: Option<Area>,
+    /// The area the cursor is kept in, once it is, and what the system made of
+    /// it: the part of the window that is on the desktop.
+    kept: Option<(Area, Area)>,
 }
 
 impl CursorMotion {
@@ -59,8 +60,8 @@ impl CursorMotion {
     pub fn release(&mut self) {
         self.active = false;
         self.last = None;
-        if let Some(area) = self.kept.take() {
-            desktop::free(area);
+        if let Some((_, granted)) = self.kept.take() {
+            desktop::free(granted);
         }
     }
 
@@ -83,8 +84,11 @@ impl CursorMotion {
             self.last = None;
             return (0, 0);
         }
-        desktop::keep(area);
-        self.kept = Some(area);
+        // Asked only when it is not yet: each `ClipCursor` sends a mouse message.
+        let kept = self.kept.filter(|(wanted, _)| *wanted == area);
+        if !kept.is_some_and(|(_, granted)| desktop::clip() == Some(granted)) {
+            self.kept = desktop::keep(area).map(|granted| (area, granted));
+        }
         let Some(at) = desktop::position() else {
             self.last = None;
             return (0, 0);
@@ -121,17 +125,8 @@ mod desktop {
 
     use super::Area;
 
-    fn rect(area: Area) -> RECT {
-        RECT {
-            left: area.origin.0,
-            top: area.origin.1,
-            right: area.origin.0 + area.size.0,
-            bottom: area.origin.1 + area.size.1,
-        }
-    }
-
-    fn is_kept(area: Area) -> bool {
-        let wanted = rect(area);
+    /// The part of the desktop the cursor may go to.
+    pub(super) fn clip() -> Option<Area> {
         let mut now = RECT {
             left: 0,
             top: 0,
@@ -140,10 +135,10 @@ mod desktop {
         };
         // SAFETY: `now` is a valid RECT that outlives the call, which only
         // writes to it.
-        let known = unsafe { GetClipCursor(&raw mut now) } != 0;
-        known
-            && (now.left, now.top, now.right, now.bottom)
-                == (wanted.left, wanted.top, wanted.right, wanted.bottom)
+        (unsafe { GetClipCursor(&raw mut now) } != 0).then_some(Area {
+            origin: (now.left, now.top),
+            size: (now.right - now.left, now.bottom - now.top),
+        })
     }
 
     pub(super) fn position() -> Option<(i32, i32)> {
@@ -158,20 +153,23 @@ mod desktop {
         let _ = unsafe { SetCursorPos(at.0, at.1) };
     }
 
-    /// Keeps the cursor inside `area`. Asked only when it is not yet: each
-    /// `ClipCursor` sends a mouse message.
-    pub(super) fn keep(area: Area) {
-        if !is_kept(area) {
-            let wanted = rect(area);
-            // SAFETY: `wanted` is a valid RECT that outlives the call, which
-            // only reads it.
-            let _ = unsafe { ClipCursor(&raw const wanted) };
-        }
+    /// Keeps the cursor inside `area` and returns what the system made of it.
+    pub(super) fn keep(area: Area) -> Option<Area> {
+        let wanted = RECT {
+            left: area.origin.0,
+            top: area.origin.1,
+            right: area.origin.0 + area.size.0,
+            bottom: area.origin.1 + area.size.1,
+        };
+        // SAFETY: `wanted` is a valid RECT that outlives the call, which only
+        // reads it.
+        let _ = unsafe { ClipCursor(&raw const wanted) };
+        clip()
     }
 
     /// Frees the cursor, unless another program keeps it somewhere else.
     pub(super) fn free(area: Area) {
-        if is_kept(area) {
+        if clip() == Some(area) {
             // SAFETY: a null pointer is the documented way to free the cursor.
             let _ = unsafe { ClipCursor(std::ptr::null()) };
         }
@@ -191,7 +189,13 @@ mod desktop {
 
     pub(super) fn put(_at: (i32, i32)) {}
 
-    pub(super) fn keep(_area: Area) {}
+    pub(super) fn clip() -> Option<Area> {
+        None
+    }
+
+    pub(super) fn keep(_area: Area) -> Option<Area> {
+        None
+    }
 
     pub(super) fn free(_area: Area) {}
 }

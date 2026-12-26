@@ -7,6 +7,7 @@ use cindral_mesh::Vertex;
 use wgpu::util::DeviceExt;
 
 use super::{GpuMeshPass, DEPTH_FORMAT, OVERLAY_ATTRIBUTES, TERRAIN_ATTRIBUTES};
+use crate::items::placed_layout;
 use crate::overlay::OverlayVertex;
 
 const CHUNK_ATTRIBUTES: [wgpu::VertexAttribute; 4] =
@@ -176,6 +177,37 @@ impl ChunkPipelines {
     }
 }
 
+/// The opaque pipeline of the items the graphics card places.
+pub(super) fn create_placed_item_pipeline(
+    device: &wgpu::Device,
+    shader: &wgpu::ShaderModule,
+    layout: &wgpu::BindGroupLayout,
+    format: wgpu::TextureFormat,
+) -> wgpu::RenderPipeline {
+    let state = TerrainPipelineState {
+        label: "placed item pipeline",
+        ..TerrainPipelineState::opaque()
+    };
+    let buffers = [Some(vertex_layout()), Some(placed_layout())];
+    build_pipeline(
+        device,
+        shader,
+        layout,
+        format,
+        state,
+        ("vs_item", &buffers, true),
+    )
+}
+
+/// The layout of a buffer of [`Vertex`]es.
+pub(crate) fn vertex_layout() -> wgpu::VertexBufferLayout<'static> {
+    wgpu::VertexBufferLayout {
+        array_stride: std::mem::size_of::<Vertex>() as u64,
+        step_mode: wgpu::VertexStepMode::Vertex,
+        attributes: &TERRAIN_ATTRIBUTES,
+    }
+}
+
 /// Builds a terrain pipeline: over the packed vertices of the chunk arena with
 /// `chunk`, over plain [`Vertex`]es without.
 pub(super) fn create_terrain_pipeline(
@@ -186,39 +218,45 @@ pub(super) fn create_terrain_pipeline(
     state: TerrainPipelineState,
     chunk: Option<LargeTextures>,
 ) -> wgpu::RenderPipeline {
+    let (entry, vertices) = if chunk.is_some() {
+        let packed = wgpu::VertexBufferLayout {
+            array_stride: crate::arena::VERTEX_BYTES,
+            step_mode: wgpu::VertexStepMode::Vertex,
+            attributes: &CHUNK_ATTRIBUTES,
+        };
+        ("vs_chunk", packed)
+    } else {
+        ("vs_main", vertex_layout())
+    };
+    let large = chunk.is_none_or(|LargeTextures(on)| on);
+    let vertex = (entry, &[Some(vertices)][..], large);
+    build_pipeline(device, shader, bind_group_layout, format, state, vertex)
+}
+
+/// Builds a pipeline of the terrain shader from its vertex entry point, the
+/// buffers that one reads and whether the large textures are looked up.
+fn build_pipeline(
+    device: &wgpu::Device,
+    shader: &wgpu::ShaderModule,
+    bind_group_layout: &wgpu::BindGroupLayout,
+    format: wgpu::TextureFormat,
+    state: TerrainPipelineState,
+    (entry, buffers, large_textures): (&str, &[Option<wgpu::VertexBufferLayout<'_>>], bool),
+) -> wgpu::RenderPipeline {
     let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
         label: Some("terrain pipeline layout"),
         bind_group_layouts: &[Some(bind_group_layout)],
         immediate_size: 0,
     });
-    let constants = [(
-        "LARGE_TEXTURES",
-        f64::from(u8::from(chunk.is_none_or(|LargeTextures(on)| on))),
-    )];
+    let constants = [("LARGE_TEXTURES", f64::from(u8::from(large_textures)))];
     device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
         label: Some(state.label),
         layout: Some(&layout),
         vertex: wgpu::VertexState {
             module: shader,
-            entry_point: Some(if chunk.is_some() {
-                "vs_chunk"
-            } else {
-                "vs_main"
-            }),
+            entry_point: Some(entry),
             compilation_options: wgpu::PipelineCompilationOptions::default(),
-            buffers: &[Some(wgpu::VertexBufferLayout {
-                array_stride: if chunk.is_some() {
-                    crate::arena::VERTEX_BYTES
-                } else {
-                    std::mem::size_of::<Vertex>() as u64
-                },
-                step_mode: wgpu::VertexStepMode::Vertex,
-                attributes: if chunk.is_some() {
-                    &CHUNK_ATTRIBUTES
-                } else {
-                    &TERRAIN_ATTRIBUTES
-                },
-            })],
+            buffers,
         },
         primitive: wgpu::PrimitiveState {
             topology: wgpu::PrimitiveTopology::TriangleList,

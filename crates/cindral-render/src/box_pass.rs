@@ -81,16 +81,35 @@ impl EntityBox {
         }
     }
 
-    /// The same cuboid in the same place with another light word, its texture
-    /// shifted by `shift`, then turned by `angle` radians and scaled.
+    /// The cuboid `shape` in the same place.
     #[must_use]
-    pub fn moved_texture(self, light: u32, shift: [f32; 2], angle: f32, scale: f32) -> Self {
-        let (sin, cos) = angle.sin_cos();
+    pub fn with_shape(self, shape: u32) -> Self {
+        Self { shape, ..self }
+    }
+
+    /// The same cuboid in the same place with another light word and its
+    /// texture moved.
+    #[must_use]
+    pub fn moved_texture(self, light: u32, texture: TextureMove) -> Self {
         Self {
-            uv: [cos * scale, sin * scale, shift[0], shift[1]],
+            uv: texture.0,
             light,
             ..self
         }
+    }
+}
+
+/// How the texture of a cuboid moves.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct TextureMove([f32; 4]);
+
+impl TextureMove {
+    /// The texture shifted by `shift`, then turned by `angle` radians and
+    /// scaled.
+    #[must_use]
+    pub fn new(shift: [f32; 2], angle: f32, scale: f32) -> Self {
+        let (sin, cos) = angle.sin_cos();
+        Self([cos * scale, sin * scale, shift[0], shift[1]])
     }
 }
 
@@ -322,7 +341,7 @@ mod tests {
     fn the_glint_keeps_the_place_of_the_box_under_it() {
         let place = glam::Mat4::from_translation(glam::Vec3::new(1.0, 2.0, 3.0));
         let armour = EntityBox::new(place, 7, 0xF0);
-        let glint = armour.moved_texture(5, [0.0, 0.25], 0.0, 0.5);
+        let glint = armour.moved_texture(5, TextureMove::new([0.0, 0.25], 0.0, 0.5));
         assert_eq!(glint.rows, armour.rows);
         assert_eq!(glint.shape, 7);
         assert_eq!(glint.light, 5);

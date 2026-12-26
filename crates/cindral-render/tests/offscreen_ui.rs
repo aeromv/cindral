@@ -376,3 +376,47 @@ fn a_gui_atlas_or_glint_too_large_for_the_device_is_refused_before_the_gpu() {
         .render(&camera, &Overlay::new(WIDTH, HEIGHT))
         .expect("render");
 }
+
+/// A frame with the interface of the last one looks as if it were built again,
+/// whatever happened between the two.
+#[test]
+#[ignore = "requires a GPU adapter"]
+fn a_kept_interface_is_drawn_as_a_new_one() {
+    let mut renderer = Renderer::new_offscreen(WIDTH, HEIGHT).expect("offscreen renderer");
+    let mut camera = Camera::default();
+    camera.set_aspect(WIDTH, HEIGHT);
+    let empty = Overlay::new(WIDTH, HEIGHT);
+    let mut hud = Overlay::new(WIDTH, HEIGHT);
+    hud.rect(0.0, 0.0, 30.0, 12.0, [0.0, 0.0, 0.0, 1.0]);
+    let mut list = DrawList::new();
+    list.rect(Rect::new(20.0, 30.0, 60.0, 40.0), [0.8, 0.1, 0.1, 1.0]);
+    list.text([24.0, 34.0], "KEPT", TextStyle::new(1.5, [1.0; 4]));
+
+    let check = |renderer: &mut Renderer, overlay: &Overlay, what: &str| {
+        // Twice: the second frame draws what the first one uploaded.
+        let kept = [(); 2].map(|()| {
+            renderer
+                .render_with_kept_ui(&camera, overlay, &list, &mut NoIcons)
+                .expect("render the kept interface");
+            renderer.read_pixels().expect("read").rgba
+        });
+        renderer
+            .render_with_ui(&camera, overlay, &list, &mut NoIcons)
+            .expect("render a new interface");
+        let new = renderer.read_pixels().expect("read").rgba;
+        assert!(kept.iter().all(|kept| *kept == new), "{what}");
+        new
+    };
+    let first = check(&mut renderer, &empty, "nothing was kept yet");
+    let with_hud = check(&mut renderer, &hud, "the overlay came before it");
+    assert_ne!(first, with_hud);
+    assert_eq!(check(&mut renderer, &empty, "the overlay went away"), first);
+    renderer.render(&camera, &empty).expect("render");
+    assert_eq!(check(&mut renderer, &empty, "after a frame without"), first);
+    let mut font = fallback_atlas();
+    font.pixels.fill(255);
+    renderer.set_font_atlas(&font).expect("another font");
+    assert_ne!(check(&mut renderer, &empty, "another font"), first);
+    renderer.resize(WIDTH * 2, HEIGHT);
+    check(&mut renderer, &empty, "another size");
+}

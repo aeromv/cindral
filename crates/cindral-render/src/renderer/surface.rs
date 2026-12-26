@@ -129,6 +129,7 @@ impl Renderer {
             .resize(&self.device, &self.queue, (width, height));
         self.motion_blur.invalidate();
         self.ui_pass.resize(width, height);
+        self.ui_built = None;
         if self.offscreen.is_some() {
             self.offscreen = Some(create_offscreen(&self.device, width, height));
         }

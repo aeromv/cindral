@@ -13,10 +13,9 @@
 
 use crate::frame_writes::FrameWrites;
 use cindral_mesh::item::ItemMesh;
-use cindral_mesh::Vertex;
 
-use super::DynamicMesh;
-use crate::renderer::{DEPTH_FORMAT, TERRAIN_ATTRIBUTES};
+use super::{placed_layout, DynamicMesh, PlacedItemPass};
+use crate::renderer::{vertex_layout, DEPTH_FORMAT};
 
 /// The glint fragment stage appended to the terrain vertex stage and the
 /// shared glint maths.
@@ -42,6 +41,8 @@ const DEPTH_BIAS: wgpu::DepthBiasState = wgpu::DepthBiasState {
 /// bindings once a texture exists.
 pub(crate) struct WorldGlint {
     pipeline: wgpu::RenderPipeline,
+    /// The same over the items the graphics card places.
+    placed_pipeline: wgpu::RenderPipeline,
     layout: wgpu::BindGroupLayout,
     /// `None` until [`WorldGlint::set_texture`]; nothing is drawn then.
     bind_group: Option<wgpu::BindGroup>,
@@ -93,7 +94,20 @@ impl WorldGlint {
             ],
         });
         Self {
-            pipeline: create_pipeline(device, &shader, terrain_layout, &layout, format),
+            pipeline: create_pipeline(
+                device,
+                (&shader, "vs_main"),
+                [terrain_layout, &layout],
+                format,
+                &[Some(vertex_layout())],
+            ),
+            placed_pipeline: create_pipeline(
+                device,
+                (&shader, "vs_item"),
+                [terrain_layout, &layout],
+                format,
+                &[Some(vertex_layout()), Some(placed_layout())],
+            ),
             layout,
             bind_group: None,
             world: DynamicMesh::new(device, "world glint"),
@@ -154,6 +168,23 @@ impl WorldGlint {
         self.draw(pass, camera, &self.world);
     }
 
+    /// Draws the glint of the enchanted `items` with the terrain bind group
+    /// `camera`.
+    pub(crate) fn draw_placed(
+        &self,
+        pass: &mut wgpu::RenderPass<'_>,
+        camera: &wgpu::BindGroup,
+        items: &PlacedItemPass,
+    ) {
+        let Some(glint) = self.bind_group.as_ref().filter(|_| !items.is_empty(true)) else {
+            return;
+        };
+        pass.set_pipeline(&self.placed_pipeline);
+        pass.set_bind_group(0, camera, &[]);
+        pass.set_bind_group(1, glint, &[]);
+        items.draw(pass, true);
+    }
+
     /// Draws the hand glint with the hand bind group `camera`.
     pub(crate) fn draw_hand(&self, pass: &mut wgpu::RenderPass<'_>, camera: &wgpu::BindGroup) {
         self.draw(pass, camera, &self.hand);
@@ -172,14 +203,14 @@ impl WorldGlint {
 
 fn create_pipeline(
     device: &wgpu::Device,
-    shader: &wgpu::ShaderModule,
-    terrain_layout: &wgpu::BindGroupLayout,
-    glint_layout: &wgpu::BindGroupLayout,
+    (shader, entry): (&wgpu::ShaderModule, &str),
+    layouts: [&wgpu::BindGroupLayout; 2],
     format: wgpu::TextureFormat,
+    buffers: &[Option<wgpu::VertexBufferLayout<'_>>],
 ) -> wgpu::RenderPipeline {
     let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
         label: Some("item glint pipeline layout"),
-        bind_group_layouts: &[Some(terrain_layout), Some(glint_layout)],
+        bind_group_layouts: &layouts.map(Some),
         immediate_size: 0,
     });
     // Colour adds on top of the item; alpha is left as it is.
@@ -200,13 +231,9 @@ fn create_pipeline(
         layout: Some(&layout),
         vertex: wgpu::VertexState {
             module: shader,
-            entry_point: Some("vs_main"),
+            entry_point: Some(entry),
             compilation_options: wgpu::PipelineCompilationOptions::default(),
-            buffers: &[Some(wgpu::VertexBufferLayout {
-                array_stride: std::mem::size_of::<Vertex>() as u64,
-                step_mode: wgpu::VertexStepMode::Vertex,
-                attributes: &TERRAIN_ATTRIBUTES,
-            })],
+            buffers,
         },
         primitive: wgpu::PrimitiveState {
             cull_mode: Some(wgpu::Face::Back),
@@ -248,7 +275,7 @@ mod tests {
         )
         .validate(&module)
         .expect("the shader validates");
-        for entry in ["vs_main", "fs_glint"] {
+        for entry in ["vs_main", "vs_item", "fs_glint"] {
             assert!(
                 module.entry_points.iter().any(|point| point.name == entry),
                 "missing {entry}"
