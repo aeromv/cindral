@@ -19,7 +19,7 @@ cindral-game.workspace = true
 cindral-mesh.workspace = true
 cindral-ui.workspace = true
 cindral-world.workspace = true
-wgpu = "30.0.1"
+wgpu = "31.0.1"
 winit = "0.30.8"
 
 [dev-dependencies]
